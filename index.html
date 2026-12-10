@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anime Tier List</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: toolbar on top, tier rows (label | drop zone), unranked pool below */
+:root{
+  --bg:#f3f2f7; --surface:#ffffff; --surface-2:#e8e6f0; --fg:#1b1a24; --muted:#6a6780;
+  --line:#d6d3e2; --accent:#4b3fd6; --accent-fg:#fff; --danger:#c62f45;
+  --display:"Bricolage Grotesque",system-ui,sans-serif; --body:Inter,system-ui,sans-serif;
+  --card-w:92px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121119; --surface:#1c1b26; --surface-2:#262433; --fg:#ece9f7; --muted:#9a96b0;
+  --line:#34314a; --accent:#8f84ff; --accent-fg:#121119; --danger:#ff6b80; color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121119; --surface:#1c1b26; --surface-2:#262433; --fg:#ece9f7; --muted:#9a96b0;
+  --line:#34314a; --accent:#8f84ff; --accent-fg:#121119; --danger:#ff6b80; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--body);
+  padding:24px max(16px,env(safe-area-inset-left,0px)) 48px max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1200px;margin:0 auto;display:grid;gap:20px}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(28px,5vw,44px);line-height:1;margin:0;letter-spacing:-.02em}
+h2{font-family:var(--display);font-weight:600;font-size:18px;margin:0}
+.sub{color:var(--muted);margin:6px 0 0;max-width:65ch}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,.btn{font:500 13px var(--body);border:1px solid var(--line);background:var(--surface-2);color:var(--fg);
+  padding:8px 12px;border-radius:8px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--accent)}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,.card:focus-visible,.label:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=text],input[type=search]{font:14px var(--body);padding:8px 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--fg);min-width:0}
+input[type=file]{display:none}
+.steps{margin:0;padding-left:20px;color:var(--muted)}
+.steps li{margin:2px 0}
+.steps code,.steps a{color:var(--fg)}
+.status{color:var(--muted);font-size:13px;min-height:1.5em}
+.status.err{color:var(--danger)}
+.chk{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+
+/* tiers */
+.board{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.tier{display:grid;grid-template-columns:110px 1fr auto;border-bottom:1px solid var(--line);min-height:calc(var(--card-w)*1.42 + 16px)}
+.tier:last-child{border-bottom:0}
+.label{display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;
+  font:800 22px/1.1 var(--display);color:#15131c;word-break:break-word;outline:none;cursor:text}
+.label[contenteditable="true"]{cursor:text}
+.zone{display:flex;flex-wrap:wrap;gap:6px;padding:8px;align-content:flex-start;min-width:0}
+.zone.over{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.tools{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:6px;background:var(--surface-2)}
+.tools button{padding:4px 8px;font-size:12px;line-height:1}
+.selecting .zone{cursor:copy}
+
+.card{width:var(--card-w);aspect-ratio:225/320;border-radius:6px;position:relative;overflow:hidden;cursor:grab;
+  background:var(--surface-2);flex:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.card img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.card .t{position:absolute;inset:auto 0 0 0;padding:14px 5px 4px;font-size:10.5px;line-height:1.2;font-weight:600;color:#fff;
+  background:linear-gradient(transparent,rgba(0,0,0,.85));display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card .noimg{padding:8px;font-size:11px;font-weight:600;color:var(--muted)}
+.card .badge{position:absolute;top:4px;left:4px;font-size:9.5px;font-weight:600;padding:1px 5px;border-radius:4px;
+  background:rgba(0,0,0,.7);color:#fff;letter-spacing:.03em;text-transform:uppercase}
+.card .score{position:absolute;top:4px;right:4px;font-size:10px;font-weight:600;padding:1px 5px;border-radius:4px;
+  background:rgba(255,255,255,.9);color:#15131c;font-variant-numeric:tabular-nums}
+.card.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.card.dragging{opacity:.35}
+.hide-titles .card .t{display:none}
+
+.pool-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pool{min-height:140px;border:1px dashed var(--line);border-radius:10px}
+.empty{color:var(--muted);padding:24px;text-align:center;width:100%}
+.hint{color:var(--muted);font-size:12.5px}
+
+@media (max-width:600px){
+  :root{--card-w:70px}
+  .tier{grid-template-columns:64px 1fr auto}
+  .label{font-size:15px}
+}
+@media (prefers-reduced-motion:no-preference){.card{transition:transform .12s}.card:hover{transform:translateY(-2px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Anime Tier List</h1>
+      <p class="sub">Type your MyAnimeList username, then drag each show into a tier. On a phone, tap a show, then tap the tier you want.</p>
+    </div>
+    <div style="display:grid;gap:8px;justify-items:end">
+      <div class="row account" id="account" hidden>
+        <span class="hint" id="syncState"></span>
+        <span id="who" hidden></span>
+        <button type="button" class="primary" id="loginBtn" hidden>Log in with MyAnimeList</button>
+        <button type="button" id="logoutBtn" hidden>Log out</button>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optTitles" checked> Show titles</label>
+        <label class="chk"><input type="checkbox" id="optScores"> Show my MAL score</label>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel" id="loader">
+    <h2>1. Load your list</h2>
+    <form class="row" id="userForm" autocomplete="on">
+      <input type="text" id="username" name="username" placeholder="MyAnimeList username" aria-label="MyAnimeList username" style="flex:1 1 220px;max-width:320px" required pattern="[A-Za-z0-9_\-]{2,16}">
+      <button class="primary" type="submit" id="loadUser">Get my list</button>
+      <label class="chk"><input type="checkbox" id="incCompleted" checked> Completed</label>
+      <label class="chk"><input type="checkbox" id="incWatching" checked> Watching</label>
+      <label class="chk"><input type="checkbox" id="incOther"> On-hold / dropped</label>
+      <button type="button" id="demo">Try an example list</button>
+    </form>
+    <div class="status" id="status" role="status"></div>
+    <details>
+      <summary class="hint" style="cursor:pointer">Your own relay server (optional, more reliable)</summary>
+      <div class="row" style="margin-top:8px">
+        <input type="text" id="proxy" placeholder="https://anime-tier.yourname.workers.dev" aria-label="Relay server address" style="flex:1 1 260px;max-width:420px">
+        <span class="hint">Leave empty to use free public relays.</span>
+      </div>
+    </details>
+    <details>
+      <summary class="hint" style="cursor:pointer">Username not working? Load your MAL export file instead</summary>
+    <ol class="steps">
+      <li>Open <a href="https://myanimelist.net/panel.php?go=export" target="_blank" rel="noopener">myanimelist.net/panel.php?go=export</a> while logged in.</li>
+      <li>Choose <b>Anime List</b> and click <b>Export My List</b>. You get a file like <code>animelist_…xml.gz</code>.</li>
+      <li>Drop that file here (no need to unzip it). Covers are fetched from AniList using the MAL IDs.</li>
+    </ol>
+    <div class="row">
+      <label class="btn primary" for="file">Choose MAL export file</label>
+      <input type="file" id="file" accept=".xml,.gz,application/xml,application/gzip">
+    </div>
+    </details>
+  </section>
+
+  <section style="display:grid;gap:10px">
+    <div class="row" style="justify-content:space-between">
+      <h2>2. Rank them</h2>
+      <div class="row">
+        <button id="addTier">Add tier</button>
+        <button id="autoScore" title="Place shows into tiers from the score you gave them on MAL">Auto-fill from my scores</button>
+        <button id="resetTiers">Move all back to unranked</button>
+      </div>
+    </div>
+    <div class="board" id="board"></div>
+    <p class="hint">Click a tier name to rename it. Use ▲ ▼ to reorder tiers and ● to change color.</p>
+  </section>
+
+  <section style="display:grid;gap:10px">
+    <div class="pool-head">
+      <h2 id="poolTitle">Unranked</h2>
+      <div class="row">
+        <input type="search" id="search" placeholder="Search titles" aria-label="Search unranked titles">
+        <button id="clearAll">Clear everything</button>
+      </div>
+    </div>
+    <div class="zone pool" id="pool" data-tier="pool"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+const KEY = "mal-tierlist-v1";
+const COLORS = ["#ff7f7f","#ffbf7f","#ffdf7f","#ffff7f","#bfff7f","#7fff7f","#7fffff","#7fbfff","#bf7fff","#ff7fbf","#cfcfcf"];
+const DEFAULT_TIERS = [["S","#ff7f7f"],["A","#ffbf7f"],["B","#ffdf7f"],["C","#ffff7f"],["D","#bfff7f"],["F","#7fbfff"]];
+const DEMO_IDS = [5114,9253,1535,16498,11061,32281,20583,30276,38000,40748,1,21,28851,37521,44511,52991];
+
+let state = load() || fresh();
+let selected = null;
+
+function fresh(){
+  return {items:{}, pool:[], tiers: DEFAULT_TIERS.map(([n,c],i)=>({id:"t"+Date.now()+i,name:n,color:c,items:[]}))};
+}
+function load(){ try{ const s = JSON.parse(localStorage.getItem(KEY)); return s && s.tiers ? s : null }catch(e){ return null } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)) }catch(e){} }
+
+const $ = s => document.querySelector(s);
+const statusEl = $("#status");
+function setStatus(msg, err){ statusEl.textContent = msg; statusEl.classList.toggle("err", !!err); }
+
+/* ---------- rendering ---------- */
+function cardEl(id){
+  const it = state.items[id]; if(!it) return null;
+  const d = document.createElement("div");
+  d.className = "card" + (selected===id ? " sel" : "");
+  d.draggable = true; d.tabIndex = 0; d.dataset.id = id; d.title = it.title;
+  if(it.img){ const im = document.createElement("img"); im.src = it.img; im.alt = ""; im.loading = "lazy"; d.appendChild(im); }
+  else { const n = document.createElement("div"); n.className="noimg"; n.textContent = it.title; d.appendChild(n); }
+  if(it.img){ const t = document.createElement("div"); t.className="t"; t.textContent = it.title; d.appendChild(t); }
+  if(it.status === "Watching"){ const b = document.createElement("span"); b.className="badge"; b.textContent="Watching"; d.appendChild(b); }
+  if($("#optScores").checked && it.score){ const s = document.createElement("span"); s.className="score"; s.textContent = it.score; d.appendChild(s); }
+  return d;
+}
+
+function render(){
+  const board = $("#board"); board.textContent = "";
+  state.tiers.forEach((t, i) => {
+    const row = document.createElement("div"); row.className = "tier";
+    const lab = document.createElement("div"); lab.className = "label"; lab.contentEditable = "true"; lab.spellcheck = false;
+    lab.style.background = t.color; lab.textContent = t.name; lab.setAttribute("aria-label","Tier name");
+    lab.addEventListener("blur", () => { const n = lab.textContent.trim() || "?"; if(n !== t.name){ t.name = n; save(); scheduleRemoteSave(); } });
+    lab.addEventListener("keydown", e => { if(e.key==="Enter"){ e.preventDefault(); lab.blur(); } });
+    const zone = document.createElement("div"); zone.className = "zone"; zone.dataset.tier = t.id;
+    t.items.forEach(id => { const c = cardEl(id); if(c) zone.appendChild(c); });
+    const tools = document.createElement("div"); tools.className = "tools";
+    tools.append(
+      mkBtn("▲","Move tier up", () => { if(i>0){ [state.tiers[i-1],state.tiers[i]]=[state.tiers[i],state.tiers[i-1]]; commit(); } }),
+      mkBtn("▼","Move tier down", () => { if(i<state.tiers.length-1){ [state.tiers[i+1],state.tiers[i]]=[state.tiers[i],state.tiers[i+1]]; commit(); } }),
+      mkBtn("●","Change color", () => { t.color = COLORS[(COLORS.indexOf(t.color)+1)%COLORS.length]; commit(); }),
+      mkBtn("✕","Delete tier (shows go back to unranked)", () => { state.pool.unshift(...t.items); state.tiers.splice(i,1); commit(); })
+    );
+    row.append(lab, zone, tools); board.appendChild(row);
+  });
+
+  const pool = $("#pool"); pool.textContent = "";
+  const q = $("#search").value.trim().toLowerCase();
+  const shown = state.pool.filter(id => !q || (state.items[id]?.title||"").toLowerCase().includes(q));
+  shown.forEach(id => { const c = cardEl(id); if(c) pool.appendChild(c); });
+  if(!Object.keys(state.items).length){
+    const e = document.createElement("div"); e.className="empty";
+    e.textContent = "Your shows will appear here after you load your list (or try the example list).";
+    pool.appendChild(e);
+  } else if(!state.pool.length){
+    const e = document.createElement("div"); e.className="empty"; e.textContent = "Everything is ranked."; pool.appendChild(e);
+  }
+  $("#poolTitle").textContent = `Unranked (${state.pool.length})`;
+  document.body.classList.toggle("hide-titles", !$("#optTitles").checked);
+  document.body.classList.toggle("selecting", !!selected);
+}
+function mkBtn(txt,label,fn){ const b=document.createElement("button"); b.textContent=txt; b.title=label; b.setAttribute("aria-label",label); b.onclick=fn; return b; }
+function commit(){ save(); render(); scheduleRemoteSave(); }
+
+/* ---------- MyAnimeList login + saving to your account ---------- */
+let me = null, remoteTimer = null, remoteReady = false;
+const syncEl = () => $("#syncState");
+function setSync(t){ syncEl().textContent = t; }
+
+function scheduleRemoteSave(){
+  if(!me || !remoteReady) return;
+  clearTimeout(remoteTimer); setSync("Unsaved changes…");
+  remoteTimer = setTimeout(pushRemote, 1200);
+}
+async function pushRemote(){
+  if(!me) return;
+  setSync("Saving…");
+  try{
+    const r = await fetch("/api/tierlist", {method:"PUT", credentials:"same-origin",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(state)});
+    if(r.status === 401){ me = null; showAccount(); setSync("Logged out. Log in again to keep saving."); return; }
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    setSync("Saved to your account");
+  }catch(e){ setSync("Couldn't save (" + e.message + "). Will retry on your next change."); }
+}
+async function pullRemote(){
+  setSync("Loading your saved tier list…");
+  try{
+    const r = await fetch("/api/tierlist", {credentials:"same-origin"});
+    if(r.ok){
+      const data = await r.json();
+      if(data && data.tiers){ state = data; save(); render(); setSync("Loaded from your account"); setStatus(`Welcome back, ${me.name}. Your saved tier list is loaded.`); }
+    } else if(r.status === 404){
+      // nothing saved yet: keep what's in this browser and save it to the account
+      remoteReady = true;
+      if(Object.keys(state.items).length) await pushRemote(); else setSync("");
+    } else throw new Error("HTTP " + r.status);
+  }catch(e){ setSync("Couldn't load your saved list (" + e.message + ")."); }
+  remoteReady = true;
+  if(!Object.keys(state.items).length){
+    $("#username").value = me.name;
+    try{ await loadByUsername(me.name); }catch(e){ setStatus(e.message, true); }
+  }
+}
+function showAccount(){
+  $("#account").hidden = false;
+  $("#loginBtn").hidden = !!me; $("#logoutBtn").hidden = !me; $("#who").hidden = !me;
+  if(me) $("#who").textContent = "Logged in as " + me.name;
+}
+async function initAccount(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const params = new URLSearchParams(location.search);
+  if(params.has("login")){
+    if(params.get("login") === "error") setStatus("MyAnimeList login didn't finish: " + (params.get("reason") || "unknown error"), true);
+    history.replaceState(null, "", location.pathname);
+  }
+  try{
+    const r = await fetch("/api/me", {credentials:"same-origin"});
+    const isJson = (r.headers.get("content-type")||"").includes("json");
+    if(!isJson){ loginMissing = true; showAccount(); return; } // login function not deployed
+    if(r.ok){ me = await r.json(); showAccount(); await pullRemote(); }
+    else showAccount();
+  }catch(e){ loginMissing = true; showAccount(); }
+}
+let loginMissing = false;
+$("#loginBtn").onclick = () => {
+  if(loginMissing){ setStatus("Login isn't set up on this site yet: the login function wasn't deployed. Run \"npm install\" in the site folder, then deploy again.", true); return; }
+  location.href = "/api/login";
+};
+$("#logoutBtn").onclick = () => { location.href = "/api/logout"; };
+
+/* ---------- moving items ---------- */
+function listFor(tierId){ return tierId==="pool" ? state.pool : state.tiers.find(t=>t.id===tierId)?.items; }
+function removeEverywhere(id){
+  state.pool = state.pool.filter(x=>x!==id);
+  state.tiers.forEach(t => t.items = t.items.filter(x=>x!==id));
+}
+function moveTo(id, tierId, beforeId){
+  removeEverywhere(id);
+  const list = listFor(tierId); if(!list) return;
+  const idx = beforeId ? list.indexOf(beforeId) : -1;
+  if(idx >= 0) list.splice(idx, 0, id); else list.push(id);
+}
+
+/* desktop drag and drop */
+let dragId = null;
+document.addEventListener("dragstart", e => {
+  const c = e.target.closest?.(".card"); if(!c) return;
+  dragId = c.dataset.id; c.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragId);
+});
+document.addEventListener("dragend", e => { e.target.closest?.(".card")?.classList.remove("dragging"); clearOver(); dragId = null; });
+function clearOver(){ document.querySelectorAll(".zone.over").forEach(z=>z.classList.remove("over")); }
+document.addEventListener("dragover", e => {
+  const z = e.target.closest?.(".zone"); if(!z || !dragId) return;
+  e.preventDefault(); clearOver(); z.classList.add("over");
+});
+document.addEventListener("drop", e => {
+  const z = e.target.closest?.(".zone"); if(!z || !dragId) return;
+  e.preventDefault();
+  let before = null;
+  const cards = [...z.querySelectorAll(".card")].filter(c=>c.dataset.id!==dragId);
+  for(const c of cards){
+    const r = c.getBoundingClientRect();
+    if(e.clientY < r.top + r.height && (e.clientY < r.top || e.clientX < r.left + r.width/2)){ before = c.dataset.id; break; }
+  }
+  moveTo(dragId, z.dataset.tier, before); clearOver(); dragId = null; commit();
+});
+
+/* tap-to-select, tap-to-place (works on phones) */
+document.addEventListener("click", e => {
+  const c = e.target.closest(".card");
+  if(c){
+    if(selected && selected !== c.dataset.id){
+      const z = c.closest(".zone"); moveTo(selected, z.dataset.tier, c.dataset.id); selected = null; commit(); return;
+    }
+    selected = selected === c.dataset.id ? null : c.dataset.id; render(); return;
+  }
+  const z = e.target.closest(".zone");
+  if(z && selected){ moveTo(selected, z.dataset.tier); selected = null; commit(); return; }
+  const lab = e.target.closest(".label");
+  if(lab && selected){ const z2 = lab.parentElement.querySelector(".zone"); moveTo(selected, z2.dataset.tier); selected = null; lab.blur(); commit(); }
+});
+document.addEventListener("keydown", e => {
+  if(e.key==="Escape" && selected){ selected=null; render(); }
+  if(e.key==="Enter" && document.activeElement?.classList.contains("card")) document.activeElement.click();
+});
+
+/* ---------- loading the MAL export ---------- */
+async function readFile(file){
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if(buf[0]===0x1f && buf[1]===0x8b){
+    if(!("DecompressionStream" in window)) throw new Error("This browser can't unzip .gz files. Unzip the export first, then choose the .xml file.");
+    const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return await new Response(stream).text();
+  }
+  return new TextDecoder().decode(buf);
+}
+
+function parseMal(xmlText){
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if(doc.querySelector("parsererror")) throw new Error("That file isn't a valid MAL export (XML couldn't be read).");
+  const animes = [...doc.getElementsByTagName("anime")];
+  if(!animes.length) throw new Error("No anime found in that file. Make sure you exported the Anime List, not the Manga List.");
+  const g = (el,tag) => el.getElementsByTagName(tag)[0]?.textContent.trim() || "";
+  const user = doc.getElementsByTagName("user_name")[0]?.textContent.trim() || "";
+  const inc = {Completed:$("#incCompleted").checked, Watching:$("#incWatching").checked};
+  const other = $("#incOther").checked;
+  const out = animes.map(a => ({
+    id: g(a,"series_animedb_id"), title: g(a,"series_title"),
+    status: g(a,"my_status"), score: +g(a,"my_score") || 0
+  })).filter(a => a.id && (inc[a.status] ?? (other && (a.status==="On-Hold"||a.status==="Dropped"))));
+  return {user, list: out};
+}
+
+async function fetchCovers(ids){
+  const out = {};
+  const query = `query($ids:[Int],$page:Int){Page(page:$page,perPage:50){pageInfo{hasNextPage}
+    media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large}}}}`;
+  for(let i=0;i<ids.length;i+=50){
+    const chunk = ids.slice(i,i+50).map(Number);
+    setStatus(`Fetching cover art… ${Math.min(i+50,ids.length)} of ${ids.length}`);
+    let tries = 0;
+    while(true){
+      const r = await fetch("https://graphql.anilist.co",{method:"POST",
+        headers:{"Content-Type":"application/json",Accept:"application/json"},
+        body:JSON.stringify({query,variables:{ids:chunk,page:1}})});
+      if(r.status===429 && tries++<3){ const wait=(+r.headers.get("Retry-After")||60); setStatus(`AniList asked us to slow down, waiting ${wait}s…`); await new Promise(res=>setTimeout(res,wait*1000)); continue; }
+      if(!r.ok) throw new Error("AniList returned "+r.status);
+      const j = await r.json();
+      (j.data?.Page?.media||[]).forEach(m => out[m.idMal] = {img:m.coverImage?.large, title:m.title?.english||m.title?.romaji});
+      break;
+    }
+    await new Promise(res=>setTimeout(res,700));
+  }
+  return out;
+}
+
+/* ---------- loading by username (MAL's public list JSON, through a relay) ---------- */
+const STATUS_CODES = {Watching:1, Completed:2, "On-Hold":3, Dropped:4};
+const STATUS_NAMES = {1:"Watching",2:"Completed",3:"On-Hold",4:"Dropped",6:"Plan to Watch"};
+let workingRoute = null;
+
+function routes(user, status, offset){
+  const target = `https://myanimelist.net/animelist/${encodeURIComponent(user)}/load.json?status=${status}&offset=${offset}`;
+  const q = `user=${encodeURIComponent(user)}&status=${status}&offset=${offset}`;
+  const list = [];
+  if(/^https?:$/.test(location.protocol)) list.push(["this site", `/api/mal?${q}`]);
+  const custom = $("#proxy").value.trim().replace(/\/+$/,"");
+  if(/^https:\/\//.test(custom)) list.push(["your relay", `${custom}/api/mal?${q}`]);
+  list.push(["corsproxy.io", "https://corsproxy.io/?url=" + encodeURIComponent(target)]);
+  list.push(["allorigins", "https://api.allorigins.win/raw?url=" + encodeURIComponent(target)]);
+  list.push(["codetabs", "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(target)]);
+  if(workingRoute){ const i = list.findIndex(r=>r[0]===workingRoute); if(i>0) list.unshift(...list.splice(i,1)); }
+  return list;
+}
+
+const deadRoutes = new Set();
+async function malPage(user, status, offset, label){
+  let lastErr = null;
+  const all = routes(user, status, offset).filter(([name]) => !deadRoutes.has(name));
+  for(const [name, url] of all){
+    const ctl = new AbortController(); const timer = setTimeout(()=>ctl.abort(), 10000);
+    try{
+      setStatus(`${label} (via ${name})…`);
+      const r = await fetch(url, {signal: ctl.signal});
+      const text = await r.text();
+      clearTimeout(timer);
+      let data; try{ data = JSON.parse(text); }catch(e){ throw new Error(name + " sent back a non-list reply (HTTP " + r.status + ")"); }
+      if(Array.isArray(data)){ workingRoute = name; return data; }
+      if(data && data.errors){ const m = data.errors[0]?.message || ""; const e = new Error(m || "MAL error"); e.mal = true; throw e; }
+      throw new Error("unexpected response");
+    }catch(err){
+      clearTimeout(timer);
+      if(err.mal) throw err; // a real answer from MAL (private list, no such user): don't try other relays
+      if(name !== "this site" && name !== "your relay") deadRoutes.add(name);
+      lastErr = err.name === "AbortError" ? new Error(name + " timed out") : err;
+    }
+  }
+  const own = /^https?:$/.test(location.protocol) || /^https:\/\//.test($("#proxy").value.trim());
+  throw new Error(own
+    ? "Your relay couldn't get the list from MyAnimeList (" + (lastErr?.message||"unknown") + "). Check the relay address, or load your export file."
+    : "The free public relays are blocked or down, so the list couldn't be fetched (" + (lastErr?.message||"unknown") + "). Set up your own relay (see the instructions that came with this page) or load your export file below.");
+}
+
+function bigImage(path){
+  if(!path) return "";
+  return path.replace(/\/r\/\d+x\d+\//, "/").replace(/\?.*$/, "").replace(/^http:/, "https:");
+}
+
+async function loadByUsername(user){
+  const wanted = [];
+  if($("#incCompleted").checked) wanted.push(2);
+  if($("#incWatching").checked) wanted.push(1);
+  if($("#incOther").checked) wanted.push(3,4);
+  if(!wanted.length){ setStatus("Tick at least one of Completed, Watching or On-hold / dropped.", true); return; }
+  const all = [];
+  for(const st of wanted){
+    for(let offset = 0; ; offset += 300){
+      const page = await malPage(user, st, offset, `Fetching ${user}'s ${STATUS_NAMES[st].toLowerCase()} list, ${all.length} shows so far`);
+      page.forEach(a => all.push({
+        id: String(a.anime_id), title: a.anime_title_eng && a.anime_title_eng !== a.anime_title ? a.anime_title_eng : a.anime_title,
+        status: STATUS_NAMES[a.status] || STATUS_NAMES[st], score: +a.score || 0, img: bigImage(a.anime_image_path)
+      }));
+      if(page.length < 300) break;
+      await new Promise(r=>setTimeout(r,400));
+    }
+  }
+  if(!all.length){ setStatus(`${user}'s list has no shows in the statuses you ticked.`, true); return; }
+  await importList(all, user);
+}
+
+$("#userForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const user = $("#username").value.trim();
+  if(!/^[A-Za-z0-9_-]{2,16}$/.test(user)){ setStatus("That doesn't look like a MyAnimeList username (2–16 letters, numbers, - or _).", true); return; }
+  try{ localStorage.setItem(KEY+"-user", user); localStorage.setItem(KEY+"-proxy", $("#proxy").value.trim()); }catch(err){}
+  const btn = $("#loadUser"); btn.disabled = true; deadRoutes.clear(); workingRoute = null;
+  try{ await loadByUsername(user); }
+  catch(err){
+    const m = err.message || "";
+    if(err.mal && /private|access|not.*found|invalid/i.test(m)) setStatus(`MyAnimeList says: "${m}". Check the spelling, and make sure your list is public (MAL → Settings → Privacy).`, true);
+    else setStatus(m, true);
+  }
+  btn.disabled = false;
+});
+try{ $("#username").value = localStorage.getItem(KEY+"-user") || ""; $("#proxy").value = localStorage.getItem(KEY+"-proxy") || ""; }catch(e){}
+
+async function importList(list, user){
+  const fresh = list.filter(a => !state.items[a.id]);
+  list.forEach(a => {
+    const prev = state.items[a.id];
+    state.items[a.id] = {...prev, id:a.id, title: a.title || prev?.title || ("#"+a.id), status:a.status, score:a.score, ...(a.img ? {img:a.img} : {})};
+  });
+  // keep existing placements; add new shows to the pool
+  const placed = new Set([...state.pool, ...state.tiers.flatMap(t=>t.items)]);
+  list.forEach(a => { if(!placed.has(a.id)) state.pool.push(a.id); });
+  commit();
+  const need = list.filter(a => !state.items[a.id].img).map(a=>a.id);
+  if(need.length){
+    try{
+      const covers = await fetchCovers(need);
+      need.forEach(id => { if(covers[id]){ state.items[id].img = covers[id].img; if(state.items[id].title.startsWith("#")) state.items[id].title = covers[id].title; } });
+    }catch(err){ setStatus("Loaded your list, but cover art couldn't be fetched ("+err.message+"). Titles are shown instead.", true); commit(); return; }
+  }
+  commit();
+  setStatus(`Loaded ${list.length} shows${user?" for "+user:""} (${fresh.length} new). Start ranking below.`);
+}
+
+$("#file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    setStatus("Reading "+f.name+"…");
+    const {user, list} = parseMal(await readFile(f));
+    if(!list.length){ setStatus("No shows matched the boxes you ticked.", true); return; }
+    await importList(list, user);
+  }catch(err){ setStatus(err.message, true); }
+  e.target.value = "";
+});
+document.addEventListener("dragover", e => { if(e.dataTransfer?.types?.includes("Files")) e.preventDefault(); });
+document.addEventListener("drop", async e => {
+  const f = e.dataTransfer?.files?.[0]; if(!f) return; e.preventDefault();
+  try{ setStatus("Reading "+f.name+"…"); const {user,list} = parseMal(await readFile(f)); await importList(list,user); }
+  catch(err){ setStatus(err.message, true); }
+});
+
+$("#demo").onclick = async () => {
+  setStatus("Loading example list…");
+  await importList(DEMO_IDS.map((id,i)=>({id:String(id),title:"#"+id,status:i%5===4?"Watching":"Completed",score:[10,9,9,8,8,7,9,10,8,7,9,10,8,7,6,8][i]})), "the example");
+};
+
+/* ---------- toolbar ---------- */
+$("#addTier").onclick = () => { state.tiers.push({id:"t"+Date.now(),name:"New",color:COLORS[state.tiers.length%COLORS.length],items:[]}); commit(); };
+$("#resetTiers").onclick = () => { state.tiers.forEach(t => { state.pool.push(...t.items); t.items=[]; }); commit(); };
+$("#autoScore").onclick = () => {
+  const n = state.tiers.length; if(!n) return;
+  const all = [...state.pool, ...state.tiers.flatMap(t=>t.items)];
+  state.tiers.forEach(t=>t.items=[]); state.pool=[];
+  all.forEach(id => {
+    const s = state.items[id]?.score || 0;
+    if(!s){ state.pool.push(id); return; }
+    // 10 -> top tier, 1 -> bottom tier
+    const idx = Math.min(n-1, Math.max(0, Math.round((10 - s) / 9 * (n-1))));
+    state.tiers[idx].items.push(id);
+  });
+  state.tiers.forEach(t => t.items.sort((a,b)=>(state.items[b].score||0)-(state.items[a].score||0)));
+  commit(); setStatus("Placed shows by your MAL score. Unscored shows stayed in Unranked.");
+};
+let armed = false;
+$("#clearAll").onclick = e => {
+  if(!armed){ armed = true; e.target.textContent = "Click again to clear"; setTimeout(()=>{armed=false; e.target.textContent="Clear everything";},3000); return; }
+  state = fresh(); armed = false; e.target.textContent = "Clear everything"; commit(); setStatus("Cleared.");
+};
+$("#search").addEventListener("input", render);
+$("#optTitles").addEventListener("change", render);
+$("#optScores").addEventListener("change", render);
+
+render();
+if(Object.keys(state.items).length) setStatus("Restored your last tier list from this browser.");
+initAccount();
+})();
+</script>
+</body>
+</html>
