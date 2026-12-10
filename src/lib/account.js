@@ -14,24 +14,53 @@ export async function getMe() {
   }
 }
 
-/** Returns the saved tier list, or null when nothing is saved yet. */
+const loggedOut = () => Object.assign(new Error("logged out"), { loggedOut: true });
+
+/** Returns { rev, workspace } for the saved tier lists, or null when nothing is saved yet. */
 export async function loadSaved() {
   const r = await fetch("/api/tierlist", opts);
   if (r.status === 404) return null;
-  if (r.status === 401) throw Object.assign(new Error("logged out"), { loggedOut: true });
+  if (r.status === 401) throw loggedOut();
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
 
-export async function saveRemote(state) {
+/**
+ * Saves the whole workspace. `baseRev` is the revision this copy was based on; if the account has moved on
+ * (another device saved) the server answers 409 and we throw { conflict: true, rev, workspace } so the caller can merge.
+ */
+export async function saveRemote(workspace, baseRev) {
   const r = await fetch("/api/tierlist", {
     ...opts,
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(state),
+    body: JSON.stringify({ baseRev, workspace }),
   });
-  if (r.status === 401) throw Object.assign(new Error("logged out"), { loggedOut: true });
+  if (r.status === 401) throw loggedOut();
+  if (r.status === 409) {
+    const j = await r.json().catch(() => ({}));
+    throw Object.assign(new Error(j.error || "conflict"), { conflict: !!j.workspace, rev: j.rev, workspace: j.workspace });
+  }
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error || `HTTP ${r.status}`);
+  }
+  return r.json(); // { ok, rev }
+}
+
+/** Automatic account snapshots, newest first: [{ id, at, lists, items }] */
+export async function listBackups() {
+  const r = await fetch("/api/tierlist/backups", opts);
+  if (r.status === 401) throw loggedOut();
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()).backups;
+}
+
+export async function loadBackup(id) {
+  const r = await fetch(`/api/tierlist/backups?id=${encodeURIComponent(id)}`, opts);
+  if (r.status === 401) throw loggedOut();
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()).workspace;
 }
 
 export const login = () => { window.location.href = "/api/login"; };

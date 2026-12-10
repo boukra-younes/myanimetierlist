@@ -1,37 +1,122 @@
-// Netlify Function: loads and saves the logged-in person's tier list (stored in Netlify Blobs).
+// Netlify Function: loads and saves the logged-in person's tier lists (Netlify Blobs).
+//   GET  /api/tierlist               -> { rev, workspace }            (404 when nothing is saved)
+//   PUT  /api/tierlist               <- { baseRev, workspace }        (409 + current copy when baseRev is stale)
+//   GET  /api/tierlist/backups       -> { backups: [{ id, at, lists, items }] }
+//   GET  /api/tierlist/backups?id=N  -> { workspace }
+// Data saved by the earlier single-list version is migrated on read and snapshotted before the first overwrite.
 import { getStore } from "@netlify/blobs";
 import { readSession } from "../lib/session.mjs";
+import { LIMITS, SchemaError, itemCount, migrateAny, sanitizeWorkspace } from "../../shared/schema.js";
 
-const MAX_BYTES = 3 * 1024 * 1024;
 const noStore = { "Cache-Control": "no-store" };
+const json = (body, status = 200) => Response.json(body, { status, headers: noStore });
+
+const SNAPSHOT_EVERY_MS = 30 * 60 * 1000;
+const SNAPSHOTS_KEPT = 10;
+
+const legacyUpdatedAt = (doc) => Date.parse(doc?.savedAt) || 1;
+const revOf = (doc) => (doc?.version === 2 ? doc.rev || 0 : 0);
+const workspaceOf = (doc) => (doc.version === 2 ? doc.workspace : migrateAny(doc, { updatedAt: legacyUpdatedAt(doc) }).ws);
+const totals = (ws) => ({ lists: Object.keys(ws.lists).length, items: Object.values(ws.lists).reduce((n, l) => n + itemCount(l), 0) });
+
+async function handleBackups(req, store, userId) {
+  const prefix = `${userId}/`;
+  const { blobs } = await store.list({ prefix });
+  const parsed = blobs
+    .map(({ key }) => { const [ts, lists, items] = key.slice(prefix.length).split("_"); return { key, id: ts, lists: +lists || 0, items: +items || 0 }; })
+    .filter((b) => /^\d{15}$/.test(b.id))
+    .sort((a, b) => (a.id < b.id ? 1 : -1));
+
+  const id = new URL(req.url).searchParams.get("id");
+  if (id === null) {
+    return json({ backups: parsed.map((b) => ({ id: b.id, at: new Date(+b.id).toISOString(), lists: b.lists, items: b.items })) });
+  }
+  const hit = parsed.find((b) => b.id === id);
+  if (!hit) return json({ error: "backup not found" }, 404);
+  const snap = await store.get(hit.key, { type: "json" });
+  if (!snap) return json({ error: "backup not found" }, 404);
+  return json({ workspace: workspaceOf(snap.doc) });
+}
+
+/** Keep a rolling set of snapshots of what is about to be overwritten. */
+async function maybeSnapshot(store, userId, current, incoming) {
+  if (!current) return current?.lastSnapshotAt;
+  const now = Date.now();
+  const before = totals(workspaceOf(current));
+  const after = totals(incoming);
+  const bigDrop = before.items >= 10 && after.items < before.items / 2; // e.g. "clear everything"
+  const due = !current.lastSnapshotAt || now - current.lastSnapshotAt > SNAPSHOT_EVERY_MS;
+  if (!due && !bigDrop) return current.lastSnapshotAt;
+
+  const key = `${userId}/${String(now).padStart(15, "0")}_${before.lists}_${before.items}`;
+  await store.setJSON(key, { doc: current });
+  const { blobs } = await store.list({ prefix: `${userId}/` });
+  const stale = blobs.map((b) => b.key).sort().slice(0, -SNAPSHOTS_KEPT);
+  await Promise.all(stale.map((k) => store.delete(k)));
+  return now;
+}
 
 export default async (req) => {
   const s = readSession(req);
-  if (!s) return Response.json({ error: "not logged in" }, { status: 401, headers: noStore });
+  if (!s) return json({ error: "not logged in" }, 401);
 
+  const url = new URL(req.url);
   const store = getStore({ name: "tierlists", consistency: "strong" });
   const key = `mal-${s.id}`;
 
+  if (url.pathname.endsWith("/backups")) {
+    if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: noStore });
+    return handleBackups(req, getStore({ name: "tierlist-backups", consistency: "strong" }), s.id);
+  }
+
   if (req.method === "GET") {
-    const data = await store.get(key, { type: "json" });
-    return data
-      ? Response.json(data, { headers: noStore })
-      : Response.json({ error: "nothing saved yet" }, { status: 404, headers: noStore });
+    const doc = await store.get(key, { type: "json" });
+    if (!doc) return json({ error: "nothing saved yet" }, 404);
+    try {
+      return json({ rev: revOf(doc), workspace: workspaceOf(doc), savedAt: doc.savedAt });
+    } catch (e) {
+      console.log("unreadable saved data", e.message);
+      return json({ error: "your saved data couldn't be read" }, 500);
+    }
   }
 
   if (req.method === "PUT") {
     const text = await req.text();
-    if (text.length > MAX_BYTES) return Response.json({ error: "tier list too large" }, { status: 413, headers: noStore });
-    let data;
-    try { data = JSON.parse(text); } catch { return Response.json({ error: "invalid JSON" }, { status: 400, headers: noStore }); }
-    if (!data || !Array.isArray(data.tiers) || typeof data.items !== "object" || !Array.isArray(data.pool)) {
-      return Response.json({ error: "not a tier list" }, { status: 400, headers: noStore });
+    if (text.length > LIMITS.workspaceBytes) return json({ error: "tier lists too large" }, 413);
+    let body;
+    try { body = JSON.parse(text); } catch { return json({ error: "invalid JSON" }, 400); }
+    if (!body || typeof body !== "object") return json({ error: "invalid request" }, 400);
+
+    const current = await store.get(key, { type: "json" });
+
+    // A page loaded before this version was deployed sends the old single-list shape: never let it overwrite v2 data.
+    if (!body.workspace) {
+      if (current?.version === 2) return json({ error: "This page is out of date. Reload it to keep saving." }, 409);
+      if (!Array.isArray(body.tiers) || typeof body.items !== "object" || !Array.isArray(body.pool)) return json({ error: "not a tier list" }, 400);
+      await store.setJSON(key, { items: body.items, pool: body.pool, tiers: body.tiers, savedAt: new Date().toISOString() });
+      return json({ ok: true });
     }
-    await store.setJSON(key, { items: data.items, pool: data.pool, tiers: data.tiers, savedAt: new Date().toISOString() });
-    return Response.json({ ok: true }, { headers: noStore });
+
+    const currentRev = revOf(current);
+    if (!Number.isInteger(body.baseRev) || body.baseRev < 0) return json({ error: "baseRev is required" }, 400);
+    if (body.baseRev !== currentRev) {
+      return json({ error: "conflict", rev: currentRev, workspace: current ? workspaceOf(current) : null }, 409);
+    }
+
+    let ws;
+    try { ({ ws } = sanitizeWorkspace(body.workspace, { strict: true })); }
+    catch (e) {
+      if (e instanceof SchemaError) return json({ error: e.message }, 400);
+      throw e;
+    }
+
+    const lastSnapshotAt = await maybeSnapshot(getStore({ name: "tierlist-backups", consistency: "strong" }), s.id, current, ws);
+    const rev = currentRev + 1;
+    await store.setJSON(key, { version: 2, rev, savedAt: new Date().toISOString(), lastSnapshotAt, workspace: ws });
+    return json({ ok: true, rev });
   }
 
   return new Response("Method not allowed", { status: 405, headers: noStore });
 };
 
-export const config = { path: "/api/tierlist" };
+export const config = { path: ["/api/tierlist", "/api/tierlist/backups"] };

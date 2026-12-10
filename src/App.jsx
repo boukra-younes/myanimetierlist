@@ -3,20 +3,33 @@ import Header from "./components/Header.jsx";
 import Loader, { initialUsername } from "./components/Loader.jsx";
 import TierBoard from "./components/TierBoard.jsx";
 import Pool from "./components/Pool.jsx";
-import { freshState, isTierState, loadLocal, saveLocal, tierReducer } from "./lib/tierState.js";
+import ListBar from "./components/ListBar.jsx";
+import ListsView from "./components/ListsView.jsx";
+import { loadPref, savePref } from "./lib/tierState.js";
+import { activeList, historyInfo, initStore, listsInOrder, storeReducer } from "./lib/store.js";
+import { loadWorkspace, saveWorkspace } from "./lib/storage.js";
 import { getMe, loadSaved, saveRemote } from "./lib/account.js";
 import { fetchListByUsername } from "./lib/mal.js";
+import { itemCount, mergeWorkspaces, migrateAny, workspaceSignature } from "../shared/schema.js";
 
 export default function App() {
-  const [state, dispatch] = useReducer(tierReducer, null, () => loadLocal() || freshState());
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const [store, dispatchStore] = useReducer(storeReducer, null, () => initStore(loadWorkspace(), loadPref("active")));
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const list = activeList(store); // the open list; it carries { items, pool, tiers } directly
+  const { canUndo, canRedo } = historyInfo(store);
 
+  const dispatch = useCallback((action) => dispatchStore({ type: "board", action }), []);
+  const undo = useCallback(() => dispatchStore({ type: "undo" }), []);
+  const redo = useCallback(() => dispatchStore({ type: "redo" }), []);
+  const setOptions = useCallback((patch) => dispatchStore({ type: "settings", patch }), []);
+  const options = list.settings;
+
+  const [view, setView] = useState("editor");
   const [status, setStatusRaw] = useState({ msg: "", err: false });
   const setStatus = useCallback((msg, err = false) => setStatusRaw({ msg, err }), []);
   const [busy, setBusy] = useState(false);
   const [username, setUsername] = useState(initialUsername);
-  const [options, setOptions] = useState({ titles: true, scores: false });
 
   // drag (desktop) and tap-to-place (phone)
   const [dragId, setDragId] = useState(null);
@@ -28,42 +41,78 @@ export default function App() {
     clear: () => setSelectedId(null),
   }), [selectedId]);
 
+  useEffect(() => { setSelectedId(null); }, [store.activeId, view]);
+
+  // keyboard: Esc cancels a selection; Ctrl/Cmd+Z undo; Ctrl/Cmd+Shift+Z or Ctrl+Y redo (never while typing in a field)
   useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") setSelectedId(null); };
+    const onKey = (e) => {
+      if (e.key === "Escape") setSelectedId(null);
+      if (view !== "editor" || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); redo(); }
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [view, undo, redo]);
 
   // keep a copy in this browser
-  useEffect(() => { saveLocal(state); }, [state]);
+  const [localOk, setLocalOk] = useState(true);
+  useEffect(() => { setLocalOk(saveWorkspace(store.ws)); }, [store.ws]);
+  useEffect(() => { savePref("active", store.activeId); }, [store.activeId]);
 
   /* ---------- account: login + saving to the site ---------- */
   const [account, setAccount] = useState({ available: null, me: null });
   const [sync, setSync] = useState("");
+  const [retry, setRetry] = useState(0);
   const remoteReady = useRef(false);
-  const lastSynced = useRef("");
+  const remoteRev = useRef(0); // the account revision our copy is based on
+  const lastSynced = useRef(""); // signature of what the account is known to hold
 
-  const pushNow = useCallback(async (s) => {
-    const json = JSON.stringify(s);
+  const pushNow = useCallback(async (ws) => {
     setSync("Saving…");
-    try {
-      await saveRemote(s);
-      lastSynced.current = json;
-      setSync("Saved to your account");
-    } catch (e) {
-      if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving."); }
-      else setSync(`Couldn't save (${e.message}). Will retry on your next change.`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const { rev } = await saveRemote(ws, remoteRev.current);
+        remoteRev.current = rev;
+        lastSynced.current = workspaceSignature(ws);
+        setSync("Saved to your account");
+        return;
+      } catch (e) {
+        if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving."); return; }
+        if (e.conflict) { // another device saved first: merge its changes with ours, then try again
+          try {
+            ws = mergeWorkspaces(storeRef.current.ws, migrateAny(e.workspace).ws);
+          } catch { setSync("Couldn't merge with your account. Export a JSON backup to be safe."); return; }
+          remoteRev.current = e.rev;
+          dispatchStore({ type: "replaceWorkspace", ws });
+          continue;
+        }
+        setSync(`Couldn't save (${e.message}). Your changes are kept in this browser and will be retried.`);
+        setTimeout(() => setRetry((n) => n + 1), 20000);
+        return;
+      }
     }
+    setSync("Your account changed on another device while saving. Will retry.");
+    setTimeout(() => setRetry((n) => n + 1), 5000);
   }, []);
 
-  // first load: who's logged in, and their saved tier list
+  useEffect(() => {
+    const again = () => setRetry((n) => n + 1);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, []);
+
+  // first load: who's logged in, and their saved tier lists
   useEffect(() => {
     let cancelled = false;
     const params = new URLSearchParams(window.location.search);
     if (params.has("login")) {
       if (params.get("login") === "error") setStatus(`MyAnimeList login didn't finish: ${params.get("reason") || "unknown error"}`, true);
       window.history.replaceState(null, "", window.location.pathname);
-    } else if (Object.keys(stateRef.current.items).length) {
+    } else if (itemCount(activeList(storeRef.current))) {
       setStatus("Restored your last tier list from this browser.");
     }
 
@@ -73,25 +122,28 @@ export default function App() {
       setAccount({ available, me: me || null });
       if (!me) return;
 
-      setSync("Loading your saved tier list…");
-      let hasItems = Object.keys(stateRef.current.items).length > 0;
+      setSync("Loading your saved tier lists…");
+      const anyItems = (ws) => Object.values(ws.lists).some((l) => itemCount(l) > 0);
+      let hasItems = anyItems(storeRef.current.ws);
       try {
         const saved = await loadSaved();
         if (cancelled) return;
-        if (saved && isTierState(saved)) {
-          const { savedAt, ...tierState } = saved;
-          lastSynced.current = JSON.stringify(tierState);
-          dispatch({ type: "replace", state: tierState });
-          hasItems = Object.keys(tierState.items).length > 0;
+        if (saved) {
+          const remote = migrateAny(saved.workspace).ws;
+          remoteRev.current = saved.rev || 0;
+          lastSynced.current = workspaceSignature(remote);
+          const merged = mergeWorkspaces(storeRef.current.ws, remote);
+          dispatchStore({ type: "replaceWorkspace", ws: merged }); // if this differs from the account, the save effect pushes it
+          hasItems = anyItems(merged);
           setSync("Loaded from your account");
-          setStatus(`Welcome back, ${me.name}. Your saved tier list is loaded.`);
+          setStatus(`Welcome back, ${me.name}. Your saved tier lists are loaded.`);
         } else if (hasItems) {
-          await pushNow(stateRef.current); // first login: keep what's in this browser
+          await pushNow(storeRef.current.ws); // first login: keep what's in this browser
         } else {
           setSync("");
         }
       } catch (e) {
-        setSync(`Couldn't load your saved list (${e.message}).`);
+        setSync(`Couldn't load your saved lists (${e.message}).`);
       }
       remoteReady.current = true;
 
@@ -100,9 +152,9 @@ export default function App() {
         setUsername(me.name);
         setBusy(true);
         try {
-          const list = await fetchListByUsername(me.name, [2, 1], (m) => setStatus(m));
-          dispatch({ type: "import", list });
-          setStatus(`Loaded ${list.length} shows for ${me.name}. Start ranking below.`);
+          const items = await fetchListByUsername(me.name, [2, 1], (m) => setStatus(m));
+          dispatch({ type: "import", list: items });
+          setStatus(`Loaded ${items.length} shows for ${me.name}. Start ranking below.`);
         } catch (e) {
           setStatus(e.message, true);
         }
@@ -110,56 +162,87 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [pushNow, setStatus]);
+  }, [pushNow, setStatus, dispatch]);
 
   // save to the account a moment after each change
   useEffect(() => {
     if (!account.me || !remoteReady.current) return;
-    if (JSON.stringify(state) === lastSynced.current) return;
+    if (workspaceSignature(store.ws) === lastSynced.current) return;
     setSync("Unsaved changes…");
-    const t = setTimeout(() => pushNow(state), 1200);
+    const t = setTimeout(() => pushNow(store.ws), 1200);
     return () => clearTimeout(t);
-  }, [state, account.me, pushNow]);
+  }, [store.ws, account.me, pushNow, retry]);
 
   /* ---------- list loading helpers ---------- */
-  const importList = useCallback((list) => dispatch({ type: "import", list }), []);
-  const addCovers = useCallback((covers) => dispatch({ type: "covers", covers }), []);
+  const importList = useCallback((items) => dispatch({ type: "import", list: items }), [dispatch]);
+  const addCovers = useCallback((covers) => dispatch({ type: "covers", covers }), [dispatch]);
   // shows that don't already have a cover image from an earlier load
-  const needsCover = useCallback((ids) => ids.filter((id) => !stateRef.current.items[id]?.img), []);
+  const needsCover = useCallback((ids) => ids.filter((id) => !activeList(storeRef.current).items[id]?.img), []);
+
+  const statusLine = <div className={`status${status.err ? " err" : ""}`} role="status">{status.msg}</div>;
 
   return (
     <div className={`wrap${options.titles ? "" : " hide-titles"}${selectedId ? " selecting" : ""}`}>
       <Header account={account} sync={sync} options={options} setOptions={setOptions} setStatus={setStatus} />
 
-      <Loader
-        username={username}
-        setUsername={setUsername}
-        importList={importList}
-        addCovers={addCovers}
-        needsCover={needsCover}
-        setStatus={setStatus}
-        busy={busy}
-        setBusy={setBusy}
-      />
-      <div className={`status${status.err ? " err" : ""}`} role="status">{status.msg}</div>
+      <nav className="tabs" aria-label="Sections">
+        {[["editor", "Editor"], ["lists", "My Lists"]].map(([id, label]) => (
+          <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
+        ))}
+      </nav>
+      {!localOk && (
+        <div className="warn" role="alert">This browser couldn't store your lists (storage is full or blocked). Use My Lists → Export to keep a copy.</div>
+      )}
 
-      <section className="stack">
-        <div className="row spread">
-          <h2>2. Rank them</h2>
-          <div className="row">
-            <button type="button" onClick={() => dispatch({ type: "addTier" })}>Add tier</button>
-            <button type="button" title="Place shows into tiers from the score you gave them on MAL"
-              onClick={() => { dispatch({ type: "autoScore" }); setStatus("Placed shows by your MAL score. Unscored shows stayed in Unranked."); }}>
-              Auto-fill from my scores
-            </button>
-            <button type="button" onClick={() => dispatch({ type: "unrankAll" })}>Move all back to unranked</button>
-          </div>
-        </div>
-        <TierBoard state={state} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
-        <p className="hint">Click a tier name to rename it. Use ▲ ▼ to reorder tiers and ● to change color.</p>
-      </section>
+      {view === "lists" ? (
+        <>
+          {statusLine}
+          <ListsView store={store} dispatch={dispatchStore} account={account} setStatus={setStatus} onOpenEditor={() => setView("editor")} />
+        </>
+      ) : (
+        <>
+          <Loader
+            username={username}
+            setUsername={setUsername}
+            importList={importList}
+            addCovers={addCovers}
+            needsCover={needsCover}
+            setStatus={setStatus}
+            busy={busy}
+            setBusy={setBusy}
+          />
+          {statusLine}
 
-      <Pool state={state} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+          <section className="stack">
+            <ListBar
+              lists={listsInOrder(store)}
+              activeId={store.activeId}
+              description={list.description}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              onSwitch={(id) => dispatchStore({ type: "switchList", id })}
+              onUndo={undo}
+              onRedo={redo}
+              onManage={() => setView("lists")}
+            />
+            <div className="row spread">
+              <h2>2. Rank them</h2>
+              <div className="row">
+                <button type="button" onClick={() => dispatch({ type: "addTier" })}>Add tier</button>
+                <button type="button" title="Place shows into tiers from the score you gave them on MAL"
+                  onClick={() => { dispatch({ type: "autoScore" }); setStatus("Placed shows by your MAL score. Unscored shows stayed in Unranked."); }}>
+                  Auto-fill from my scores
+                </button>
+                <button type="button" onClick={() => dispatch({ type: "unrankAll" })}>Move all back to unranked</button>
+              </div>
+            </div>
+            <TierBoard state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+            <p className="hint">Click a tier name to rename it. Use ▲ ▼ to reorder tiers and ● to change color. Made a mistake? Undo with Ctrl+Z.</p>
+          </section>
+
+          <Pool state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+        </>
+      )}
     </div>
   );
 }

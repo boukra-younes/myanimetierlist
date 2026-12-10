@@ -1,15 +1,11 @@
-// Tier list state: what's in each tier, what's unranked, and the anime details.
+// Board state for ONE tier list: what's in each tier, what's unranked, and the anime details.
 // Shape: { items: { [malId]: {id, title, status, score, img} }, pool: [ids], tiers: [{id, name, color, items: [ids]}] }
+// (Multiple lists, undo/redo and saving live in store.js and storage.js; this file is only the board logic.)
+import { COLORS, freshBoard, newTierId } from "../../shared/schema.js";
 
-export const COLORS = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#ffff7f", "#bfff7f", "#7fff7f", "#7fffff", "#7fbfff", "#bf7fff", "#ff7fbf", "#cfcfcf"];
-const DEFAULT_TIERS = [["S", "#ff7f7f"], ["A", "#ffbf7f"], ["B", "#ffdf7f"], ["C", "#ffff7f"], ["D", "#bfff7f"], ["F", "#7fbfff"]];
+export { COLORS };
 
-let counter = 0;
-const newTierId = () => `t${Date.now().toString(36)}${(counter++).toString(36)}`;
-
-export function freshState() {
-  return { items: {}, pool: [], tiers: DEFAULT_TIERS.map(([name, color]) => ({ id: newTierId(), name, color, items: [] })) };
-}
+export const freshState = freshBoard;
 
 export const isTierState = (s) => !!s && typeof s.items === "object" && Array.isArray(s.pool) && Array.isArray(s.tiers);
 
@@ -128,20 +124,7 @@ export function tierReducer(state, action) {
   }
 }
 
-const KEY = "mal-tierlist-v1"; // same key as the earlier version, so existing tier lists carry over
-
-export function loadLocal() {
-  try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    return isTierState(s) ? s : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveLocal(state) {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable */ }
-}
+const KEY = "mal-tierlist-v1"; // preference keys keep their original prefix so existing settings carry over
 
 export function loadPref(name, fallback = "") {
   try { return localStorage.getItem(`${KEY}-${name}`) ?? fallback; } catch { return fallback; }
