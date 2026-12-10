@@ -93,9 +93,17 @@ input[type=file]{display:none}
       <h1>Anime Tier List</h1>
       <p class="sub">Type your MyAnimeList username, then drag each show into a tier. On a phone, tap a show, then tap the tier you want.</p>
     </div>
-    <div class="row">
-      <label class="chk"><input type="checkbox" id="optTitles" checked> Show titles</label>
-      <label class="chk"><input type="checkbox" id="optScores"> Show my MAL score</label>
+    <div style="display:grid;gap:8px;justify-items:end">
+      <div class="row account" id="account" hidden>
+        <span class="hint" id="syncState"></span>
+        <span id="who" hidden></span>
+        <button type="button" class="primary" id="loginBtn" hidden>Log in with MyAnimeList</button>
+        <button type="button" id="logoutBtn" hidden>Log out</button>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optTitles" checked> Show titles</label>
+        <label class="chk"><input type="checkbox" id="optScores"> Show my MAL score</label>
+      </div>
     </div>
   </header>
 
@@ -196,7 +204,7 @@ function render(){
     const row = document.createElement("div"); row.className = "tier";
     const lab = document.createElement("div"); lab.className = "label"; lab.contentEditable = "true"; lab.spellcheck = false;
     lab.style.background = t.color; lab.textContent = t.name; lab.setAttribute("aria-label","Tier name");
-    lab.addEventListener("blur", () => { t.name = lab.textContent.trim() || "?"; save(); });
+    lab.addEventListener("blur", () => { const n = lab.textContent.trim() || "?"; if(n !== t.name){ t.name = n; save(); scheduleRemoteSave(); } });
     lab.addEventListener("keydown", e => { if(e.key==="Enter"){ e.preventDefault(); lab.blur(); } });
     const zone = document.createElement("div"); zone.className = "zone"; zone.dataset.tier = t.id;
     t.items.forEach(id => { const c = cardEl(id); if(c) zone.appendChild(c); });
@@ -226,7 +234,69 @@ function render(){
   document.body.classList.toggle("selecting", !!selected);
 }
 function mkBtn(txt,label,fn){ const b=document.createElement("button"); b.textContent=txt; b.title=label; b.setAttribute("aria-label",label); b.onclick=fn; return b; }
-function commit(){ save(); render(); }
+function commit(){ save(); render(); scheduleRemoteSave(); }
+
+/* ---------- MyAnimeList login + saving to your account ---------- */
+let me = null, remoteTimer = null, remoteReady = false;
+const syncEl = () => $("#syncState");
+function setSync(t){ syncEl().textContent = t; }
+
+function scheduleRemoteSave(){
+  if(!me || !remoteReady) return;
+  clearTimeout(remoteTimer); setSync("Unsaved changes…");
+  remoteTimer = setTimeout(pushRemote, 1200);
+}
+async function pushRemote(){
+  if(!me) return;
+  setSync("Saving…");
+  try{
+    const r = await fetch("/api/tierlist", {method:"PUT", credentials:"same-origin",
+      headers:{"Content-Type":"application/json"}, body: JSON.stringify(state)});
+    if(r.status === 401){ me = null; showAccount(); setSync("Logged out. Log in again to keep saving."); return; }
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    setSync("Saved to your account");
+  }catch(e){ setSync("Couldn't save (" + e.message + "). Will retry on your next change."); }
+}
+async function pullRemote(){
+  setSync("Loading your saved tier list…");
+  try{
+    const r = await fetch("/api/tierlist", {credentials:"same-origin"});
+    if(r.ok){
+      const data = await r.json();
+      if(data && data.tiers){ state = data; save(); render(); setSync("Loaded from your account"); setStatus(`Welcome back, ${me.name}. Your saved tier list is loaded.`); }
+    } else if(r.status === 404){
+      // nothing saved yet: keep what's in this browser and save it to the account
+      remoteReady = true;
+      if(Object.keys(state.items).length) await pushRemote(); else setSync("");
+    } else throw new Error("HTTP " + r.status);
+  }catch(e){ setSync("Couldn't load your saved list (" + e.message + ")."); }
+  remoteReady = true;
+  if(!Object.keys(state.items).length){
+    $("#username").value = me.name;
+    try{ await loadByUsername(me.name); }catch(e){ setStatus(e.message, true); }
+  }
+}
+function showAccount(){
+  $("#account").hidden = false;
+  $("#loginBtn").hidden = !!me; $("#logoutBtn").hidden = !me; $("#who").hidden = !me;
+  if(me) $("#who").textContent = "Logged in as " + me.name;
+}
+async function initAccount(){
+  if(!/^https?:$/.test(location.protocol)) return;
+  const params = new URLSearchParams(location.search);
+  if(params.has("login")){
+    if(params.get("login") === "error") setStatus("MyAnimeList login didn't finish: " + (params.get("reason") || "unknown error"), true);
+    history.replaceState(null, "", location.pathname);
+  }
+  try{
+    const r = await fetch("/api/me", {credentials:"same-origin"});
+    if(r.status === 404) return; // no login server here (e.g. local file)
+    if(r.ok){ me = await r.json(); showAccount(); await pullRemote(); }
+    else showAccount();
+  }catch(e){}
+}
+$("#loginBtn").onclick = () => { location.href = "/api/login"; };
+$("#logoutBtn").onclick = () => { location.href = "/api/logout"; };
 
 /* ---------- moving items ---------- */
 function listFor(tierId){ return tierId==="pool" ? state.pool : state.tiers.find(t=>t.id===tierId)?.items; }
@@ -496,6 +566,7 @@ $("#optScores").addEventListener("change", render);
 
 render();
 if(Object.keys(state.items).length) setStatus("Restored your last tier list from this browser.");
+initAccount();
 })();
 </script>
 </body>
