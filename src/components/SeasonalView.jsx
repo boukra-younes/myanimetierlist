@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import MediaCard from "./MediaCard.jsx";
 import { toWatchEntry } from "../lib/add.js";
-import { FORMAT_LABEL, malUrl, mediaKey, seasonOf, seasonText, shiftSeason } from "../lib/media.js";
+import { FORMAT_LABEL, malUrl, mediaKey, releaseOf, seasonOf, seasonText, shiftSeason, startText } from "../lib/media.js";
 
 /** Pages of one season, loaded on demand. */
 function useSeason(catalog, when) {
@@ -73,15 +73,26 @@ function Watchlist({ list, watchlist, dispatchStore, onAdd, onOpen }) {
   );
 }
 
-function Season({ catalog, when, list, watchlist, dispatchStore, onOpen }) {
+const KINDS = [["", "All"], ["airing", "Airing now"], ["upcoming", "Upcoming"], ["finished", "Finished airing"]];
+
+function Season({ catalog, when, list, watchlist, dispatchStore, onAdd, onOpen }) {
   const [onlySequels, setOnlySequels] = useState(false);
+  const [kind, setKind] = useState("");
   const s = useSeason(catalog, when);
-  const shown = onlySequels ? s.media.filter((m) => followsMine(m, list)) : s.media;
+  const shown = s.media.filter((m) => (!onlySequels || followsMine(m, list)) && (!kind || releaseOf(m).kind === kind));
+  const unknown = s.media.filter((m) => !releaseOf(m).kind).length;
 
   return (
     <>
       <div className="row spread">
-        <label className="chk"><input type="checkbox" checked={onlySequels} onChange={(e) => setOnlySequels(e.target.checked)} /> Only sequels to shows in my list</label>
+        <div className="row">
+          <label className="field">Show
+            <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Release status">
+              {KINDS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+            </select>
+          </label>
+          <label className="chk"><input type="checkbox" checked={onlySequels} onChange={(e) => setOnlySequels(e.target.checked)} /> Only sequels to shows in my list</label>
+        </div>
         <button type="button" disabled={s.loading} onClick={() => s.load(1, true)}>Refresh</button>
       </div>
       {s.error && (
@@ -96,13 +107,19 @@ function Season({ catalog, when, list, watchlist, dispatchStore, onOpen }) {
           const listed = m.malId && list.items[m.malId];
           return (
             <MediaCard key={m.alId} cover={m.cover} title={m.title} onOpen={() => onOpen(m)}>
-              <p className="hint">{seasonText(m) || "Release date unknown"}{m.format && ` · ${FORMAT_LABEL[m.format] || m.format}`}{m.episodes && ` · ${m.episodes} ep`}</p>
+              {releaseOf(m).label && <p><span className={`status-pill ${releaseOf(m).kind}`}>{releaseOf(m).label}</span></p>}
+              <p className="hint">{[seasonText(m) || "Release date unknown", FORMAT_LABEL[m.format] || m.format, m.episodes && `${m.episodes} ep`].filter(Boolean).join(" · ")}</p>
+              {m.startDate && <p className="hint">Starts {startText(m.startDate)}</p>}
+              {m.genres?.length > 0 && <p className="hint">{m.genres.slice(0, 4).join(" · ")}</p>}
+              {m.studios?.length > 0 && <p className="hint">Studio: {m.studios.join(", ")}</p>}
+              {m.alScore && <p className="hint">AniList score {m.alScore}%</p>}
               {m.nextEpisode && <p className="hint">Episode {m.nextEpisode.episode}: {new Date(m.nextEpisode.airingAt * 1000).toLocaleDateString()}</p>}
               {relatedLine(m, list, onOpen)}
               <div className="row">
-                {listed ? <span className="hint">In your list</span>
-                  : watchlist[key] ? <button type="button" aria-pressed="true" onClick={() => dispatchStore({ type: "unwatch", id: key })}>✓ On watchlist</button>
-                  : <button type="button" onClick={() => dispatchStore({ type: "watch", entry: toWatchEntry(m) })}>Add to watchlist</button>}
+                {listed ? <span className="hint">In your list{listed.status ? ` · ${listed.status}` : ""}</span>
+                  : m.malId && <button type="button" className="primary" onClick={() => onAdd(m)}>Add to my list</button>}
+                {!listed && (watchlist[key] ? <button type="button" aria-pressed="true" onClick={() => dispatchStore({ type: "unwatch", id: key })}>✓ On watchlist</button>
+                  : <button type="button" onClick={() => dispatchStore({ type: "watch", entry: toWatchEntry(m) })}>Add to watchlist</button>)}
                 {m.malId ? <a href={malUrl(m.malId)} target="_blank" rel="noopener noreferrer">MAL ↗</a> : <span className="hint">No MAL page yet</span>}
               </div>
             </MediaCard>
@@ -121,22 +138,34 @@ function Season({ catalog, when, list, watchlist, dispatchStore, onOpen }) {
   );
 }
 
+const MAX_AHEAD = 4; // seasons into the future shown (AniList lists little beyond that)
+
 export default function SeasonalView({ catalog, list, watchlist = {}, dispatchStore, onAdd, onOpen, today = new Date() }) {
   const now = seasonOf(today);
-  const choices = [0, 1, 2].map((n) => shiftSeason(now, n));
-  const [tab, setTab] = useState(0); // 0..2 = seasons, "watchlist"
-  const tabs = [...choices.map((c, i) => [i, `${seasonText(c)}${i === 0 ? " (now)" : ""}`]), ["watchlist", `Watchlist (${Object.keys(watchlist).length})`]];
+  const [offset, setOffset] = useState(0); // seasons from now; negative = past
+  const [tab, setTab] = useState("season"); // "season" | "watchlist"
+  const when = shiftSeason(now, offset);
+  const rel = offset === 0 ? "current season" : offset > 0 ? "upcoming season" : "past season";
 
   return (
     <section className="stack">
       <h2>Seasonal anime</h2>
-      <div className="tabs" role="group" aria-label="Season">
-        {tabs.map(([id, label]) => <button key={id} type="button" className="tab" aria-current={tab === id ? "true" : undefined} onClick={() => setTab(id)}>{label}</button>)}
+      <div className="tabs" role="group" aria-label="Seasonal sections">
+        <button type="button" className="tab" aria-current={tab === "season" ? "true" : undefined} onClick={() => setTab("season")}>Seasons</button>
+        <button type="button" className="tab" aria-current={tab === "watchlist" ? "true" : undefined} onClick={() => setTab("watchlist")}>Watchlist ({Object.keys(watchlist).length})</button>
       </div>
-      {tab === "watchlist"
-        ? <Watchlist list={list} watchlist={watchlist} dispatchStore={dispatchStore} onAdd={onAdd} onOpen={onOpen} />
-        : <Season key={tab} catalog={catalog} when={choices[tab]} list={list} watchlist={watchlist} dispatchStore={dispatchStore} onOpen={onOpen} />}
-      <p className="hint">Season data from <a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList</a>.</p>
+      {tab === "watchlist" ? <Watchlist list={list} watchlist={watchlist} dispatchStore={dispatchStore} onAdd={onAdd} onOpen={onOpen} /> : (
+        <>
+          <div className="row season-nav" role="group" aria-label="Choose a season">
+            <button type="button" onClick={() => setOffset(offset - 1)} aria-label="Previous season">← Previous</button>
+            <strong aria-live="polite">{seasonText(when)} <span className="hint">({rel})</span></strong>
+            <button type="button" disabled={offset >= MAX_AHEAD} onClick={() => setOffset(offset + 1)} aria-label="Next season">Next →</button>
+            {offset !== 0 && <button type="button" onClick={() => setOffset(0)}>Current season</button>}
+          </div>
+          <Season key={`${when.year}${when.season}`} catalog={catalog} when={when} list={list} watchlist={watchlist} dispatchStore={dispatchStore} onAdd={onAdd} onOpen={onOpen} />
+        </>
+      )}
+      <p className="hint">Season data from <a href="https://anilist.co" target="_blank" rel="noopener noreferrer">AniList</a>. A show's status (airing, upcoming, finished) is AniList's own; when it isn't given, none is shown. Adding a show puts it in Unranked as Plan to Watch. You choose its tier.</p>
     </section>
   );
 }

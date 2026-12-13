@@ -37,7 +37,8 @@ export const SEASON_QUERY = `query ($season: MediaSeason, $year: Int, $page: Int
     pageInfo { hasNextPage }
     media(season: $season, seasonYear: $year, type: ANIME, isAdult: false, sort: [POPULARITY_DESC]) {
       ${BASIC}
-      siteUrl nextAiringEpisode { episode airingAt }
+      siteUrl nextAiringEpisode { episode airingAt } startDate { year month day }
+      studios(isMain: true) { nodes { name } }
       relations { edges { relationType(version: 2) node { id idMal type title { romaji english } } } }
     }
   }

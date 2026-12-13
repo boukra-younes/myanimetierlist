@@ -8,6 +8,7 @@ const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const SEED_BATCH = 20;
 
+const validId = (v) => /^[1-9]\d{0,8}$/.test(String(v ?? ""));
 const stillChanging = (status) => status === "RELEASING" || status === "NOT_YET_RELEASED";
 const mediaTtl = (m) => (!m ? DAY : stillChanging(m.status) ? 12 * HOUR : 7 * DAY);
 
@@ -21,7 +22,7 @@ export function createCatalog({
 
   /** MAL details through the site's own function. Resolves { value: details | null, unavailable?: reason }. */
   async function mal(malId) {
-    if (!malId) return { value: null };
+    if (!validId(malId)) return { value: null };
     const key = `mal:${malId}`;
     if (malOff) {
       const old = await cache.peek(key);
@@ -48,9 +49,10 @@ export function createCatalog({
 
   /** AniList details for one show, by MAL id or AniList id. value is null when AniList doesn't have it. */
   async function details({ malId, alId }, opts = {}) {
-    const key = malId ? `al:mal:${malId}` : `al:id:${alId}`;
+    if (!validId(malId) && !validId(alId)) return { value: null }; // an id that can't exist never costs a request
+    const key = validId(malId) ? `al:mal:${malId}` : `al:id:${alId}`;
     return cache.load(key, mediaTtl, async () => {
-      const data = await client.query(DETAILS_QUERY, malId ? { idMal: +malId } : { id: +alId }, opts);
+      const data = await client.query(DETAILS_QUERY, validId(malId) ? { idMal: +malId } : { id: +alId }, opts);
       return fromAniList(data.Page?.media?.[0]) || null;
     });
   }

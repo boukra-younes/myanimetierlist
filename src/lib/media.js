@@ -17,6 +17,27 @@ export function shiftSeason({ season, year }, by) {
   return { season: SEASONS[((n % 4) + 4) % 4], year: Math.floor(n / 4) };
 }
 
+/**
+ * Release status exactly as AniList reports it. Nothing is inferred from dates or seasons: a show whose status
+ * is unknown has kind null and gets no label.
+ */
+export const RELEASE = {
+  RELEASING: { kind: "airing", label: "Airing now" },
+  NOT_YET_RELEASED: { kind: "upcoming", label: "Upcoming" },
+  FINISHED: { kind: "finished", label: "Finished airing" },
+  CANCELLED: { kind: "other", label: "Cancelled" },
+  HIATUS: { kind: "other", label: "On hiatus" },
+};
+export const releaseOf = (m) => RELEASE[m?.status] || { kind: null, label: "" };
+
+/** Known start date as text; only the parts AniList actually has. */
+export function startText(sd) {
+  if (!sd?.year) return "";
+  if (!sd.month) return String(sd.year);
+  const name = new Date(Date.UTC(sd.year, sd.month - 1, sd.day || 1)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", ...(sd.day ? { day: "numeric" } : {}), year: "numeric" });
+  return name;
+}
+
 export const seasonText = (m) => [SEASON_LABEL[m.season], m.year].filter(Boolean).join(" ");
 
 export const malUrl = (malId) => (malId ? `https://myanimelist.net/anime/${malId}` : null);
@@ -67,6 +88,7 @@ export function fromAniList(m) {
     season: m.season || null,
     format: m.format || null,
     status: m.status || null,
+    ...(m.startDate?.year ? { startDate: { year: m.startDate.year, month: m.startDate.month || null, day: m.startDate.day || null } } : {}),
     episodes: m.episodes || null,
     genres: m.genres || [],
     themes: themesOf(m.tags),

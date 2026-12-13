@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import CoverFace from "./CoverFace.jsx";
 import Modal from "./Modal.jsx";
 import { LIST_STATUSES } from "../lib/account.js";
+import { releaseOf } from "../lib/media.js";
 import { FORMAT_LABEL, RELATION_LABEL, SEASON_LABEL, combine, malUrl, mediaKey } from "../lib/media.js";
 
-const STATUS_TEXT = { FINISHED: "Finished airing", RELEASING: "Airing now", NOT_YET_RELEASED: "Not yet aired", CANCELLED: "Cancelled", HIATUS: "On hiatus" };
 const count = (n) => n.toLocaleString("en-US");
 
 /** Loads both sources for one show; keeps nothing from the previous show while the next one loads. */
@@ -76,6 +76,19 @@ function MalControls({ item, onMal, loggedIn }) {
   );
 }
 
+/** Takes a show out of this list (not out of MyAnimeList). Two clicks, so it can't happen by accident. */
+function RemoveFromList({ item, ranked, dispatch, onClose }) {
+  const [armed, setArmed] = useState(false);
+  if (!armed) return <div><button type="button" className="danger-outline" onClick={() => setArmed(true)}>Remove from this list…</button></div>;
+  return (
+    <div className="row">
+      <span className="hint">{ranked ? "This also clears its tier. " : ""}Other lists and MyAnimeList aren't affected.</span>
+      <button type="button" className="danger" onClick={() => { dispatch({ type: "remove", ids: [item.id] }); onClose(); }}>Yes, remove</button>
+      <button type="button" onClick={() => setArmed(false)}>Keep</button>
+    </div>
+  );
+}
+
 /** Tier buttons for a show that's on the list: the quickest way to rank it, especially on a phone. */
 function Placement({ id, list, dispatch, onClose, onPick }) {
   const where = list.tiers.find((t) => t.items.includes(id));
@@ -122,7 +135,7 @@ export default function InfoPanel({ target, catalog, list, watchlist, dispatch, 
     ["Year", info.year],
     ["Season", info.season && SEASON_LABEL[info.season]],
     ["Format", FORMAT_LABEL[info.format]],
-    ["Status", STATUS_TEXT[info.status]],
+    ["Status", releaseOf(info).label],
     ["Studio", info.studios.join(", ")],
     ["Episodes", info.episodes],
     ["MAL score", info.malScore?.toFixed(2)],
@@ -168,6 +181,7 @@ export default function InfoPanel({ target, catalog, list, watchlist, dispatch, 
                 : <button type="button" disabled={data.loading} onClick={() => onWatch(media)}>Add to watchlist</button>}
             </div>
           )}
+          {listed && trail.length === 1 && <RemoveFromList item={listed} ranked={list.tiers.some((t) => t.items.includes(listed.id))} dispatch={dispatch} onClose={onClose} />}
         </div>
       </div>
 

@@ -57,11 +57,12 @@ function useInputs(catalog, list, attempt) {
 
 export default function RecommendationsView({ catalog, list, dismissed = {}, dispatchStore, onAdd, onOpen }) {
   const [attempt, setAttempt] = useState(0);
+  const [later, setLater] = useState(() => new Set()); // "Not now": hidden until you come back, never remembered
   const inputs = useInputs(catalog, list, attempt);
   const { ready, seeds, discovered, malById } = inputs;
   const results = useMemo(
-    () => (ready ? recommend({ list, seeds, discovered, dismissed, malById }) : []),
-    [ready, list, seeds, discovered, dismissed, malById]);
+    () => (ready ? recommend({ list, seeds, discovered, dismissed, malById }).filter((r) => !later.has(r.media.malId)) : []),
+    [ready, list, seeds, discovered, dismissed, malById, later]);
   const profile = useMemo(() => (ready ? tasteProfile(list, seeds) : null), [ready, list, seeds]);
   const hidden = Object.keys(dismissed).length;
 
@@ -72,7 +73,7 @@ export default function RecommendationsView({ catalog, list, dismissed = {}, dis
         <p className="panel hint">Recommendations come from shows you've ranked, scored or completed. Load your list in the Editor and put a few favourites in the top tiers.</p>
       ) : (
         <>
-          <p className="hint">Picked by fixed rules from your tiers, MAL scores and completed shows. Nothing already in this list is suggested.</p>
+          <p className="hint">Picked by fixed rules from your top tiers, scores and completed shows: sequels, shows fans of your favourites also like, and well-rated shows in your favourite genres. Every card says why. Nothing already in this list is suggested.</p>
           {profile && (profile.genres.length > 0 || profile.themes.length > 0) && (
             <p className="hint">
               {profile.genres.length > 0 && <>Favourite genres: <b>{profile.genres.map((g) => g.name).join(", ")}</b>. </>}
@@ -94,8 +95,9 @@ export default function RecommendationsView({ catalog, list, dismissed = {}, dis
                 <p className="hint">{[FORMAT_LABEL[media.format], seasonText(media), media.episodes && `${media.episodes} ep`].filter(Boolean).join(" · ")}</p>
                 <ul className="reasons" aria-label="Why this was picked">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
                 <div className="row">
-                  <button type="button" className="primary" onClick={() => onAdd(media)}>Add to unranked</button>
-                  <button type="button" onClick={() => dispatchStore({ type: "dismiss", id: media.malId })}>Dismiss</button>
+                  <button type="button" className="primary" onClick={() => onAdd(media)} title="Adds it to Unranked as Plan to Watch. You choose its tier.">Add to my list</button>
+                  <button type="button" onClick={() => setLater((s) => new Set(s).add(media.malId))} title="Hide it for now; it can come back next time">Not now</button>
+                  <button type="button" onClick={() => dispatchStore({ type: "dismiss", id: media.malId })} title="Never suggest it again">Not interested</button>
                   <a href={malUrl(media.malId)} target="_blank" rel="noopener noreferrer">MAL ↗</a>
                 </div>
               </MediaCard>
@@ -105,8 +107,8 @@ export default function RecommendationsView({ catalog, list, dismissed = {}, dis
       )}
       {hidden > 0 && (
         <div className="row">
-          <span className="hint">{hidden} dismissed</span>
-          <button type="button" onClick={() => dispatchStore({ type: "restoreDismissed" })}>Show dismissed again</button>
+          <span className="hint">{hidden} marked not interested</span>
+          <button type="button" onClick={() => dispatchStore({ type: "restoreDismissed" })}>Suggest them again</button>
         </div>
       )}
     </section>
