@@ -37,7 +37,9 @@ async function readPublic(url) {
   if (!share?.enabled || share.id !== id) return gone();
   const ws = await ownWorkspace(ref.ownerId);
   if (!ws || !Object.hasOwn(ws.lists, ref.listId)) return gone();
-  return json(publicView(ws.lists[ref.listId], ref.ownerName, share));
+  const view = publicView(ws.lists[ref.listId], ref.ownerName, share);
+  const owner = view.creator && (await blobs("profiles").get(`u/${ref.ownerId}`, { type: "json" }));
+  return json(owner?.enabled ? { ...view, hasProfile: true } : view);
 }
 
 async function publish(req, url, session) {
@@ -71,6 +73,7 @@ async function publish(req, url, session) {
 
   const share = { id: prev?.id || randomBytes(16).toString("base64url"), enabled: body.enabled };
   for (const k of SHARE_OPTIONS) share[k] = body[k] ?? prev?.[k] ?? DEFAULT_SHARE_OPTIONS[k];
+  if (share.enabled && share.listed) share.publishedAt = prev?.publishedAt || Date.now();
   record.lists[body.listId] = share;
   await shares.setJSON(`p/${share.id}`, { ownerId: session.id, ownerName: session.name, listId: body.listId });
   await shares.setJSON(`u/${session.id}`, record);

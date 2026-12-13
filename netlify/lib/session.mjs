@@ -19,8 +19,8 @@ export function readCookies(req) {
 
 const sign = (data) => createHmac("sha256", secret()).update(data).digest("base64url");
 
-export function makeSession({ id, name }) {
-  const payload = Buffer.from(JSON.stringify({ id, name, exp: Date.now() + DAYS * 864e5 })).toString("base64url");
+export function makeSession({ id, name, picture }) {
+  const payload = Buffer.from(JSON.stringify({ id, name, picture, exp: Date.now() + DAYS * 864e5 })).toString("base64url");
   return cookie("session", `${payload}.${sign(payload)}`, DAYS * 86400);
 }
 

@@ -3,6 +3,8 @@ import { BACKGROUNDS } from "../../shared/schema.js";
 import { PUBLIC_ID_RE } from "../../shared/public.js";
 import { copyText } from "../lib/files.js";
 import CoverFace from "./CoverFace.jsx";
+import { api } from "../lib/community.js";
+import { sharePublic } from "./Community.jsx";
 
 function Cards({ items, showTitles }) {
   return (
@@ -41,6 +43,19 @@ export default function PublicPage({ id }) {
     return () => { live = false; };
   }, [id, attempt]);
 
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    api("/api/favorites").then((d) => setSaved(d.favorites.some((f) => f.id === id))).catch(() => {}); // logged out: offer to save
+  }, [id]);
+
+  async function favorite(on) {
+    try {
+      await api("/api/favorites", { id, on });
+      setSaved(on);
+      setCopied(on ? "Saved to your favorites." : "Removed from your favorites.");
+    } catch (e) { setCopied(e.message); }
+  }
+
   const home = <a className="btn" href="/">Make your own tier list</a>;
   if (state.loading) return <main className="wrap"><p className="hint" role="status">Loading tier list…</p></main>;
   if (state.missing) return <main className="wrap"><h1>List not found</h1><p className="sub">This list doesn't exist or is no longer public.</p><div>{home}</div></main>;
@@ -56,12 +71,15 @@ export default function PublicPage({ id }) {
       <header className="top">
         <div>
           <h1>{data.title}</h1>
-          {data.creator && <p className="sub">by <a href={`https://myanimelist.net/profile/${encodeURIComponent(data.creator)}`} target="_blank" rel="noopener noreferrer">{data.creator}</a></p>}
+          {data.creator && <p className="sub">by <a href={data.hasProfile ? `/u/${data.creator}` : `https://myanimelist.net/profile/${encodeURIComponent(data.creator)}`}>{data.creator}</a></p>}
           {data.description && <p className="sub">{data.description}</p>}
         </div>
         <div className="row">
           <span className="hint" role="status">{copied}</span>
           <button type="button" className="primary" onClick={async () => setCopied((await copyText(window.location.href)) ? "Link copied." : "Copy the address from your browser.")}>Copy URL</button>
+          <button type="button" aria-pressed={saved} onClick={() => favorite(!saved)}>{saved ? "♥ Saved" : "♡ Favorite"}</button>
+          <button type="button" onClick={async () => setCopied(await sharePublic(window.location.href, data.title))}>Share</button>
+          <a className="btn" href={`/?compare=${id}`}>Compare</a>
           {home}
         </div>
       </header>

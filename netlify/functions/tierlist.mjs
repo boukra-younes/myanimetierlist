@@ -79,6 +79,8 @@ export default async (req) => {
   }
 
   if (req.method === "PUT") {
+    const origin = req.headers.get("origin");
+    if (origin && origin !== url.origin) return json({ error: "cross-site request refused" }, 403);
     const text = await req.text();
     if (text.length > LIMITS.workspaceBytes) return json({ error: "tier lists too large" }, 413);
     let body;

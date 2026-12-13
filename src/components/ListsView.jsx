@@ -7,6 +7,7 @@ import { listsInOrder } from "../lib/store.js";
 import { loadSnapshots } from "../lib/snapshots.js";
 
 const when = (ms) => (ms > 0 ? new Date(ms).toLocaleString() : "—");
+const sameBoard = (a, b) => JSON.stringify([a.tiers.map((t) => [t.name, t.items]), a.pool]) === JSON.stringify([b.tiers.map((t) => [t.name, t.items]), b.pool]);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export default function ListsView({ store, dispatch, account, setStatus, onOpenEditor }) {
@@ -215,7 +216,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
                   if (!skip.delete(i)) skip.add(i);
                   setConfirm({ ...confirm, skip });
                 }} />
-                <span><b>{l.title}</b> · {itemCount(l)} anime, {rankedCount(l)} ranked</span>
+                <span><b>{l.title}</b> · {itemCount(l)} anime, {rankedCount(l)} ranked{lists.some((x) => sameBoard(x, l)) && " · identical to a list you already have"}</span>
               </label>
             </li>
           ))}

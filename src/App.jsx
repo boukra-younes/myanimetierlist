@@ -17,6 +17,8 @@ import StatsView from "./components/StatsView.jsx";
 import InfoPanel from "./components/InfoPanel.jsx";
 import RecommendationsView from "./components/RecommendationsView.jsx";
 import SeasonalView from "./components/SeasonalView.jsx";
+import CommunityView from "./components/Community.jsx";
+import { publicIdFrom } from "./lib/compare.js";
 import { catalog } from "./lib/catalog.js";
 import { toListItem, toWatchEntry } from "./lib/add.js";
 import { getMe, loadSaved, saveRemote } from "./lib/account.js";
@@ -37,7 +39,8 @@ export default function App() {
   const setOptions = useCallback((patch) => dispatchStore({ type: "settings", patch }), []);
   const options = list.settings;
 
-  const [view, setView] = useState("editor");
+  const [compare] = useState(() => publicIdFrom(new URLSearchParams(window.location.search).get("compare") || ""));
+  const [view, setView] = useState(compare ? "community" : "editor");
   const [status, setStatusRaw] = useState({ msg: "", err: false });
   const setStatus = useCallback((msg, err = false) => setStatusRaw({ msg, err }), []);
   const [busy, setBusy] = useState(false);
@@ -268,7 +271,7 @@ export default function App() {
       <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
-        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["lists", "My Lists"]].map(([id, label]) => (
+        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["community", "Community"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
       </nav>
@@ -293,6 +296,8 @@ export default function App() {
         </>
       ) : view === "stats" ? (
         <StatsView key={list.id} list={list} dispatch={dispatch} />
+      ) : view === "community" ? (
+        <CommunityView compare={compare} />
       ) : view === "lists" ? (
         <>
           {statusLine}

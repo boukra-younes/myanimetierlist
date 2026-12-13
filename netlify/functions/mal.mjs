@@ -9,7 +9,6 @@ const json = (body, status = 200) =>
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": "*",
       "Cache-Control": status === 200 ? "public, max-age=300" : "no-store",
     },
   });

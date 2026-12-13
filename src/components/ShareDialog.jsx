@@ -70,6 +70,7 @@ export default function ShareDialog({ list, me, flush, onClose }) {
           {toggle("showScores", "Show my MAL scores")}
           {toggle("showCreator", `Show my username (${me.name})`)}
           {toggle("showUnranked", "Include unranked shows")}
+          {toggle("listed", "Show in Community (anyone can discover it)")}
           {share?.enabled && (
             <div className="row">
               <input type="text" className="grow" readOnly value={shareUrl(share.id)} aria-label="Public link" onFocus={(e) => e.target.select()} />

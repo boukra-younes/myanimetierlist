@@ -93,7 +93,10 @@ export default async (req) => {
     if (!meRes.ok) return back(req, `couldn't read your MyAnimeList profile (HTTP ${meRes.status})`, [clear]);
     const profile = await meRes.json();
 
-    return redirect(`${origin}/?login=ok`, [clear, makeSession({ id: String(profile.id), name: profile.name })]);
+    return redirect(`${origin}/?login=ok`, [clear, makeSession({
+      id: String(profile.id), name: profile.name,
+      ...(/^https:\/\/[a-z-]*cdn\.myanimelist\.net\//.test(profile.picture || "") ? { picture: profile.picture } : {}),
+    })]);
   }
 
   return new Response("Not found", { status: 404 });

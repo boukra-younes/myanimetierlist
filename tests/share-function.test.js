@@ -86,7 +86,7 @@ describe("public view", () => {
     const data = await r.json();
     expect(Object.keys(data).sort()).toEqual(["background", "creator", "description", "showTitles", "tiers", "title", "unranked"]);
     expect(data.creator).toBe("user1");
-    expect(data.tiers[0].items).toEqual([{ title: "Show 1", img: "https://cdn.myanimelist.net/images/anime/1.jpg" }]);
+    expect(data.tiers[0].items).toEqual([{ id: "1", title: "Show 1", img: "https://cdn.myanimelist.net/images/anime/1.jpg" }]);
     expect(data.unranked).toEqual([]);
     expect(JSON.stringify(data)).not.toMatch(/Secret|Show 99|Completed|ownerId/);
   });
@@ -95,7 +95,7 @@ describe("public view", () => {
     const { id } = await publishMain({ showTitles: false, showScores: true, showCreator: false, showUnranked: true });
     const data = await (await view(id)).json();
     expect(data.creator).toBeNull();
-    expect(data.tiers[0].items[0]).toEqual({ img: expect.any(String), score: 10 });
+    expect(data.tiers[0].items[0]).toEqual({ id: "1", img: expect.any(String), score: 10 });
     expect(data.unranked.map((c) => c.title)).toEqual(["Show 2", "Show 3"]); // no artwork, so named
   });
 

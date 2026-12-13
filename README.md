@@ -80,6 +80,16 @@ Importing always creates **new** lists; it never overwrites an existing one.
 * **Caching**: metadata is kept in IndexedDB (details 7 days, airing shows 12 hours, seasons 6 hours, MAL 1 day), and
   an expired copy is used if a source is down. All AniList requests share one queue capped at 30 a minute.
 
+## Community
+
+* **Show in Community** (in Share) is off by default, so links shared before stay unlisted.
+* `netlify/functions/community.mjs`: `GET /api/community`, `/api/community/trending`, `GET|POST /api/profile`,
+  `GET|POST /api/favorites`. Profiles are opt-in at `/u/<name>`; avatars appear after logging in again.
+* Storage (Netlify Blobs): `profiles` (`u/<id>`, `n/<name>`), `favorites` (`u/<user>/<list>`, `by/<list>/<user>~<time>`),
+  and `listed` / `publishedAt` on each `shares` record.
+* **Featured** rankings are chosen by you: optional variable `FEATURED_LIST_IDS` (comma-separated public ids).
+* Discovery reads storage on each request and scans at most 1000 published lists. A larger site would need an index.
+
 ## Environment variables (Netlify → Project configuration → Environment variables)
 
 ```
