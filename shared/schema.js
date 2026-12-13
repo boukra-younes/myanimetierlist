@@ -159,7 +159,7 @@ export const isBackground = (v) => v === "" || Object.hasOwn(BACKGROUNDS, v) || 
 const sanitizeSettings = (s) => ({
   titles: s?.titles !== false,
   scores: s?.scores === true,
-  ...(s?.compact === true ? { compact: true } : {}),
+  ...(s?.compact === true ? { compact: true } : s?.comfy === true ? { comfy: true } : {}),
   ...(s?.bg && isBackground(s.bg) ? { bg: s.bg } : {}),
 });
 

@@ -6,7 +6,7 @@ export default function Pool({ state, dispatch, drag, selection, showScore }) {
   const [armed, setArmed] = useState(false);
 
   const q = search.trim().toLowerCase();
-  const shown = state.pool.filter((id) => !q || (state.items[id]?.title || "").toLowerCase().includes(q));
+  const shown = state.pool.filter((id) => !q || (state.items[id]?.title || "").toLowerCase().includes(q) || id === q.replace(/^#/, ""));
   const hasItems = Object.keys(state.items).length > 0;
 
   let empty = null;
@@ -29,7 +29,7 @@ export default function Pool({ state, dispatch, drag, selection, showScore }) {
       <div className="pool-head">
         <h2>Unranked ({state.pool.length})</h2>
         <div className="row">
-          <input id="pool-search" type="search" placeholder="Search titles" aria-label="Search unranked titles"
+          <input id="pool-search" type="search" placeholder="Search title or ID" aria-label="Search unranked titles"
             value={search} onChange={(e) => setSearch(e.target.value)} />
           <button type="button" onClick={clearAll}>{armed ? "Click again to clear" : "Clear everything"}</button>
         </div>

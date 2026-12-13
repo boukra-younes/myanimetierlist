@@ -1,9 +1,9 @@
 import CoverFace from "./CoverFace.jsx";
 
-export default function AnimeCard({ item, selected, locked, showScore, onSelect, onDragStart, onDragEnd }) {
+export default function AnimeCard({ item, selected, locked, dropBefore, showScore, onSelect, onDragStart, onDragEnd }) {
   return (
     <div
-      className={"card" + (selected ? " sel" : "")}
+      className={"card" + (selected ? " sel" : "") + (dropBefore ? " drop-before" : "")}
       data-id={item.id}
       draggable={!locked}
       tabIndex={0}

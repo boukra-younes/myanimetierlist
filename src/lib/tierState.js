@@ -1,7 +1,7 @@
 // Board state for ONE tier list: what's in each tier, what's unranked, and the anime details.
 // Shape: { items: { [malId]: {id, title, status, score, img} }, pool: [ids], tiers: [{id, name, color, items: [ids]}] }
 // (Multiple lists, undo/redo and saving live in store.js and storage.js; this file is only the board logic.)
-import { COLORS, freshBoard, newTierId } from "../../shared/schema.js";
+import { COLORS, LIMITS, freshBoard, newTierId } from "../../shared/schema.js";
 
 export { COLORS };
 
@@ -100,7 +100,14 @@ export function tierReducer(state, action) {
 
     case "applyTemplate": {
       // Replace the tiers; shows keep their tier when the new set has one with the same name, else go to Unranked.
-      if (state.tiers.some((t) => t.locked) || !action.tiers?.length) return state;
+      if (!action.tiers?.length) return state;
+      if (action.mode === "append") {
+        // keep every tier and ranking as is; add the template's tiers at the bottom
+        const room = Math.max(0, LIMITS.tiers - state.tiers.length);
+        const extra = action.tiers.slice(0, room).map((t) => ({ id: newTierId(), name: t.name, color: t.color, items: [] }));
+        return extra.length ? { ...state, tiers: [...state.tiers, ...extra] } : state;
+      }
+      if (state.tiers.some((t) => t.locked)) return state;
       const tiers = action.tiers.map((t) => ({ id: newTierId(), name: t.name, color: t.color, items: [] }));
       const pool = [...state.pool];
       for (const old of state.tiers) {
@@ -175,10 +182,27 @@ export function tierReducer(state, action) {
     }
 
     case "deleteTier": {
+      // action: { id, to?: tierId | "pool" } – where its shows go (default: Unranked). They are never dropped.
       const t = state.tiers.find((x) => x.id === action.id);
       if (!t || t.locked) return state;
-      return { ...state, pool: [...t.items, ...state.pool], tiers: state.tiers.filter((x) => x.id !== action.id) };
+      const dest = action.to && action.to !== "pool" ? state.tiers.find((x) => x.id === action.to && x.id !== t.id && !x.locked) : null;
+      const rest = state.tiers.filter((x) => x.id !== action.id);
+      if (!dest) return { ...state, pool: [...t.items, ...state.pool], tiers: rest };
+      return { ...state, items: markRanked(state.items, t.items, action.at), tiers: rest.map((x) => (x.id === dest.id ? { ...x, items: [...x.items, ...t.items] } : x)) };
     }
+
+    case "duplicateTier": {
+      // the copy has the same look but no shows (a show can only be in one tier)
+      const i = state.tiers.findIndex((x) => x.id === action.id);
+      if (i < 0 || state.tiers.length >= LIMITS.tiers) return state;
+      const src = state.tiers[i];
+      const copy = { id: newTierId(), name: `${src.name} copy`.slice(0, 40), color: src.color, items: [] };
+      return { ...state, tiers: [...state.tiers.slice(0, i + 1), copy, ...state.tiers.slice(i + 1)] };
+    }
+
+    case "setTierColor":
+      if (!/^#[0-9a-f]{6}$/i.test(action.color || "")) return state;
+      return { ...state, tiers: state.tiers.map((t) => (t.id === action.id && !t.locked && t.color !== action.color ? { ...t, color: action.color } : t)) };
 
     case "unrankAll":
       return {

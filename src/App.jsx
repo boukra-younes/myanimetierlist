@@ -13,6 +13,7 @@ import Stage from "./components/Stage.jsx";
 import BoardTools from "./components/BoardTools.jsx";
 import LibraryView from "./components/LibraryView.jsx";
 import StatsView from "./components/StatsView.jsx";
+import ShortcutsDialog from "./components/ShortcutsDialog.jsx";
 import InfoPanel from "./components/InfoPanel.jsx";
 import RecommendationsView from "./components/RecommendationsView.jsx";
 import SeasonalView from "./components/SeasonalView.jsx";
@@ -80,6 +81,11 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === "Escape") setSelectedId(null);
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+      if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && !document.querySelector("dialog[open]")) {
+        if (e.key === "/") { const box = document.getElementById(view === "library" ? "library-search" : "pool-search"); if (box) { e.preventDefault(); box.focus(); } }
+        else if (e.key === "?") { e.preventDefault(); setDialog("keys"); }
+      }
       if (view !== "editor" || !(e.ctrlKey || e.metaKey) || e.altKey) return;
       const t = e.target;
       if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
@@ -298,6 +304,7 @@ export default function App() {
         {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
+        <button type="button" className="tab tab-end" onClick={() => setDialog("keys")} title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
       </nav>
       {!localOk && (
         <div className="warn" role="alert">This browser couldn't store your lists (storage is full or blocked). Use My Lists → Export to keep a copy.</div>
@@ -374,7 +381,8 @@ export default function App() {
 
           <Stage
             compact={!!options.compact}
-            onCompact={(compact) => setOptions({ compact })}
+            comfy={!!options.comfy}
+            onDensity={(d) => setOptions({ compact: d === "compact", comfy: d === "comfy" })}
             list={list}
             onMove={(move) => dispatch({ type: "move", ...move })}
             counts={`${itemCount(list)} anime · ${rankedCount(list)} ranked · ${list.pool.length} unranked`}
@@ -389,6 +397,7 @@ export default function App() {
           dispatch={dispatch} dispatchStore={dispatchStore} onAdd={addToPool} onWatch={addToWatchlist} onMal={changeMal} loggedIn={!!account.me} onClose={closePanel}
           onPick={panel.fromBoard ? (id) => { setSelectedId(id); closePanel(); } : null} />
       )}
+      {dialog === "keys" && <ShortcutsDialog onClose={() => setDialog(null)} />}
       {dialog === "export" && <ExportDialog list={list} username={account.me?.name || loadPref("user")} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import DropZone from "./DropZone.jsx";
+import ConfirmDialog from "./ConfirmDialog.jsx";
 
 function TierLabel({ tier, selection, onRename, onPlace }) {
   return (
@@ -27,6 +29,8 @@ function TierLabel({ tier, selection, onRename, onPlace }) {
 export default function TierBoard({ state, dispatch, drag, selection, showScore, background }) {
   const move = (id, to, before) => dispatch({ type: "move", id, to, before });
   const last = state.tiers.length - 1;
+  const [deleting, setDeleting] = useState(null); // { tier, to }
+  const askDelete = (tier) => (tier.items.length ? setDeleting({ tier, to: "pool" }) : dispatch({ type: "deleteTier", id: tier.id }));
 
   return (
     <div className="board" style={background ? { background } : undefined}>
@@ -55,13 +59,28 @@ export default function TierBoard({ state, dispatch, drag, selection, showScore,
               onClick={() => dispatch({ type: "moveTier", id: tier.id, dir: -1 })}>▲</button>
             <button type="button" title="Move tier down" aria-label="Move tier down" disabled={i === last || tier.locked || state.tiers[i + 1]?.locked}
               onClick={() => dispatch({ type: "moveTier", id: tier.id, dir: 1 })}>▼</button>
-            <button type="button" disabled={tier.locked} title="Change color" aria-label="Change color"
-              onClick={() => dispatch({ type: "recolorTier", id: tier.id })}>●</button>
-            <button type="button" disabled={tier.locked} title="Delete tier (its shows go back to Unranked)" aria-label="Delete tier"
-              onClick={() => dispatch({ type: "deleteTier", id: tier.id })}>✕</button>
+            <label className={`color-btn${tier.locked ? " disabled" : ""}`} title="Pick a colour">
+              <input type="color" aria-label={`Colour of tier ${tier.name}`} disabled={tier.locked} value={tier.color}
+                onChange={(e) => dispatch({ type: "setTierColor", id: tier.id, color: e.target.value })} />
+              <span aria-hidden="true" style={{ background: tier.color }} />
+            </label>
+            <button type="button" title="Duplicate tier (same look, no shows)" aria-label={`Duplicate tier ${tier.name}`}
+              onClick={() => dispatch({ type: "duplicateTier", id: tier.id })}>⧉</button>
+            <button type="button" disabled={tier.locked} title="Delete tier" aria-label={`Delete tier ${tier.name}`}
+              onClick={() => askDelete(tier)}>✕</button>
           </div>
         </div>
       ))}
+      <ConfirmDialog open={!!deleting} danger title={`Delete tier “${deleting?.tier.name}”?`} confirmLabel="Delete tier"
+        onCancel={() => setDeleting(null)} onConfirm={() => { dispatch({ type: "deleteTier", id: deleting.tier.id, to: deleting.to }); setDeleting(null); }}>
+        <p>It holds {deleting?.tier.items.length} anime. They are not deleted. Where should they go?</p>
+        <label className="field">Move them to
+          <select value={deleting?.to} onChange={(e) => setDeleting({ ...deleting, to: e.target.value })}>
+            <option value="pool">Unranked</option>
+            {state.tiers.filter((t) => t.id !== deleting?.tier.id && !t.locked).map((t) => <option key={t.id} value={t.id}>Tier {t.name}</option>)}
+          </select>
+        </label>
+      </ConfirmDialog>
       {!state.tiers.length && <div className="empty">No tiers. Click “Add tier” to make one.</div>}
     </div>
   );

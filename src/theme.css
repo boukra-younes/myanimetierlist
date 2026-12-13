@@ -107,3 +107,20 @@ dialog.dlg::backdrop { backdrop-filter: blur(2px); }
 .tools { display: grid; grid-template-columns: repeat(2, 34px); grid-auto-rows: 34px; align-content: center; gap: 4px; }
 .tools button { min-height: 0; min-width: 0; padding: 0; display: grid; place-items: center; }
 @media (pointer: coarse) { .tools { grid-template-columns: repeat(2, 40px); grid-auto-rows: 40px; } .tools button { min-height: 0; } }
+
+/* ---- phase 2: tier colour picker, drop marker, density, large lists ---- */
+.color-btn { position: relative; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); cursor: pointer; overflow: hidden; }
+.color-btn input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.color-btn span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fg); }
+.color-btn.disabled { opacity: .35; pointer-events: none; }
+.card.drop-before { box-shadow: -5px 0 0 0 var(--accent-2); }
+.zone.end-mark::after { content: ""; flex: none; width: 4px; align-self: stretch; min-height: 40px; background: var(--accent-2); border-radius: 2px; }
+.stage.comfy { --card-w: 118px; }
+.chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); font-size: 12.5px; }
+.chip button { min-height: 22px; padding: 0 6px; border: 0; background: transparent; }
+.kbd-table { width: 100%; border-collapse: collapse; }
+.kbd-table td { padding: 4px 6px; border-top: 1px solid var(--line); }
+.kbd-table kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font: 600 12px var(--body); }
+.tpl-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.tpl-row input[type=color] { width: 44px; height: 36px; padding: 2px; }
+.tab-end { margin-left: auto; }

@@ -8,8 +8,47 @@ import { pickRandom, recent } from "../lib/filters.js";
 const BUILT_IN = [
   { id: "builtin-sf", name: "S to F (default)", tiers: DEFAULT_TIERS.map(([name, color]) => ({ name, color })) },
   { id: "builtin-sd", name: "S to D", tiers: DEFAULT_TIERS.slice(0, 5).map(([name, color]) => ({ name, color })) },
-  { id: "builtin-feel", name: "Loved / Liked / Okay / Nope", tiers: ["Loved", "Liked", "Okay", "Nope"].map((name, i) => ({ name, color: COLORS[i * 2] })) },
+  { id: "builtin-feel", name: "Favorites / Good / Average / Bad", tiers: [["Favorites", "#ff7f7f"], ["Good", "#bfff7f"], ["Average", "#ffdf7f"], ["Bad", "#7fbfff"]].map(([name, color]) => ({ name, color })) },
+  { id: "builtin-5", name: "Five tiers", tiers: [["Masterpiece", "#ff7f7f"], ["Great", "#ffbf7f"], ["Good", "#ffff7f"], ["Okay", "#bfff7f"], ["Bad", "#7fbfff"]].map(([name, color]) => ({ name, color })) },
+  { id: "builtin-3", name: "Three tiers", tiers: [["Good", "#7fff7f"], ["Okay", "#ffdf7f"], ["Bad", "#ff7f7f"]].map(([name, color]) => ({ name, color })) },
+  { id: "builtin-empty", name: "Custom (start empty)", tiers: [{ name: "Tier 1", color: COLORS[0] }] },
 ];
+
+/** Edit a template's tiers, then add them to the board or replace the current tiers. Nothing is lost silently. */
+function ApplyDialog({ template, list, onApply, onClose }) {
+  const [tiers, setTiers] = useState(template.tiers.map((t) => ({ ...t })));
+  const locked = list.tiers.some((t) => t.locked);
+  const [mode, setMode] = useState(locked || list.tiers.some((t) => t.items.length) ? "append" : "replace");
+  const keep = new Set(tiers.map((t) => t.name.trim().toLowerCase()));
+  const demoted = list.tiers.filter((t) => !keep.has(t.name.toLowerCase())).reduce((n, t) => n + t.items.length, 0);
+  const edit = (i, patch) => setTiers(tiers.map((t, k) => (k === i ? { ...t, ...patch } : t)));
+  const valid = tiers.length > 0 && tiers.every((t) => t.name.trim());
+  return (
+    <Modal title={`Apply “${template.name}”`} onClose={onClose}>
+      <p className="hint">Change the names and colours first if you like.</p>
+      <div className="stack">
+        {tiers.map((t, i) => (
+          <div key={i} className="tpl-row">
+            <input type="text" aria-label={`Tier ${i + 1} name`} maxLength={40} value={t.name} onChange={(e) => edit(i, { name: e.target.value })} />
+            <input type="color" aria-label={`Tier ${i + 1} colour`} value={t.color} onChange={(e) => edit(i, { color: e.target.value })} />
+            <button type="button" aria-label={`Remove tier ${i + 1}`} onClick={() => setTiers(tiers.filter((_, k) => k !== i))}>✕</button>
+          </div>
+        ))}
+        <div><button type="button" disabled={tiers.length >= LIMITS.tiers} onClick={() => setTiers([...tiers, { name: "New", color: COLORS[tiers.length % COLORS.length] }])}>Add a tier</button></div>
+      </div>
+      <fieldset className="stack">
+        <legend className="hint">What should happen to your current tiers?</legend>
+        <label className="chk"><input type="radio" name="tpl-mode" checked={mode === "append"} onChange={() => setMode("append")} /> Add these below my tiers (nothing moves)</label>
+        <label className="chk"><input type="radio" name="tpl-mode" checked={mode === "replace"} disabled={locked} onChange={() => setMode("replace")} /> Replace my tiers{locked ? " (unlock all tiers first)" : ""}</label>
+        {mode === "replace" && <p className="hint" role="status">{demoted > 0 ? `${demoted} ranked anime are in tiers that no longer exist and will return to Unranked (undo brings them back).` : "Every ranked show keeps its tier."}</p>}
+      </fieldset>
+      <div className="row dlg-actions">
+        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="primary" disabled={!valid} onClick={() => onApply(tiers.map((t) => ({ name: t.name.trim(), color: t.color })), mode)}>{mode === "append" ? "Add tiers" : "Replace tiers"}</button>
+      </div>
+    </Modal>
+  );
+}
 
 function Picker({ list, dispatch, onClose }) {
   const [scope, setScope] = useState(list.pool.length ? "unranked" : "all");
@@ -65,7 +104,6 @@ export default function BoardTools({ list, templates, dispatch, dispatchStore, s
   const [open, setOpen] = useState(false);
   const bg = list.settings.bg || "";
   const custom = bg.startsWith("#");
-  const hasLock = list.tiers.some((t) => t.locked);
   const saved = Object.values(templates || {}).sort((a, b) => a.createdAt - b.createdAt);
 
   return (
@@ -93,13 +131,12 @@ export default function BoardTools({ list, templates, dispatch, dispatchStore, s
               <input type="text" className="grow" placeholder="Template name" aria-label="Template name" maxLength={LIMITS.title} value={name} onChange={(e) => setName(e.target.value)} />
               <button type="submit" disabled={!name.trim() || !list.tiers.length || saved.length >= LIMITS.templates}>Save current tiers</button>
             </form>
-            {hasLock && <p className="hint">Unlock all tiers to apply a template.</p>}
             <ul className="backup-list">
               {[...BUILT_IN, ...saved].map((t) => (
                 <li key={t.id} className="row spread">
                   <span>{t.name} <span className="hint">· {t.tiers.length} tiers</span></span>
                   <span className="row">
-                    <button type="button" disabled={hasLock} onClick={() => setApplying(t)}>Apply</button>
+                    <button type="button" onClick={() => setApplying(t)}>Apply…</button>
                     {!t.id.startsWith("builtin-") && <button type="button" className="danger-outline" onClick={() => setDeleting(t)}>Delete</button>}
                   </span>
                 </li>
@@ -113,10 +150,8 @@ export default function BoardTools({ list, templates, dispatch, dispatchStore, s
       )}
 
       {picking && <Picker list={list} dispatch={dispatch} onClose={() => setPicking(false)} />}
-      <ConfirmDialog open={!!applying} title={`Apply “${applying?.name}”?`} confirmLabel="Apply"
-        onCancel={() => setApplying(null)} onConfirm={() => { dispatch({ type: "applyTemplate", tiers: applying.tiers }); setApplying(null); }}>
-        <p>This replaces your tiers. Shows stay in a tier with the same name; the rest go back to unranked. You can undo it.</p>
-      </ConfirmDialog>
+      {applying && <ApplyDialog template={applying} list={list} onClose={() => setApplying(null)}
+        onApply={(tiers, mode) => { dispatch({ type: "applyTemplate", tiers, mode }); setApplying(null); }} />}
       <ConfirmDialog open={!!deleting} danger title={`Delete template “${deleting?.name}”?`} confirmLabel="Delete"
         onCancel={() => setDeleting(null)} onConfirm={() => { dispatchStore({ type: "deleteTemplate", id: deleting.id }); setDeleting(null); }}>
         <p>Your tier lists aren't affected.</p>

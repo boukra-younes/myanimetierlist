@@ -4,6 +4,7 @@ import AnimeCard from "./AnimeCard.jsx";
 /** A row of anime cards that accepts drops (desktop) and taps (phone). */
 export default function DropZone({ zoneId, ids, items, className = "", locked = false, empty, drag, selection, showScore, onMove }) {
   const [over, setOver] = useState(false);
+  const [mark, setMark] = useState(undefined); // card the dragged show would land before (null = at the end)
 
   function beforeIdAt(zoneEl, x, y, movingId) {
     const cards = [...zoneEl.querySelectorAll(".card")].filter((c) => c.dataset.id !== movingId);
@@ -16,19 +17,22 @@ export default function DropZone({ zoneId, ids, items, className = "", locked = 
 
   return (
     <div
-      className={`zone ${className}${over ? " over" : ""}`}
+      className={`zone ${className}${over ? " over" : ""}${over && mark === null ? " end-mark" : ""}`}
       data-zone={zoneId}
       onDragOver={(e) => {
         if (locked) return;
         if (!drag.id && !e.dataTransfer.types.includes("text/plain")) return;
         e.preventDefault();
         if (!over) setOver(true);
+        const b = beforeIdAt(e.currentTarget, e.clientX, e.clientY, drag.id);
+        if (b !== mark) setMark(b);
       }}
       onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setOver(false);
+        if (!e.currentTarget.contains(e.relatedTarget)) { setOver(false); setMark(undefined); }
       }}
       onDrop={(e) => {
         setOver(false);
+        setMark(undefined);
         const id = drag.id || e.dataTransfer.getData("text/plain");
         if (!id) return;
         e.preventDefault();
@@ -46,6 +50,7 @@ export default function DropZone({ zoneId, ids, items, className = "", locked = 
             item={items[id]}
             selected={selection.id === id}
             locked={locked}
+            dropBefore={over && mark === id}
             showScore={showScore}
             onDragStart={drag.start}
             onDragEnd={drag.end}

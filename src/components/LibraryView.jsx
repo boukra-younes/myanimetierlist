@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import CoverFace from "./CoverFace.jsx";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import MetadataButton from "./MetadataButton.jsx";
-import { NO_FILTERS, facets, filterItems, popularityKey } from "../lib/filters.js";
+import { NO_FILTERS, activeFilters, facets, filterItems, popularityKey } from "../lib/filters.js";
 import { lockedIds } from "../lib/tierState.js";
 
 /** Search, filter and bulk-edit. Filtering is view-only; only the bulk buttons change the list. */
@@ -13,6 +13,7 @@ export default function LibraryView({ list, dispatch, setStatus, onOpen }) {
   const [confirm, setConfirm] = useState(null); // "remove" | "pool"
 
   const shown = useMemo(() => filterItems(list, filters), [list, filters]);
+  const active = useMemo(() => activeFilters(list, filters), [list, filters]);
   const options = useMemo(() => facets(list), [list]);
   const locked = lockedIds(list);
   const total = Object.keys(list.items).length;
@@ -52,22 +53,28 @@ export default function LibraryView({ list, dispatch, setStatus, onOpen }) {
       <h2>Library · {list.title}</h2>
       <div className="panel">
         <div className="row">
-          <input type="search" className="grow" placeholder="Search titles" aria-label="Search by title" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
+          <input type="search" className="grow" id="library-search" placeholder="Search title or MAL ID" aria-label="Search by title or MAL ID" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
           {select("Score", "score", [["any", "Any"], ...[10, 9, 8, 7, 6, 5].map((n) => [String(n), n === 10 ? "10" : `${n} and up`]), ["none", "Unscored"]])}
           {select("Status", "status", [["", "Any"], ...options.statuses.map((s) => [s, s])])}
           {select("Genre", "genre", [["", options.genres.length ? "Any" : "No data"], ...options.genres.map((g) => [g, g])])}
           {select("Year", "year", [["", options.years.length ? "Any" : "No data"], ...options.years.map((y) => [String(y), y])])}
-          {select("Ranking", "ranked", [["all", "All"], ["ranked", "Ranked"], ["unranked", "Unranked"]])}
-          {select("Sort by", "sort", [["title", "Title A–Z"], ["score", "Score"], ...(popularityKey(list) ? [["popularity", "Popularity"]] : [])])}
-          <button type="button" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>
+          {select("Tier", "tier", [["", "Any"], ["unranked", "Unranked"], ...list.tiers.map((t) => [t.id, t.name])])}
+          {select("Sort by", "sort", [["title", "Title A–Z"], ["score", "MAL score"], ["year", "Release year"], ["added", "Recently added"], ["ranked", "Recently ranked"], ...(popularityKey(list) ? [["popularity", "Popularity"]] : [])])}
         </div>
-        <p className="hint" role="status">{shown.length} of {total} anime match</p>
+        <div className="row">
+          <span className="hint" role="status">{shown.length} of {total} anime match</span>
+          {active.map((a) => (
+            <span key={a.key} className="chip">{a.label}<button type="button" aria-label={`Clear filter ${a.label}`} onClick={() => set({ [a.key]: NO_FILTERS[a.key] })}>✕</button></span>
+          ))}
+          {active.length > 1 && <button type="button" onClick={() => setFilters((f) => ({ ...NO_FILTERS, sort: f.sort }))}>Clear all filters</button>}
+        </div>
         <MetadataButton list={list} dispatch={dispatch} />
       </div>
 
       <div className="bulkbar">
         <div className="row">
           <button type="button" disabled={!shown.length} onClick={() => setPicked((cur) => new Set([...cur, ...shown.map((r) => r.item.id)]))}>Select all visible</button>
+          <button type="button" disabled={!shown.length} onClick={() => setPicked((cur) => new Set(shown.map((r) => r.item.id).filter((id) => !cur.has(id))))}>Invert selection</button>
           <button type="button" disabled={!selected.length} onClick={() => setPicked(new Set())}>Deselect all</button>
           <span className="hint">{selected.length} selected{hidden > 0 && ` (${hidden} hidden by filters)`}</span>
         </div>
@@ -81,7 +88,17 @@ export default function LibraryView({ list, dispatch, setStatus, onOpen }) {
         </div>
       </div>
 
-      {!shown.length ? <div className="empty">{total ? "Nothing matches these filters." : "Load your list in the Editor first."}</div> : (
+      {!shown.length ? (
+        <div className="empty">
+          {total ? (
+            <>
+              <p>Nothing matches{active.length ? ` ${active.map((a) => a.label).join(" + ")}` : ""}.</p>
+              <p className="hint">Try fewer filters, a shorter search, or a MAL ID. Filters only change what you see, never your ranking.</p>
+              <button type="button" className="primary" onClick={() => setFilters(NO_FILTERS)}>Clear all filters</button>
+            </>
+          ) : "Load your list in the Editor first."}
+        </div>
+      ) : (
         <ul className="library">
           {shown.map(({ item, tier }) => (
             <li key={item.id}>

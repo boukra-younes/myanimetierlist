@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardKey } from "../lib/keyboard.js";
 
 /** Wraps the board and pool: compact mode, fullscreen and keyboard control. */
-export default function Stage({ compact, onCompact, list, onMove, counts, children }) {
+export default function Stage({ compact, comfy, onDensity, list, onMove, counts, children }) {
   const ref = useRef(null);
   const focusNext = useRef(null);
   const [native, setNative] = useState(false);
@@ -57,11 +57,15 @@ export default function Stage({ compact, onCompact, list, onMove, counts, childr
   }
 
   return (
-    <div ref={ref} className={`stage${compact ? " compact" : ""}${full ? " full" : ""}${fallback ? " full-fallback" : ""}`} onKeyDown={onKeyDown}>
+    <div ref={ref} className={`stage${compact ? " compact" : ""}${comfy ? " comfy" : ""}${full ? " full" : ""}${fallback ? " full-fallback" : ""}`} onKeyDown={onKeyDown}>
       <div className="row spread">
         <span className="hint">{counts}</span>
         <div className="row">
-          <label className="chk"><input type="checkbox" checked={compact} onChange={(e) => onCompact(e.target.checked)} /> Compact</label>
+          <label className="field">Cards
+            <select value={compact ? "compact" : comfy ? "comfy" : "normal"} onChange={(e) => onDensity(e.target.value)}>
+              <option value="compact">Compact</option><option value="normal">Normal</option><option value="comfy">Comfortable</option>
+            </select>
+          </label>
           <button type="button" onClick={toggleFull}>{full ? "Exit fullscreen" : "Fullscreen"}</button>
         </div>
       </div>
