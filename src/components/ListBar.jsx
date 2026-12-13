@@ -6,7 +6,7 @@ export default function ListBar({ lists, activeId, description, canUndo, canRedo
     <div className="listbar">
       <div className="row">
         <label className="listpick">
-          <span className="hint">Tier list</span>
+          <span className="sr-only">Tier list</span>
           <select value={activeId} onChange={(e) => onSwitch(e.target.value)} aria-label="Open tier list">
             {lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
           </select>

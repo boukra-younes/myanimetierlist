@@ -304,8 +304,9 @@ export default function App() {
 
       <nav className="tabs" aria-label="Sections">
         {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["play", "Play"], ["lists", "My Lists"]].map(([id, label]) => (
-          <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
+          <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} ref={view === id ? (el) => el?.scrollIntoView?.({ inline: "center", block: "nearest" }) : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
+        <button type="button" className="tab-list" onClick={() => setView("lists")} title="Active tier list — open My Lists" aria-label={`Active list: ${list.title}. Open My Lists`}>▤ {list.title}</button>
         <button type="button" className="tab tab-end" onClick={() => setDialog("keys")} title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
       </nav>
       {!localOk && (
@@ -372,22 +373,18 @@ export default function App() {
               onRedo={redo}
               onManage={() => setView("lists")}
             />
-            <div className="row">
-              <button type="button" onClick={() => setDialog("export")} disabled={!itemCount(list)}>Export PNG</button>
-            </div>
-            <div className="row spread">
-              <h2>Your tiers</h2>
-              <div className="row">
-                <button type="button" onClick={() => dispatch({ type: "addTier" })}>Add tier</button>
-                <button type="button" title="Place shows into tiers from the score you gave them on MAL"
-                  onClick={() => { dispatch({ type: "autoScore" }); setStatus("Placed shows by your MAL score. Unscored shows stayed in Unranked."); }}>
-                  Auto-fill from my scores
-                </button>
-                <button type="button" onClick={() => dispatch({ type: "unrankAll" })}>Move all back to unranked</button>
-              </div>
+            <div className="toolbar" role="toolbar" aria-label="Board actions">
+              <button type="button" onClick={() => dispatch({ type: "addTier" })}>+ Add tier</button>
+              <button type="button" title="Place shows into tiers from the score you gave them on MAL"
+                onClick={() => { dispatch({ type: "autoScore" }); setStatus("Placed shows by your MAL score. Unscored shows stayed in Unranked."); }}>
+                Auto-fill from scores
+              </button>
+              <button type="button" onClick={() => dispatch({ type: "unrankAll" })}>Unrank all</button>
+              <span className="grow" />
+              <button type="button" className="primary" onClick={() => setDialog("export")} disabled={!itemCount(list)}>Export PNG</button>
             </div>
             <BoardTools key={list.id} list={list} templates={store.ws.templates} dispatch={dispatch} dispatchStore={dispatchStore} setOptions={setOptions} />
-            <p className="hint">Click a tier name to rename it. Use ▲ ▼ to reorder tiers and ● to change color. Made a mistake? Undo with Ctrl+Z.</p>
+            <p className="hint tip">Click a tier name to rename · ▲ ▼ reorder · ● color · Ctrl+Z undoes.</p>
           </section>
 
           <Stage

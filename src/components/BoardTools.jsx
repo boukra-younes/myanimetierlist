@@ -108,7 +108,7 @@ export default function BoardTools({ list, templates, dispatch, dispatchStore, s
 
   return (
     <details className="panel tools-panel" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Board tools: templates, background, random pick, recent activity</summary>
+      <summary>Board tools</summary>
       {open && (
         <div className="stat-grid">
           <div className="stack">

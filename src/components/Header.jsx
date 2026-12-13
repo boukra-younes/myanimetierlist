@@ -28,7 +28,7 @@ export default function Header({ account, sync, online, options, setOptions, set
         <span className="logo" aria-hidden="true">★</span>
         <div>
           <h1>Anime Tier List</h1>
-          <p className="sub">Rank your MyAnimeList shows. Drag a card into a tier, or tap it for details and quick tier buttons.</p>
+          <p className="sub">Drag a card into a tier, or tap it for details.</p>
         </div>
       </div>
       <div className="top-side">
