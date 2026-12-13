@@ -66,6 +66,20 @@ Importing always creates **new** lists; it never overwrites an existing one.
 * **Templates** save tier names and colours and sync with your account.
 * Keyboard, with a card focused: arrows move around, Shift+arrows move the show, 1-9 send to a tier, 0 unranks.
 
+## Details, recommendations and seasons
+
+* **Information panel**: click or tap a show (Enter on a focused card). It has tier buttons, so ranking on a phone is
+  still two taps; **Choose a spot** picks the card up so you can tap an exact position. Dragging works as before.
+* Data comes from AniList (from the browser) and MyAnimeList (`netlify/functions/anime.mjs`, needs `MAL_CLIENT_ID`).
+  Without the MAL key the panel still works, but MAL score and popularity rank show as unavailable. Unknown values are
+  never filled in, and AniList's average is always labelled as AniList's.
+* **For you** is rule-based (`src/lib/recommend.js`): tiers, your scores and completed shows pick the favourites;
+  their sequels and relations, AniList users' recommendations, and your genres and themes pick the suggestions, each
+  with its reasons. Dismissals sync with your account.
+* **Seasonal** lists the current and next two seasons with a watchlist, which syncs and is included in JSON exports.
+* **Caching**: metadata is kept in IndexedDB (details 7 days, airing shows 12 hours, seasons 6 hours, MAL 1 day), and
+  an expired copy is used if a source is down. All AniList requests share one queue capped at 30 a minute.
+
 ## Environment variables (Netlify → Project configuration → Environment variables)
 
 ```

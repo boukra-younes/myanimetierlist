@@ -1,4 +1,5 @@
 // Getting anime lists: by username (through the site's /api/mal function) or from a MAL export file.
+import { anilist } from "./anilist.js";
 
 export const STATUS_NAMES = { 1: "Watching", 2: "Completed", 3: "On-Hold", 4: "Dropped", 6: "Plan to Watch" };
 
@@ -102,34 +103,19 @@ export function parseExport(xmlText, statusNames) {
 export async function fetchCovers(ids, onProgress = () => {}) {
   const out = {};
   const query = `query($ids:[Int]){Page(page:1,perPage:50){media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large} genres seasonYear startDate{year} popularity}}}`;
+  const onWait = (secs) => onProgress(`AniList asked us to slow down, waiting ${secs}s…`);
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50).map(Number);
     onProgress(`Fetching cover art… ${Math.min(i + 50, ids.length)} of ${ids.length}`);
-    for (let tries = 0; ; tries++) {
-      const r = await fetch("https://graphql.anilist.co", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ query, variables: { ids: chunk } }),
-      });
-      if (r.status === 429 && tries < 3) {
-        const secs = +r.headers.get("Retry-After") || 60;
-        onProgress(`AniList asked us to slow down, waiting ${secs}s…`);
-        await wait(secs * 1000);
-        continue;
-      }
-      if (!r.ok) throw new Error(`AniList returned HTTP ${r.status}`);
-      const j = await r.json();
-      for (const m of j.data?.Page?.media || []) {
-        out[m.idMal] = {
-          img: m.coverImage?.large, title: m.title?.english || m.title?.romaji,
-          ...(m.genres?.length ? { genres: m.genres } : {}),
-          ...(m.seasonYear || m.startDate?.year ? { year: m.seasonYear || m.startDate.year } : {}),
-          ...(m.popularity ? { alPopularity: m.popularity } : {}),
-        };
-      }
-      break;
+    const data = await anilist.query(query, { ids: chunk }, { onWait }); // shared rate limit and 429 handling
+    for (const m of data.Page?.media || []) {
+      out[m.idMal] = {
+        img: m.coverImage?.large, title: m.title?.english || m.title?.romaji,
+        ...(m.genres?.length ? { genres: m.genres } : {}),
+        ...(m.seasonYear || m.startDate?.year ? { year: m.seasonYear || m.startDate.year } : {}),
+        ...(m.popularity ? { alPopularity: m.popularity } : {}),
+      };
     }
-    await wait(700);
   }
   return out;
 }

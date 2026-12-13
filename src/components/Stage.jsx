@@ -16,7 +16,7 @@ export default function Stage({ compact, onCompact, list, onMove, counts, childr
   }, []);
   useEffect(() => {
     if (!fallback) return;
-    const onKey = (e) => { if (e.key === "Escape") setFallback(false); };
+    const onKey = (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) setFallback(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [fallback]);

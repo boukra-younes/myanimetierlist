@@ -26,7 +26,7 @@ export default function Header({ account, sync, online, options, setOptions, set
     <header className="top">
       <div>
         <h1>Anime Tier List</h1>
-        <p className="sub">Type your MyAnimeList username, then drag each show into a tier. On a phone, tap a show, then tap the tier you want.</p>
+        <p className="sub">Type your MyAnimeList username, then drag each show into a tier. Tap or click a show for its details and quick tier buttons.</p>
       </div>
       <div className="top-side">
         {available !== null && (

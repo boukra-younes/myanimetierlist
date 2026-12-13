@@ -50,13 +50,11 @@ export default function DropZone({ zoneId, ids, items, className = "", locked = 
             onDragStart={drag.start}
             onDragEnd={drag.end}
             onSelect={(cardId) => {
+              if (!selection.id) return selection.open(cardId);
+              if (selection.id === cardId) return selection.clear();
               if (locked) return;
-              if (selection.id && selection.id !== cardId) {
-                onMove(selection.id, zoneId, cardId);
-                selection.clear();
-              } else {
-                selection.toggle(cardId);
-              }
+              onMove(selection.id, zoneId, cardId);
+              selection.clear();
             }}
           />
         ) : null

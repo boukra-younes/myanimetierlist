@@ -2,7 +2,7 @@
 // Board edits go through tierReducer (tierState.js); this file adds list management and history around it.
 import { tierReducer } from "./tierState.js";
 import {
-  DEFAULT_TITLE, LIMITS, createList, createWorkspace, isBackground, newListId, newTierId, pickBoard, sanitizeTemplate, sortedListIds,
+  DEFAULT_TITLE, LIMITS, createList, createWorkspace, isBackground, newListId, newTierId, pickBoard, sanitizeTemplate, sanitizeWatchEntry, sortedListIds,
 } from "../../shared/schema.js";
 
 export const HISTORY_LIMIT = 100;
@@ -119,7 +119,16 @@ export function storeReducer(state, action) {
       if (!fresh.length) return state;
       const lists = { ...state.ws.lists };
       for (const l of fresh) lists[l.id] = l;
-      return { ...state, ws: { ...state.ws, lists, ...(Object.keys(templates).length ? { templates } : {}) }, activeId: fresh[0].id };
+      // the watchlist and dismissals are only ever added to
+      const watchlist = { ...state.ws.watchlist };
+      for (const raw of action.watchlist || []) {
+        const e = sanitizeWatchEntry(raw);
+        if (e && !watchlist[e.id] && Object.keys(watchlist).length < LIMITS.watchlist) watchlist[e.id] = { ...e, addedAt: t };
+      }
+      const dismissed = { ...state.ws.dismissed };
+      for (const id of Object.keys(action.dismissed || {})) if (!dismissed[id] && Object.keys(dismissed).length < LIMITS.dismissed) dismissed[id] = t;
+      const extras = Object.fromEntries(Object.entries({ templates, watchlist, dismissed }).filter(([, v]) => Object.keys(v).length));
+      return { ...state, ws: { ...state.ws, lists, ...extras }, activeId: fresh[0].id };
     }
 
     case "updateListMeta": {
@@ -166,6 +175,43 @@ export function storeReducer(state, action) {
       if (!state.ws.templates?.[action.id]) return state;
       const { [action.id]: _gone, ...templates } = state.ws.templates;
       return { ...state, ws: { ...state.ws, templates, deleted: { ...state.ws.deleted, [action.id]: now ?? Date.now() } } };
+    }
+
+    /* ----- watchlist and dismissed recommendations (not part of any one list, so not on the undo stack) ----- */
+    case "watch": {
+      const t = now ?? Date.now();
+      const id = action.entry?.id;
+      if (state.ws.watchlist?.[id] || Object.keys(state.ws.watchlist || {}).length >= LIMITS.watchlist) return state;
+      // must be later than any earlier removal, or sync would remove it again
+      const entry = sanitizeWatchEntry({ ...action.entry, addedAt: Math.max(t, (state.ws.deleted[`w_${id}`] || 0) + 1) });
+      return entry ? { ...state, ws: { ...state.ws, watchlist: { ...state.ws.watchlist, [entry.id]: entry } } } : state;
+    }
+
+    case "unwatch": {
+      const entry = state.ws.watchlist?.[action.id];
+      if (!entry) return state;
+      const { [action.id]: _gone, ...watchlist } = state.ws.watchlist;
+      const deleted = { ...state.ws.deleted, [`w_${action.id}`]: Math.max(now ?? Date.now(), entry.addedAt) };
+      return { ...state, ws: { ...state.ws, watchlist, deleted } };
+    }
+
+    case "dismiss": {
+      const id = String(action.id);
+      if (state.ws.dismissed?.[id]) return state;
+      const t = Math.max(now ?? Date.now(), (state.ws.deleted[`d_${id}`] || 0) + 1);
+      return { ...state, ws: { ...state.ws, dismissed: { ...state.ws.dismissed, [id]: t } } };
+    }
+
+    case "restoreDismissed": {
+      const dismissed = { ...state.ws.dismissed };
+      const deleted = { ...state.ws.deleted };
+      const ids = (action.ids ?? Object.keys(dismissed)).map(String).filter((id) => dismissed[id]);
+      if (!ids.length) return state;
+      for (const id of ids) {
+        deleted[`d_${id}`] = Math.max(now ?? Date.now(), dismissed[id]);
+        delete dismissed[id];
+      }
+      return { ...state, ws: { ...state.ws, dismissed, deleted } };
     }
 
     case "switchList":

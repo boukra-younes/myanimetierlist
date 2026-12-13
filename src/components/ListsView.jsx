@@ -37,8 +37,8 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
   async function onFile(file) {
     if (!file) return;
     try {
-      const { lists: incoming, warnings, templates } = parseImport(await readText(file));
-      setConfirm({ kind: "import", lists: incoming, templates, skip: new Set(), warnings, fileName: file.name });
+      const { lists: incoming, warnings, templates, watchlist, dismissed } = parseImport(await readText(file));
+      setConfirm({ kind: "import", lists: incoming, templates, watchlist, dismissed, skip: new Set(), warnings, fileName: file.name });
     } catch (err) {
       setStatus(err instanceof SchemaError ? `Couldn't import ${file.name}: ${err.message}` : `Couldn't read ${file.name}.`, true);
     }
@@ -84,7 +84,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
     } else {
       const chosen = c.lists.filter((_, i) => !c.skip?.has(i));
       if (!chosen.length) return setStatus("No lists were selected, so nothing was added.");
-      dispatch({ type: "importLists", lists: chosen, templates: c.templates });
+      dispatch({ type: "importLists", lists: chosen, templates: c.templates, watchlist: c.watchlist, dismissed: c.dismissed });
       setStatus(`Added ${plural(chosen.length, "list")} as new. Nothing you already had was changed.`);
       onOpenEditor();
     }

@@ -1,7 +1,9 @@
 // Data model shared by the browser and the Netlify Functions. Pure JS, no DOM, no dependencies.
 //
 // Workspace (what is saved locally and to the account):
-//   { version: 2, lists: { [listId]: List }, deleted: { [listId]: deletedAtMs } }
+//   { version: 2, lists: { [listId]: List }, deleted: { [key]: deletedAtMs },
+//     templates?: { [id]: Template }, watchlist?: { [key]: WatchEntry }, dismissed?: { [malId]: atMs } }
+// (`deleted` keys are list and template ids, plus "w_<key>" / "d_<malId>" for removed watchlist and dismissed entries.)
 // List:
 //   { version: 2, id, title, description, visibility, createdAt, updatedAt,
 //     settings: { titles, scores }, items: { [malId]: Item }, pool: [ids], tiers: [{ id, name, color, items: [ids] }] }
@@ -22,7 +24,9 @@ export const LIMITS = {
   itemTitle: 300,
   tierName: 40,
   img: 500,
-  tombstones: 500,
+  tombstones: 2000,
+  watchlist: 500,
+  dismissed: 2000,
   templates: 20,
   genres: 12,
   genreName: 30,
@@ -180,8 +184,37 @@ function sanitizeTemplates(raw) {
   return out;
 }
 
-/** Only adds the `templates` key when there is something in it. */
-const withTemplates = (ws, templates) => (Object.keys(templates).length ? { ...ws, templates } : ws);
+/* ---------------- watchlist + dismissed recommendations (shared by all lists) ---------------- */
+
+export function sanitizeWatchEntry(raw) {
+  if (!isObj(raw) || !validId(raw.id)) return null;
+  const e = { id: raw.id, title: str(raw.title, LIMITS.itemTitle).trim() || `#${raw.id}`, addedAt: finite(raw.addedAt, 0) };
+  for (const k of ["malId", "alId"]) if (Number.isInteger(raw[k]) && raw[k] > 0) e[k] = raw[k];
+  if (typeof raw.img === "string" && raw.img.length <= LIMITS.img && /^https:\/\//i.test(raw.img)) e.img = raw.img;
+  if (Number.isInteger(raw.year) && raw.year >= 1900 && raw.year <= 2100) e.year = raw.year;
+  if (["WINTER", "SPRING", "SUMMER", "FALL"].includes(raw.season)) e.season = raw.season;
+  return e;
+}
+
+/** Keep the newest `max` of [key, time] style entries. */
+const newest = (entries, max, time) => Object.fromEntries(entries.sort((a, b) => time(b[1]) - time(a[1])).slice(0, max));
+
+function sanitizeWatchlist(raw) {
+  const entries = Object.values(isObj(raw) || Array.isArray(raw) ? raw : {}).map(sanitizeWatchEntry).filter(Boolean);
+  return newest(entries.map((e) => [e.id, e]), LIMITS.watchlist, (e) => e.addedAt);
+}
+
+const sanitizeTimes = (raw, max) => newest(Object.entries(isObj(raw) ? raw : {}).filter(([id, t]) => validId(id) && finite(t, 0)), max, (t) => t);
+
+/** Only adds the optional keys when there is something in them. */
+function withExtras(ws, extras) {
+  const out = { ...ws };
+  for (const [k, v] of Object.entries(extras)) {
+    if (Object.keys(v).length) out[k] = v;
+    else delete out[k];
+  }
+  return out;
+}
 
 export function sanitizeList(raw, { now = Date.now() } = {}) {
   if (!isObj(raw)) throw new SchemaError("The tier list is not an object.");
@@ -218,11 +251,13 @@ export function sanitizeWorkspace(raw, { strict = false, now = Date.now() } = {}
       warnings.push(`Skipped one list that couldn't be read (${e.message})`);
     }
   }
-  const deleted = {};
-  if (isObj(raw.deleted)) {
-    for (const [id, t] of Object.entries(raw.deleted).slice(0, LIMITS.tombstones)) if (validId(id) && finite(t, 0)) deleted[id] = t;
-  }
-  return { ws: withTemplates({ version: SCHEMA_VERSION, lists, deleted }, sanitizeTemplates(raw.templates)), warnings };
+  const deleted = sanitizeTimes(raw.deleted, LIMITS.tombstones);
+  const extras = {
+    templates: sanitizeTemplates(raw.templates),
+    watchlist: sanitizeWatchlist(raw.watchlist),
+    dismissed: sanitizeTimes(raw.dismissed, LIMITS.dismissed),
+  };
+  return { ws: withExtras({ version: SCHEMA_VERSION, lists, deleted }, extras), warnings };
 }
 
 const isLegacyBoard = (raw) => isObj(raw) && isObj(raw.items) && Array.isArray(raw.pool) && Array.isArray(raw.tiers);
@@ -290,14 +325,22 @@ export function mergeWorkspaces(local, remote, { now = Date.now(), firstSync = f
   for (const [id, t] of Object.entries({ ...local.templates, ...remote.templates })) {
     if (!deleted[id] && Object.keys(templates).length < LIMITS.templates) templates[id] = t;
   }
-  return withTemplates({ version: SCHEMA_VERSION, lists, deleted }, templates);
+  // an entry survives unless it was removed after it was (last) added
+  const alive = (prefix, a = {}, b = {}, time) => Object.entries({ ...a, ...b })
+    .map(([id, v]) => [id, a[id] !== undefined && b[id] !== undefined && time(a[id]) > time(b[id]) ? a[id] : v])
+    .filter(([id, v]) => !(deleted[prefix + id] >= time(v)));
+  const watchlist = newest(alive("w_", local.watchlist, remote.watchlist, (e) => e.addedAt), LIMITS.watchlist, (e) => e.addedAt);
+  const dismissed = newest(alive("d_", local.dismissed, remote.dismissed, (t) => t), LIMITS.dismissed, (t) => t);
+  return withExtras({ version: SCHEMA_VERSION, lists, deleted }, { templates, watchlist, dismissed });
 }
 
 /** Cheap change detector: every edit bumps its list's updatedAt, so this avoids stringifying the whole workspace. */
 export const workspaceSignature = (ws) =>
   Object.values(ws.lists).map((l) => `${l.id}:${l.updatedAt}`).sort().join("|") + "#" +
   Object.entries(ws.deleted).map(([k, v]) => `${k}:${v}`).sort().join(",") + "#" +
-  Object.keys(ws.templates || {}).sort().join(",");
+  Object.keys(ws.templates || {}).sort().join(",") + "#" +
+  Object.values(ws.watchlist || {}).map((e) => `${e.id}:${e.addedAt}`).sort().join(",") + "#" +
+  Object.entries(ws.dismissed || {}).map(([k, v]) => `${k}:${v}`).sort().join(",");
 
 /* ---------------- export / import files ---------------- */
 
@@ -314,6 +357,8 @@ export const exportWorkspace = (ws, now = Date.now()) => ({
   app: APP_ID, schemaVersion: SCHEMA_VERSION, kind: "workspace", exportedAt: new Date(now).toISOString(),
   lists: sortedListIds(ws).map((id) => exportable(ws.lists[id])),
   ...(ws.templates ? { templates: Object.values(ws.templates) } : {}),
+  ...(ws.watchlist ? { watchlist: Object.values(ws.watchlist) } : {}),
+  ...(ws.dismissed ? { dismissed: ws.dismissed } : {}),
 });
 
 /** Parse an exported file. Returns { lists: [List], warnings } or throws SchemaError with a message fit for the UI. */
@@ -331,7 +376,7 @@ export function parseImport(text, { now = Date.now() } = {}) {
     const { ws, warnings } = sanitizeWorkspace(raw, { now });
     const lists = sortedListIds(ws).map((id) => ws.lists[id]);
     if (!lists.length) throw new SchemaError("The file doesn't contain any readable tier lists.");
-    return { lists, warnings, templates: Object.values(ws.templates || {}) };
+    return { lists, warnings, templates: Object.values(ws.templates || {}), watchlist: Object.values(ws.watchlist || {}), dismissed: ws.dismissed || {} };
   }
   if (raw.kind === "tierlist" || isObj(raw.list)) {
     const { list, warnings } = sanitizeList(raw.list, { now });

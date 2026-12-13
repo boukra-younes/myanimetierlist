@@ -14,6 +14,11 @@ import Stage from "./components/Stage.jsx";
 import BoardTools from "./components/BoardTools.jsx";
 import LibraryView from "./components/LibraryView.jsx";
 import StatsView from "./components/StatsView.jsx";
+import InfoPanel from "./components/InfoPanel.jsx";
+import RecommendationsView from "./components/RecommendationsView.jsx";
+import SeasonalView from "./components/SeasonalView.jsx";
+import { catalog } from "./lib/catalog.js";
+import { toListItem, toWatchEntry } from "./lib/add.js";
 import { getMe, loadSaved, saveRemote } from "./lib/account.js";
 import { loadSnapshots, planSnapshot, saveSnapshots } from "./lib/snapshots.js";
 import { fetchListByUsername } from "./lib/mal.js";
@@ -42,11 +47,27 @@ export default function App() {
   const [dragId, setDragId] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const drag = useMemo(() => ({ id: dragId, start: setDragId, end: () => setDragId(null) }), [dragId]);
+  // information panel: { target, fromBoard, opener }
+  const [panel, setPanel] = useState(null);
+  const openPanel = useCallback((target, fromBoard = false) => setPanel({ target, fromBoard, opener: document.activeElement }), []);
+  const openItem = useCallback((id, fromBoard = false) => {
+    const it = activeList(storeRef.current).items[id];
+    if (it) openPanel({ malId: /^\d+$/.test(it.id) ? +it.id : null, title: it.title, cover: it.img }, fromBoard);
+  }, [openPanel]);
+  const closePanel = useCallback(() => {
+    const opener = panel?.opener;
+    setPanel(null);
+    // a card moved from the panel is a new element in its new row
+    requestAnimationFrame(() => {
+      const moved = opener?.dataset?.id && document.querySelector(`.card[data-id="${CSS.escape(opener.dataset.id)}"]`);
+      (opener?.isConnected ? opener : moved)?.focus({ preventScroll: true });
+    });
+  }, [panel]);
   const selection = useMemo(() => ({
     id: selectedId,
-    toggle: (id) => setSelectedId((cur) => (cur === id ? null : id)),
+    open: (id) => openItem(id, true),
     clear: () => setSelectedId(null),
-  }), [selectedId]);
+  }), [selectedId, openItem]);
 
   useEffect(() => { setSelectedId(null); }, [store.activeId, view]);
 
@@ -230,6 +251,13 @@ export default function App() {
   /* ---------- list loading helpers ---------- */
   const importList = useCallback((items) => dispatch({ type: "import", list: items }), [dispatch]);
   const addCovers = useCallback((covers) => dispatch({ type: "covers", covers }), [dispatch]);
+  /** Adds one show to the open list's unranked pool. A show already there is left exactly as it is. */
+  const addToPool = useCallback((media) => {
+    if (!media.malId || activeList(storeRef.current).items[String(media.malId)]) return;
+    dispatch({ type: "import", list: [toListItem(media)] });
+    setStatus(`Added “${media.title}” to Unranked. Undo is in the editor (Ctrl+Z).`);
+  }, [dispatch, setStatus]);
+  const addToWatchlist = useCallback((media) => dispatchStore({ type: "watch", entry: toWatchEntry(media) }), []);
   // shows that don't already have a cover image from an earlier load
   const needsCover = useCallback((ids) => ids.filter((id) => !activeList(storeRef.current).items[id]?.img), []);
 
@@ -240,7 +268,7 @@ export default function App() {
       <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
-        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["lists", "My Lists"]].map(([id, label]) => (
+        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
       </nav>
@@ -251,7 +279,17 @@ export default function App() {
       {view === "library" ? (
         <>
           {statusLine}
-          <LibraryView key={list.id} list={list} dispatch={dispatch} setStatus={setStatus} />
+          <LibraryView key={list.id} list={list} dispatch={dispatch} setStatus={setStatus} onOpen={openItem} />
+        </>
+      ) : view === "foryou" ? (
+        <>
+          {statusLine}
+          <RecommendationsView key={list.id} catalog={catalog} list={list} dismissed={store.ws.dismissed} dispatchStore={dispatchStore} onAdd={addToPool} onOpen={openPanel} />
+        </>
+      ) : view === "seasonal" ? (
+        <>
+          {statusLine}
+          <SeasonalView catalog={catalog} list={list} watchlist={store.ws.watchlist} dispatchStore={dispatchStore} onAdd={addToPool} onOpen={openPanel} />
         </>
       ) : view === "stats" ? (
         <StatsView key={list.id} list={list} dispatch={dispatch} />
@@ -316,6 +354,11 @@ export default function App() {
             <Pool state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
           </Stage>
         </>
+      )}
+      {panel && (
+        <InfoPanel key={`${panel.target.malId || panel.target.alId}`} target={panel.target} catalog={catalog} list={list} watchlist={store.ws.watchlist}
+          dispatch={dispatch} dispatchStore={dispatchStore} onAdd={addToPool} onWatch={addToWatchlist} onClose={closePanel}
+          onPick={panel.fromBoard ? (id) => { setSelectedId(id); closePanel(); } : null} />
       )}
       {dialog === "export" && <ExportDialog list={list} username={account.me?.name || loadPref("user")} onClose={() => setDialog(null)} />}
       {dialog === "share" && <ShareDialog list={list} me={account.me} flush={flush} onClose={() => setDialog(null)} />}

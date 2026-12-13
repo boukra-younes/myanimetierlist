@@ -6,7 +6,7 @@ import { NO_FILTERS, facets, filterItems, popularityKey } from "../lib/filters.j
 import { lockedIds } from "../lib/tierState.js";
 
 /** Search, filter and bulk-edit. Filtering is view-only; only the bulk buttons change the list. */
-export default function LibraryView({ list, dispatch, setStatus }) {
+export default function LibraryView({ list, dispatch, setStatus, onOpen }) {
   const [filters, setFilters] = useState(NO_FILTERS);
   const [picked, setPicked] = useState(() => new Set());
   const [target, setTarget] = useState("");
@@ -93,6 +93,7 @@ export default function LibraryView({ list, dispatch, setStatus }) {
               <span className="tag" style={tier ? { background: tier.color, color: "#15131c" } : undefined}>
                 {tier ? tier.name : "Unranked"}{locked.has(item.id) && " 🔒"}
               </span>
+              <button type="button" className="details-btn" aria-label={`Details for ${item.title}`} onClick={() => onOpen(item.id)}>Details</button>
             </li>
           ))}
         </ul>
