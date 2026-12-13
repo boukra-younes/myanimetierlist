@@ -39,3 +39,19 @@ export function readSession(req) {
     return null;
   }
 }
+
+// MAL access/refresh tokens, kept in their own HttpOnly signed cookie so the browser never sees them in JS.
+export function makeTokens(t) {
+  const payload = Buffer.from(JSON.stringify(t)).toString("base64url");
+  return cookie("mal_tok", `${payload}.${sign(payload)}`, DAYS * 86400);
+}
+
+export function readTokens(req) {
+  if (!secret()) return null;
+  const [payload, sig] = (readCookies(req).mal_tok || "").split(".");
+  if (!payload || !sig) return null;
+  const expected = Buffer.from(sign(payload));
+  const given = Buffer.from(sig);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  try { return JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { return null; }
+}

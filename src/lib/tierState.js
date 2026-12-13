@@ -131,6 +131,15 @@ export function tierReducer(state, action) {
       return { ...state, items, pool: [...state.pool, ...added] };
     }
 
+    case "setMal": {
+      // action: { id, status?, score? } – mirrors a change made on MyAnimeList
+      const it = state.items[action.id];
+      if (!it) return state;
+      const next = { ...it };
+      if (action.status !== undefined) next.status = action.status;
+      if (action.score !== undefined) next.score = action.score;
+      return { ...state, items: { ...state.items, [action.id]: next } };
+    }
     case "covers": {
       // action: { covers: { [id]: {img, title, genres, year, ...} } } – fills in artwork and metadata
       const items = { ...state.items };

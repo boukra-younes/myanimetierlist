@@ -8,10 +8,10 @@ const DEMO = [
 ];
 
 export default function Loader({ username, setUsername, importList, addCovers, needsCover, setStatus, busy, setBusy }) {
-  const [inc, setInc] = useState({ completed: true, watching: true, other: false });
+  const [inc, setInc] = useState({ completed: true, watching: true, plan: false, other: false });
 
-  const statusCodes = () => [...(inc.completed ? [2] : []), ...(inc.watching ? [1] : []), ...(inc.other ? [3, 4] : [])];
-  const statusNames = () => [...(inc.completed ? ["Completed"] : []), ...(inc.watching ? ["Watching"] : []), ...(inc.other ? ["On-Hold", "Dropped"] : [])];
+  const statusCodes = () => [...(inc.completed ? [2] : []), ...(inc.watching ? [1] : []), ...(inc.plan ? [6] : []), ...(inc.other ? [3, 4] : [])];
+  const statusNames = () => [...(inc.completed ? ["Completed"] : []), ...(inc.watching ? ["Watching"] : []), ...(inc.plan ? ["Plan to Watch"] : []), ...(inc.other ? ["On-Hold", "Dropped"] : [])];
 
   async function withCovers(list, who) {
     importList(list);
@@ -89,6 +89,7 @@ export default function Loader({ username, setUsername, importList, addCovers, n
         <button className="primary" type="submit" disabled={busy}>{busy ? "Loading…" : "Get my list"}</button>
         {check("completed", "Completed")}
         {check("watching", "Watching")}
+        {check("plan", "Plan to watch")}
         {check("other", "On-hold / dropped")}
         <button type="button" onClick={demo} disabled={busy}>Try an example list</button>
       </form>

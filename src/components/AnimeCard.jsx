@@ -31,7 +31,7 @@ export default function AnimeCard({ item, selected, locked, showScore, onSelect,
       }}
     >
       <CoverFace img={item.img} title={item.title} />
-      {item.status === "Watching" && <span className="badge">Watching</span>}
+      {(item.status === "Watching" || item.status === "Plan to Watch") && <span className="badge">{item.status}</span>}
       {showScore && item.score > 0 && <span className="score">{item.score}</span>}
     </div>
   );
