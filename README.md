@@ -14,6 +14,7 @@ src/components/            Header, Loader, TierBoard, Pool, DropZone, AnimeCard,
 src/lib/tierState.js       board reducer for ONE tier list (move, tiers, auto-rank...)
 src/lib/store.js           workspace reducer: many lists, active list, undo/redo history
 src/lib/storage.js         browser (localStorage) persistence + v1 -> v2 migration
+src/lib/snapshots.js       automatic local snapshots (pure planner + localStorage)
 src/lib/mal.js             loading lists (username, export file, AniList covers)
 src/lib/account.js         login / save / backup API calls
 netlify/functions/mal.mjs        GET /api/mal             fetches a MAL list
@@ -39,6 +40,9 @@ Importing always creates **new** lists; it never overwrites an existing one.
 * The account copy has a revision number. If another device saved first, the server answers 409 with its copy and the
   browser merges list by list (most recently edited copy of each list wins; deletions are remembered) and saves again.
 * Failed saves are retried (and when the browser comes back online); edits are never lost while offline.
+* A badge in the header shows the state: saved on this device (not logged in), unsaved, saving, saved, offline, or error.
+* This browser also keeps the latest 5 automatic snapshots (before your next change, at most every 15 minutes, and before
+  anything that removes most of your anime), so people who never log in can restore too.
 * The server keeps up to 10 snapshots (at most one per 30 minutes, plus one before any save that removes more than half your
   anime). **My Lists -> Backups** restores a snapshot as new lists.
 

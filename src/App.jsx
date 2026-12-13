@@ -9,6 +9,7 @@ import { loadPref, savePref } from "./lib/tierState.js";
 import { activeList, historyInfo, initStore, listsInOrder, storeReducer } from "./lib/store.js";
 import { loadWorkspace, saveWorkspace } from "./lib/storage.js";
 import { getMe, loadSaved, saveRemote } from "./lib/account.js";
+import { loadSnapshots, planSnapshot, saveSnapshots } from "./lib/snapshots.js";
 import { fetchListByUsername } from "./lib/mal.js";
 import { itemCount, mergeWorkspaces, migrateAny, workspaceSignature } from "../shared/schema.js";
 
@@ -63,46 +64,63 @@ export default function App() {
   useEffect(() => { setLocalOk(saveWorkspace(store.ws)); }, [store.ws]);
   useEffect(() => { savePref("active", store.activeId); }, [store.activeId]);
 
+  // automatic local snapshots (also protects people who never log in)
+  const prevWs = useRef(store.ws);
+  const snaps = useRef(null);
+  useEffect(() => {
+    const prev = prevWs.current;
+    prevWs.current = store.ws;
+    if (prev === store.ws) return;
+    snaps.current ??= loadSnapshots();
+    const next = planSnapshot(snaps.current, prev, store.ws);
+    if (next !== snaps.current) snaps.current = saveSnapshots(next);
+  }, [store.ws]);
+
   /* ---------- account: login + saving to the site ---------- */
   const [account, setAccount] = useState({ available: null, me: null });
-  const [sync, setSync] = useState("");
+  const [syncState, setSyncState] = useState({ text: "", kind: "info" });
+  const setSync = useCallback((text, kind = "info") => setSyncState({ text, kind }), []);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
   const [retry, setRetry] = useState(0);
   const remoteReady = useRef(false);
   const remoteRev = useRef(0); // the account revision our copy is based on
   const lastSynced = useRef(""); // signature of what the account is known to hold
 
   const pushNow = useCallback(async (ws) => {
-    setSync("Saving…");
+    setSync("Saving…", "saving");
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const { rev } = await saveRemote(ws, remoteRev.current);
         remoteRev.current = rev;
         lastSynced.current = workspaceSignature(ws);
-        setSync("Saved to your account");
+        setSync("Saved to your account", "saved");
         return;
       } catch (e) {
-        if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving."); return; }
+        if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving. Your changes are kept on this device.", "error"); return; }
         if (e.conflict) { // another device saved first: merge its changes with ours, then try again
           try {
             ws = mergeWorkspaces(storeRef.current.ws, migrateAny(e.workspace).ws);
-          } catch { setSync("Couldn't merge with your account. Export a JSON backup to be safe."); return; }
+          } catch { setSync("Couldn't merge with your account. Export a JSON backup to be safe.", "error"); return; }
           remoteRev.current = e.rev;
           dispatchStore({ type: "replaceWorkspace", ws });
           continue;
         }
-        setSync(`Couldn't save (${e.message}). Your changes are kept in this browser and will be retried.`);
+        const offline = e instanceof TypeError || navigator.onLine === false; // fetch() throws TypeError when the network is down
+        setSync(offline ? "Can't reach the server. Changes are kept on this device and will sync automatically." : `Couldn't save (${e.message}). Your changes are kept on this device and will be retried.`, offline ? "offline" : "error");
         setTimeout(() => setRetry((n) => n + 1), 20000);
         return;
       }
     }
-    setSync("Your account changed on another device while saving. Will retry.");
+    setSync("Your account changed on another device while saving. Will retry.", "error");
     setTimeout(() => setRetry((n) => n + 1), 5000);
   }, []);
 
   useEffect(() => {
-    const again = () => setRetry((n) => n + 1);
-    window.addEventListener("online", again);
-    return () => window.removeEventListener("online", again);
+    const up = () => { setOnline(true); setRetry((n) => n + 1); };
+    const down = () => setOnline(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, []);
 
   // first load: who's logged in, and their saved tier lists
@@ -122,7 +140,7 @@ export default function App() {
       setAccount({ available, me: me || null });
       if (!me) return;
 
-      setSync("Loading your saved tier lists…");
+      setSync("Loading your saved tier lists…", "saving");
       const anyItems = (ws) => Object.values(ws.lists).some((l) => itemCount(l) > 0);
       let hasItems = anyItems(storeRef.current.ws);
       try {
@@ -135,7 +153,7 @@ export default function App() {
           const merged = mergeWorkspaces(storeRef.current.ws, remote);
           dispatchStore({ type: "replaceWorkspace", ws: merged }); // if this differs from the account, the save effect pushes it
           hasItems = anyItems(merged);
-          setSync("Loaded from your account");
+          setSync("Loaded from your account", "saved");
           setStatus(`Welcome back, ${me.name}. Your saved tier lists are loaded.`);
         } else if (hasItems) {
           await pushNow(storeRef.current.ws); // first login: keep what's in this browser
@@ -143,7 +161,7 @@ export default function App() {
           setSync("");
         }
       } catch (e) {
-        setSync(`Couldn't load your saved lists (${e.message}).`);
+        setSync(`Couldn't load your saved lists (${e.message}). Working from this device.`, e instanceof TypeError ? "offline" : "error");
       }
       remoteReady.current = true;
 
@@ -168,7 +186,7 @@ export default function App() {
   useEffect(() => {
     if (!account.me || !remoteReady.current) return;
     if (workspaceSignature(store.ws) === lastSynced.current) return;
-    setSync("Unsaved changes…");
+    setSync("Unsaved changes…", "unsaved");
     const t = setTimeout(() => pushNow(store.ws), 1200);
     return () => clearTimeout(t);
   }, [store.ws, account.me, pushNow, retry]);
@@ -183,7 +201,7 @@ export default function App() {
 
   return (
     <div className={`wrap${options.titles ? "" : " hide-titles"}${selectedId ? " selecting" : ""}`}>
-      <Header account={account} sync={sync} options={options} setOptions={setOptions} setStatus={setStatus} />
+      <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
         {[["editor", "Editor"], ["lists", "My Lists"]].map(([id, label]) => (

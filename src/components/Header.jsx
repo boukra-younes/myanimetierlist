@@ -1,6 +1,17 @@
 import { login, logout } from "../lib/account.js";
 
-export default function Header({ account, sync, options, setOptions, setStatus }) {
+const ICON = { local: "●", saved: "✓", saving: "↻", unsaved: "●", offline: "⚠", error: "✕", info: "●" };
+
+/** One small, always-visible indicator: saving / saved / offline / error / local-only. */
+function SyncBadge({ me, sync, online }) {
+  let kind = sync.kind, text = sync.text;
+  if (!me) { kind = "local"; text = "Saved on this device"; }
+  else if (!online) { kind = "offline"; text = "Offline. Changes are kept on this device and will sync when you're back online."; }
+  if (!text) return null;
+  return <span className={`sync hint ${kind}`} role="status" title={text}><span aria-hidden="true">{ICON[kind] || "●"}</span> {text}</span>;
+}
+
+export default function Header({ account, sync, online, options, setOptions, setStatus }) {
   const { available, me } = account;
 
   function onLogin() {
@@ -20,7 +31,7 @@ export default function Header({ account, sync, options, setOptions, setStatus }
       <div className="top-side">
         {available !== null && (
           <div className="row">
-            {sync && <span className="hint">{sync}</span>}
+            <SyncBadge me={me} sync={sync} online={online} />
             {me ? (
               <>
                 <span>Logged in as <b>{me.name}</b></span>

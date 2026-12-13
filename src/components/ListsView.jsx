@@ -4,6 +4,7 @@ import { LIMITS, SchemaError, exportList, exportWorkspace, itemCount, migrateAny
 import { downloadJson, readText, slug } from "../lib/files.js";
 import { listBackups, loadBackup } from "../lib/account.js";
 import { listsInOrder } from "../lib/store.js";
+import { loadSnapshots } from "../lib/snapshots.js";
 
 const when = (ms) => (ms > 0 ? new Date(ms).toLocaleString() : "—");
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -15,6 +16,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
   const [confirm, setConfirm] = useState(null); // { kind: "delete" | "import" | "restore", ... }
   const [backups, setBackups] = useState(null); // null = not loaded
   const [backupsBusy, setBackupsBusy] = useState(false);
+  const [localSnaps] = useState(loadSnapshots);
   const fileRef = useRef(null);
   const full = lists.length >= LIMITS.lists;
 
@@ -60,6 +62,17 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
       setStatus(`Couldn't open that backup (${e.message}).`, true);
     }
     setBackupsBusy(false);
+  }
+
+  function pickLocal(snap) {
+    try {
+      const ws = migrateAny(snap.ws).ws;
+      const stamp = new Date(snap.at).toLocaleString();
+      const restored = Object.values(ws.lists).map((l) => ({ ...l, title: `${l.title} (backup ${stamp})`.slice(0, LIMITS.title) }));
+      setConfirm({ kind: "restore", lists: restored, warnings: [], at: stamp });
+    } catch (e) {
+      setStatus("That snapshot couldn't be read.", true);
+    }
   }
 
   function doConfirm() {
@@ -142,8 +155,20 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
         <p className="hint">Export JSON saves a file you keep yourself. {account.me
           ? "While you're logged in, snapshots of your account are also kept automatically (the latest 10)."
           : "Log in with MyAnimeList to also get automatic account snapshots."}</p>
+        <h3>Snapshots on this device</h3>
+        {!localSnaps.length ? <p className="hint">None yet. One is taken automatically before your next change (at most every 15 minutes, and before anything that removes most of your anime). The latest 5 are kept.</p> : (
+          <ul className="backup-list">
+            {localSnaps.map((sn) => (
+              <li key={sn.at} className="row spread">
+                <span>{new Date(sn.at).toLocaleString()} <span className="hint">· {plural(sn.lists, "list")}, {sn.items} anime</span></span>
+                <button type="button" onClick={() => pickLocal(sn)}>Restore as new lists…</button>
+              </li>
+            ))}
+          </ul>
+        )}
         {account.me && (
           <>
+            <h3>Account snapshots</h3>
             <div className="row">
               <button type="button" onClick={showBackups} disabled={backupsBusy}>{backupsBusy ? "Loading…" : backups ? "Refresh backups" : "Show account backups"}</button>
             </div>
