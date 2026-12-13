@@ -6,8 +6,8 @@ import { NO_FILTERS, activeFilters, facets, filterItems, popularityKey } from ".
 import { lockedIds } from "../lib/tierState.js";
 
 /** Search, filter and bulk-edit. Filtering is view-only; only the bulk buttons change the list. */
-export default function LibraryView({ list, dispatch, setStatus, onOpen }) {
-  const [filters, setFilters] = useState(NO_FILTERS);
+export default function LibraryView({ list, dispatch, setStatus, onOpen, initial }) {
+  const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...(initial ? Object.fromEntries(Object.entries(initial).filter(([k]) => k in NO_FILTERS)) : {}) }));
   const [picked, setPicked] = useState(() => new Set());
   const [target, setTarget] = useState("");
   const [confirm, setConfirm] = useState(null); // "remove" | "pool"

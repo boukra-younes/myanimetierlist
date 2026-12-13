@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { fetchCovers } from "../lib/mal.js";
 
-/** Fills in missing genres and years from AniList. */
+/** Fills in missing genres, years, formats and studios from AniList (one request per 50 shows; shows that have them are skipped). */
 export default function MetadataButton({ list, dispatch }) {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
-  const missing = Object.values(list.items).filter((i) => !i.genres || !i.year).map((i) => i.id);
+  const missing = Object.values(list.items).filter((i) => !i.genres || !i.year || !i.format).map((i) => i.id);
   if (!missing.length) return null;
 
   async function run() {
@@ -22,7 +22,7 @@ export default function MetadataButton({ list, dispatch }) {
 
   return (
     <div className="row">
-      <button type="button" onClick={run} disabled={busy}>{busy ? "Fetching…" : `Fetch missing genres and years (${missing.length})`}</button>
+      <button type="button" onClick={run} disabled={busy}>{busy ? "Fetching…" : `Fetch missing details: genres, year, format, studio (${missing.length})`}</button>
       <span className="hint" role="status">{msg}</span>
     </div>
   );

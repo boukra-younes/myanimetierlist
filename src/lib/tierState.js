@@ -11,7 +11,7 @@ export const isTierState = (s) => !!s && typeof s.items === "object" && Array.is
 
 export const allPlaced = (state) => [...state.pool, ...state.tiers.flatMap((t) => t.items)];
 
-export const META_KEYS = ["genres", "year", "members", "alPopularity"];
+export const META_KEYS = ["genres", "year", "members", "alPopularity", "format", "studios"];
 const pickMeta = (a) => Object.fromEntries(META_KEYS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
 
 export const lockedIds = (state) => new Set(state.tiers.filter((t) => t.locked).flatMap((t) => t.items));

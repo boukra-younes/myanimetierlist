@@ -38,6 +38,7 @@ export default function App() {
   const options = list.settings;
 
   const [view, setView] = useState("editor");
+  const [libFilter, setLibFilter] = useState(null); // set when a statistic is followed to the Library
   const [status, setStatusRaw] = useState({ msg: "", err: false });
   const setStatus = useCallback((msg, err = false) => setStatusRaw({ msg, err, n: Date.now() }), []);
   // notices fade on their own (errors stay a little longer)
@@ -313,7 +314,7 @@ export default function App() {
       {view === "library" ? (
         <>
           {statusLine}
-          <LibraryView key={list.id} list={list} dispatch={dispatch} setStatus={setStatus} onOpen={openItem} />
+          <LibraryView key={`${list.id}:${libFilter?.n || 0}`} initial={libFilter} list={list} dispatch={dispatch} setStatus={setStatus} onOpen={openItem} />
         </>
       ) : view === "foryou" ? (
         <>
@@ -326,7 +327,10 @@ export default function App() {
           <SeasonalView catalog={catalog} list={list} watchlist={store.ws.watchlist} dispatchStore={dispatchStore} onAdd={addToPool} onOpen={openPanel} />
         </>
       ) : view === "stats" ? (
-        <StatsView key={list.id} list={list} dispatch={dispatch} />
+        <StatsView list={list} lists={listsInOrder(store)} dispatch={dispatch}
+          onSwitch={(id) => dispatchStore({ type: "switchList", id })}
+          onShow={(f) => { setLibFilter({ ...f, n: Date.now() }); setView("library"); }}
+          onOpen={(id) => openItem(id)} />
       ) : view === "lists" ? (
         <>
           {statusLine}

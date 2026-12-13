@@ -102,7 +102,7 @@ export function parseExport(xmlText, statusNames) {
 /** Cover art from AniList for shows that came without an image (export files have none). */
 export async function fetchCovers(ids, onProgress = () => {}) {
   const out = {};
-  const query = `query($ids:[Int]){Page(page:1,perPage:50){media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large} genres seasonYear startDate{year} popularity}}}`;
+  const query = `query($ids:[Int]){Page(page:1,perPage:50){media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large} genres seasonYear startDate{year} popularity format studios(isMain:true){nodes{name}}}}}`;
   const onWait = (secs) => onProgress(`AniList asked us to slow down, waiting ${secs}s…`);
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50).map(Number);
@@ -114,6 +114,8 @@ export async function fetchCovers(ids, onProgress = () => {}) {
         ...(m.genres?.length ? { genres: m.genres } : {}),
         ...(m.seasonYear || m.startDate?.year ? { year: m.seasonYear || m.startDate.year } : {}),
         ...(m.popularity ? { alPopularity: m.popularity } : {}),
+        ...(m.format ? { format: m.format } : {}),
+        ...(m.studios?.nodes?.length ? { studios: m.studios.nodes.map((s) => s.name) } : {}),
       };
     }
   }

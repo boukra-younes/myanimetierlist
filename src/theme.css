@@ -124,3 +124,22 @@ dialog.dlg::backdrop { backdrop-filter: blur(2px); }
 .tpl-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
 .tpl-row input[type=color] { width: 44px; height: 36px; padding: 2px; }
 .tab-end { margin-left: auto; }
+
+/* ---- phase 3: statistics ---- */
+.stats-section { display: grid; gap: 10px; }
+.stats-section > h2 { padding-top: 6px; border-top: 1px solid var(--line); }
+.stats-section .stat-grid { gap: 12px; }
+.tiles.wide { grid-column: 1 / -1; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface-2); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); }
+.donut { display: grid; grid-template-columns: minmax(110px, 150px) 1fr; gap: 14px; align-items: center; }
+.donut svg { width: 100%; transform: rotate(-90deg); }
+.donut svg .donut-total { transform: rotate(90deg); transform-origin: 21px 21px; font: 800 7px var(--display); fill: var(--fg); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.legend li { display: grid; grid-template-columns: 12px 1fr auto auto; gap: 8px; align-items: center; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; }
+.hist { width: 100%; max-width: 420px; }
+.hist-n { font: 600 9px var(--body); fill: var(--fg); }
+.hist-x { font: 500 10px var(--body); fill: var(--muted); }
+@media (max-width: 520px) { .donut { grid-template-columns: 1fr; } .donut svg { max-width: 160px; margin: 0 auto; } }

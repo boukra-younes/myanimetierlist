@@ -98,6 +98,11 @@ function sanitizeItem(key, raw) {
     const g = [...new Set(raw.genres.map((x) => str(x, LIMITS.genreName).trim()).filter(Boolean))].slice(0, LIMITS.genres);
     if (g.length) item.genres = g;
   }
+  if (typeof raw.format === "string" && /^[A-Z_]{2,20}$/.test(raw.format)) item.format = raw.format;
+  if (Array.isArray(raw.studios)) {
+    const s = [...new Set(raw.studios.map((x) => str(x, 60).trim()).filter(Boolean))].slice(0, 3);
+    if (s.length) item.studios = s;
+  }
   if (Number.isInteger(raw.year) && raw.year >= 1900 && raw.year <= 2100) item.year = raw.year;
   for (const k of ["members", "alPopularity", "addedAt", "rankedAt"]) {
     if (Number.isFinite(raw[k]) && raw[k] > 0) item[k] = Math.round(raw[k]);
