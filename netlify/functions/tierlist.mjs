@@ -7,7 +7,7 @@
 // Saves are conditional (ETag), so two devices saving at once can never silently overwrite each other.
 // Data saved by the earlier single-list version is migrated on read and snapshotted before the first overwrite.
 import { getStore } from "@netlify/blobs";
-import { readSession } from "../lib/session.mjs";
+import { readSession, sameSite } from "../lib/session.mjs";
 import { LIMITS, SchemaError, itemCount, sanitizeWorkspace } from "../../shared/schema.js";
 import { accountKey, revOf, workspaceOf } from "../lib/data.mjs";
 
@@ -67,8 +67,7 @@ export default async (req) => {
   if (url.pathname.endsWith("/backups")) {
     if (req.method === "POST") {
       // "Back up now": snapshot exactly what the account holds at this moment
-      const origin = req.headers.get("origin");
-      if (origin && origin !== url.origin) return json({ error: "cross-site request refused" }, 403);
+      if (!sameSite(req)) return json({ error: "cross-site request refused" }, 403);
       const { data: cur } = (await store.getWithMetadata(key, { type: "json" })) || {};
       if (!cur) return json({ error: "nothing saved yet to back up" }, 404);
       const bs = getStore({ name: "tierlist-backups", consistency: "strong" });
@@ -91,8 +90,7 @@ export default async (req) => {
   }
 
   if (req.method === "PUT") {
-    const origin = req.headers.get("origin");
-    if (origin && origin !== url.origin) return json({ error: "cross-site request refused" }, 403);
+    if (!sameSite(req)) return json({ error: "cross-site request refused" }, 403);
     const text = await req.text();
     if (text.length > LIMITS.workspaceBytes) return json({ error: "tier lists too large" }, 413);
     let body;

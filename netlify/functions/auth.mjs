@@ -39,7 +39,7 @@ export default async (req) => {
   }
 
   if (url.pathname === "/api/logout") {
-    return redirect(`${origin}/`, [cookie("session", "", 0)]);
+    return redirect(`${origin}/`, [cookie("session", "", 0), cookie("mal_tok", "", 0)]);
   }
 
   // Step 1: send the person to MyAnimeList to approve.

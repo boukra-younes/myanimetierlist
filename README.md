@@ -131,3 +131,25 @@ npm ci && npm test && npm run build   # verify locally
 npx netlify-cli dev                   # local site + functions at :8888
 npx netlify-cli deploy --prod         # or push to main with the repo linked
 ```
+
+## Production checklist (Netlify)
+
+Required environment variables (Netlify → Project configuration → Environment variables, scope: Functions; never `VITE_`-prefixed, which would ship to the browser):
+
+| Variable | Used by | Notes |
+| --- | --- | --- |
+| `MAL_CLIENT_ID` | login, `/api/anime`, `/api/mal` | from your MyAnimeList API app |
+| `MAL_CLIENT_SECRET` | login, token refresh | server-only |
+| `SESSION_SECRET` | signs the login and token cookies | long random text; changing it logs everyone out |
+
+No other variables are needed. Netlify Blobs needs no configuration on Netlify (it is automatic); `netlify.toml` already sets Node 22, `dist` as publish directory and `netlify/functions` for functions. Every function declares its own `/api/*` path, and the app is a single page, so no redirects are required.
+
+```bash
+npm install
+npm test                          # unit + API tests
+npm run build                     # production build into dist/
+npx netlify-cli dev               # local site + functions at http://localhost:8888
+npx netlify-cli deploy --prod --build   # deploy (or push to the linked branch)
+```
+
+Security notes: cookies are `HttpOnly; Secure; SameSite=Lax`; state-changing endpoints refuse cross-site requests; images are relayed only from two allow-listed hosts; a Content-Security-Policy is set in `netlify.toml`. The MAL access/refresh tokens live in a signed (not encrypted) HttpOnly cookie, so the owner's own browser could read them, but page scripts cannot; logging out clears them.

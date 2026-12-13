@@ -1,6 +1,6 @@
 // Netlify Function: updates the logged-in person's own MyAnimeList list (status / score).
 // POST /api/mallist  { id, status?: "watching|completed|on_hold|dropped|plan_to_watch", score?: 0-10 }
-import { readSession, readTokens, makeTokens } from "../lib/session.mjs";
+import { readSession, readTokens, makeTokens, sameSite } from "../lib/session.mjs";
 
 const env = (k) => globalThis.Netlify?.env?.get?.(k) || process.env[k] || "";
 const STATUSES = ["watching", "completed", "on_hold", "dropped", "plan_to_watch"];
@@ -23,8 +23,7 @@ async function refresh(tok) {
 
 export default async (req) => {
   if (req.method !== "POST") return reply({ error: "POST only" }, 405);
-  const origin = req.headers.get("origin");
-  if (origin && origin !== new URL(req.url).origin) return reply({ error: "cross-site request refused" }, 403);
+  if (!sameSite(req)) return reply({ error: "cross-site request refused" }, 403);
   if (!readSession(req)) return reply({ error: "not logged in" }, 401);
   let tok = readTokens(req);
   if (!tok) return reply({ error: "Log out and log in again to allow list changes" }, 401);

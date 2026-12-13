@@ -55,3 +55,11 @@ export function readTokens(req) {
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try { return JSON.parse(Buffer.from(payload, "base64url").toString()); } catch { return null; }
 }
+
+/** State-changing requests must come from this site. Browsers always send Origin on PUT/POST; without it, trust only same-origin fetch metadata. */
+export function sameSite(req) {
+  const origin = req.headers.get("origin");
+  if (origin) return origin === new URL(req.url).origin;
+  const fetchSite = req.headers.get("sec-fetch-site");
+  return !fetchSite || fetchSite === "same-origin" || fetchSite === "none";
+}
