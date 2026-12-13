@@ -87,7 +87,7 @@ async function loadCover(url) {
   return loadElement(url);
 }
 
-async function loadCovers(urls, onProgress) {
+export async function loadCovers(urls, onProgress) {
   const out = new Map();
   let next = 0, done = 0;
   const worker = async () => {

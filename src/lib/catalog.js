@@ -2,7 +2,7 @@
 import { anilist, ApiError } from "./anilist.js";
 import { createCache, idbBackend } from "./cache.js";
 import { fromAniList, seasonOf } from "./media.js";
-import { DETAILS_QUERY, DISCOVER_QUERY, SEASON_QUERY, SEEDS_QUERY } from "./queries.js";
+import { BROWSE_QUERY, DETAILS_QUERY, DISCOVER_QUERY, SEASON_QUERY, SEEDS_QUERY } from "./queries.js";
 
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
@@ -128,6 +128,15 @@ export function createCatalog({
     });
   }
 
+  /** One page of popular shows matching the swipe filters: { media, hasNext }. Cached per filter and page. */
+  async function browse(vars, opts = {}) {
+    const key = `browse:${vars.genre || ""}:${vars.year || ""}:${vars.format || ""}:${vars.page}`;
+    return cache.load(key, 6 * HOUR, async () => {
+      const data = await client.query(BROWSE_QUERY, vars, opts);
+      return { media: (data.Page?.media || []).map(fromAniList), hasNext: !!data.Page?.pageInfo?.hasNextPage };
+    });
+  }
+
   /** One page of a season: { media, hasNext }. */
   async function season({ season, year }, page = 1, { force = false, ...opts } = {}) {
     const current = seasonOf(new Date(now()));
@@ -138,7 +147,7 @@ export function createCatalog({
     }, { force });
   }
 
-  return { mal, details, anime, seeds, discover, season };
+  return { mal, details, anime, seeds, discover, season, browse };
 }
 
 export const catalog = createCatalog();

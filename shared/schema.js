@@ -9,6 +9,7 @@
 //     settings: { titles, scores }, items: { [malId]: Item }, pool: [ids], tiers: [{ id, name, color, items: [ids] }] }
 // Item: { id, title, status, score, img? }
 
+import { sanitizeActivity } from "./activity.js";
 export const SCHEMA_VERSION = 2;
 export const APP_ID = "anime-tier-list";
 export const MAIN_LIST_ID = "main";
@@ -235,6 +236,8 @@ export function sanitizeList(raw, { now = Date.now() } = {}) {
     settings: sanitizeSettings(raw.settings),
     ...board,
   };
+  const activity = sanitizeActivity(raw.activity, validId, str);
+  if (activity.length) list.activity = activity; // only present once something has been recorded
   return { list, warnings };
 }
 
@@ -351,7 +354,7 @@ export const workspaceSignature = (ws) =>
 
 const exportable = (l) => ({
   id: l.id, title: l.title, description: l.description, visibility: l.visibility, createdAt: l.createdAt, updatedAt: l.updatedAt,
-  settings: l.settings, items: l.items, pool: l.pool, tiers: l.tiers,
+  settings: l.settings, items: l.items, pool: l.pool, tiers: l.tiers, ...(l.activity?.length ? { activity: l.activity } : {}),
 });
 
 export const exportList = (list, now = Date.now()) => ({

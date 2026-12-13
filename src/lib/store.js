@@ -1,5 +1,6 @@
 // The app's state: a workspace of tier lists, which one is open, and per-list undo/redo history.
 // Board edits go through tierReducer (tierState.js); this file adds list management and history around it.
+import { appendActivity, diffActivity } from "../../shared/activity.js";
 import { tierReducer } from "./tierState.js";
 import {
   DEFAULT_TITLE, LIMITS, createList, createWorkspace, isBackground, newListId, newTierId, pickBoard, sanitizeTemplate, sanitizeWatchEntry, sortedListIds,
@@ -51,7 +52,7 @@ export function historyInfo(state) {
 
 const meta = (v, max, fallback) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : fallback);
 
-export function storeReducer(state, action) {
+function baseReducer(state, action) {
   const now = action.now;
   switch (action.type) {
     /* ----- editing the open list ----- */
@@ -232,4 +233,18 @@ export function storeReducer(state, action) {
     default:
       return state;
   }
+}
+
+const TRACKED = new Set(["board", "undo", "redo"]);
+
+/** The reducer plus a record of which shows changed tier (see activity.js). Only board edits are recorded. */
+export function storeReducer(state, action) {
+  const next = baseReducer(state, action);
+  if (next === state || !TRACKED.has(action.type)) return next;
+  const before = state.ws.lists[state.activeId];
+  const after = next.ws.lists[next.activeId];
+  if (!before || !after || before.id !== after.id || before === after) return next;
+  const events = diffActivity(before, after, action.now ?? Date.now());
+  if (!events.length) return next;
+  return withList(next, { ...after, activity: appendActivity(after.activity, events) });
 }

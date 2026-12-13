@@ -13,6 +13,7 @@ import Stage from "./components/Stage.jsx";
 import BoardTools from "./components/BoardTools.jsx";
 import LibraryView from "./components/LibraryView.jsx";
 import StatsView from "./components/StatsView.jsx";
+import PlayView from "./components/PlayView.jsx";
 import ShortcutsDialog from "./components/ShortcutsDialog.jsx";
 import InfoPanel from "./components/InfoPanel.jsx";
 import RecommendationsView from "./components/RecommendationsView.jsx";
@@ -302,7 +303,7 @@ export default function App() {
       <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
-        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["lists", "My Lists"]].map(([id, label]) => (
+        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["play", "Play"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
         <button type="button" className="tab tab-end" onClick={() => setDialog("keys")} title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
@@ -331,6 +332,12 @@ export default function App() {
           onSwitch={(id) => dispatchStore({ type: "switchList", id })}
           onShow={(f) => { setLibFilter({ ...f, n: Date.now() }); setView("library"); }}
           onOpen={(id) => openItem(id)} />
+      ) : view === "play" ? (
+        <>
+          {statusLine}
+          <PlayView list={list} lists={listsInOrder(store)} onSwitch={(id) => dispatchStore({ type: "switchList", id })} dispatch={dispatch} setStatus={setStatus}
+            catalog={catalog} onAdd={addToPool} onOpen={openPanel} username={account.me?.name || loadPref("user")} />
+        </>
       ) : view === "lists" ? (
         <>
           {statusLine}

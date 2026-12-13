@@ -32,6 +32,16 @@ export const DISCOVER_QUERY = `query ($genres: [String]) {
   }
 }`;
 
+export const BROWSE_QUERY = `query ($page: Int, $genre: String, $year: Int, $format: MediaFormat) {
+  Page(page: $page, perPage: 25) {
+    pageInfo { hasNextPage }
+    media(type: ANIME, isAdult: false, genre: $genre, seasonYear: $year, format: $format, popularity_greater: 3000, sort: [POPULARITY_DESC]) {
+      ${BASIC} description(asHtml: false) siteUrl
+      studios(isMain: true) { nodes { name } }
+    }
+  }
+}`;
+
 export const SEASON_QUERY = `query ($season: MediaSeason, $year: Int, $page: Int) {
   Page(page: $page, perPage: 30) {
     pageInfo { hasNextPage }

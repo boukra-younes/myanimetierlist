@@ -76,6 +76,25 @@ export function tierReducer(state, action) {
       return { ...state, items: markRanked(state.items, ids, action.at), pool, tiers: tiers.map((t) => (t.id === target.id ? { ...t, items: [...t.items, ...ids] } : t)) };
     }
 
+    case "applyRanking": {
+      // action: { tierIds: [tier ids, best first], groups: [[ids] for each tier id] } – places each group into its tier in the
+      // given order, after what is already there. Locked tiers, and shows sitting in them, are left alone.
+      const stuck = lockedIds(state);
+      const by = {};
+      action.tierIds.forEach((tid, i) => {
+        const tier = state.tiers.find((t) => t.id === tid);
+        if (tier && !tier.locked) by[tid] = (action.groups[i] || []).filter((id) => state.items[id] && !stuck.has(id));
+      });
+      const moved = new Set(Object.values(by).flat());
+      if (!moved.size) return state;
+      return {
+        ...state,
+        items: markRanked(state.items, [...moved], action.at),
+        pool: state.pool.filter((x) => !moved.has(x)),
+        tiers: state.tiers.map((t) => (t.locked ? t : { ...t, items: [...t.items.filter((x) => !moved.has(x)), ...(by[t.id] || [])] })),
+      };
+    }
+
     case "remove": {
       const stuck = lockedIds(state);
       const gone = new Set(action.ids.filter((id) => state.items[id] && !stuck.has(id)));
