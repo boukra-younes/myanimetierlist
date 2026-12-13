@@ -133,7 +133,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
                     {active && <span className="pill">Open</span>}
                   </div>
                   {l.description && <p className="hint">{l.description}</p>}
-                  <p className="hint">{itemCount(l)} anime · {rankedCount(l)} ranked · {l.pool.length} unranked · Use Share in the editor to publish</p>
+                  <p className="hint">{itemCount(l)} anime · {rankedCount(l)} ranked · {l.pool.length} unranked</p>
                   <p className="hint">Last edited {when(l.updatedAt)}</p>
                   <div className="row">
                     <button type="button" className={active ? "" : "primary"} onClick={() => { dispatch({ type: "switchList", id: l.id }); onOpenEditor(); }}>

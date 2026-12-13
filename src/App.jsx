@@ -9,7 +9,6 @@ import { loadPref, savePref } from "./lib/tierState.js";
 import { activeList, historyInfo, initStore, listsInOrder, storeReducer } from "./lib/store.js";
 import { loadWorkspace, saveWorkspace, switchOwner } from "./lib/storage.js";
 import ExportDialog from "./components/ExportDialog.jsx";
-import ShareDialog from "./components/ShareDialog.jsx";
 import Stage from "./components/Stage.jsx";
 import BoardTools from "./components/BoardTools.jsx";
 import LibraryView from "./components/LibraryView.jsx";
@@ -17,8 +16,6 @@ import StatsView from "./components/StatsView.jsx";
 import InfoPanel from "./components/InfoPanel.jsx";
 import RecommendationsView from "./components/RecommendationsView.jsx";
 import SeasonalView from "./components/SeasonalView.jsx";
-import CommunityView from "./components/Community.jsx";
-import { publicIdFrom } from "./lib/compare.js";
 import { catalog } from "./lib/catalog.js";
 import { toListItem, toWatchEntry } from "./lib/add.js";
 import { getMe, loadSaved, saveRemote, updateMal } from "./lib/account.js";
@@ -39,10 +36,15 @@ export default function App() {
   const setOptions = useCallback((patch) => dispatchStore({ type: "settings", patch }), []);
   const options = list.settings;
 
-  const [compare] = useState(() => publicIdFrom(new URLSearchParams(window.location.search).get("compare") || ""));
-  const [view, setView] = useState(compare ? "community" : "editor");
+  const [view, setView] = useState("editor");
   const [status, setStatusRaw] = useState({ msg: "", err: false });
-  const setStatus = useCallback((msg, err = false) => setStatusRaw({ msg, err }), []);
+  const setStatus = useCallback((msg, err = false) => setStatusRaw({ msg, err, n: Date.now() }), []);
+  // notices fade on their own (errors stay a little longer)
+  useEffect(() => {
+    if (!status.msg) return;
+    const t = setTimeout(() => setStatusRaw({ msg: "", err: false }), status.err ? 12000 : 6000);
+    return () => clearTimeout(t);
+  }, [status]);
   const [busy, setBusy] = useState(false);
   const [username, setUsername] = useState(initialUsername);
 
@@ -281,14 +283,19 @@ export default function App() {
   // shows that don't already have a cover image from an earlier load
   const needsCover = useCallback((ids) => ids.filter((id) => !activeList(storeRef.current).items[id]?.img), []);
 
-  const statusLine = <div className={`status${status.err ? " err" : ""}`} role="status">{status.msg}</div>;
+  const statusLine = (
+    <div className={`toast${status.err ? " err" : ""}${status.msg ? " show" : ""}`} role={status.err ? "alert" : "status"} aria-live="polite">
+      <span>{status.msg}</span>
+      {status.msg && <button type="button" className="toast-x" aria-label="Dismiss message" onClick={() => setStatusRaw({ msg: "", err: false })}>✕</button>}
+    </div>
+  );
 
   return (
     <div className={`wrap${options.titles ? "" : " hide-titles"}${selectedId ? " selecting" : ""}`}>
       <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
-        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["community", "Community"], ["lists", "My Lists"]].map(([id, label]) => (
+        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
       </nav>
@@ -313,8 +320,6 @@ export default function App() {
         </>
       ) : view === "stats" ? (
         <StatsView key={list.id} list={list} dispatch={dispatch} />
-      ) : view === "community" ? (
-        <CommunityView compare={compare} />
       ) : view === "lists" ? (
         <>
           {statusLine}
@@ -322,6 +327,8 @@ export default function App() {
         </>
       ) : (
         <>
+          <details className="importer" open={!itemCount(list) || undefined}>
+            <summary><b>Import anime</b> <span className="hint">from MyAnimeList, an export file or an example</span></summary>
           <Loader
             username={username}
             setUsername={setUsername}
@@ -332,6 +339,7 @@ export default function App() {
             busy={busy}
             setBusy={setBusy}
           />
+          </details>
           {statusLine}
 
           <section className="stack">
@@ -348,10 +356,9 @@ export default function App() {
             />
             <div className="row">
               <button type="button" onClick={() => setDialog("export")} disabled={!itemCount(list)}>Export PNG</button>
-              <button type="button" onClick={() => setDialog("share")}>Share</button>
             </div>
             <div className="row spread">
-              <h2>2. Rank them</h2>
+              <h2>Your tiers</h2>
               <div className="row">
                 <button type="button" onClick={() => dispatch({ type: "addTier" })}>Add tier</button>
                 <button type="button" title="Place shows into tiers from the score you gave them on MAL"
@@ -383,7 +390,6 @@ export default function App() {
           onPick={panel.fromBoard ? (id) => { setSelectedId(id); closePanel(); } : null} />
       )}
       {dialog === "export" && <ExportDialog list={list} username={account.me?.name || loadPref("user")} onClose={() => setDialog(null)} />}
-      {dialog === "share" && <ShareDialog list={list} me={account.me} flush={flush} onClose={() => setDialog(null)} />}
     </div>
   );
 }

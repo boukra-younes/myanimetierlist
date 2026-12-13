@@ -66,19 +66,6 @@ export async function loadBackup(id) {
 export const login = () => { window.location.href = "/api/login"; };
 export const logout = () => { window.location.href = "/api/logout"; };
 
-export async function getShares() {
-  const r = await fetch("/api/share", opts);
-  if (r.status === 401) throw loggedOut();
-  if (!r.ok || !isJson(r)) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()).shares;
-}
-
-export async function saveShare(body) {
-  const r = await fetch("/api/share", { ...opts, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const j = isJson(r) ? await r.json().catch(() => ({})) : {};
-  if (!r.ok || !j.share) throw new Error(j.error || `HTTP ${r.status}`);
-  return j.share;
-}
 
 const MAL_STATUS = { Watching: "watching", Completed: "completed", "On-Hold": "on_hold", Dropped: "dropped", "Plan to Watch": "plan_to_watch" };
 export const LIST_STATUSES = Object.keys(MAL_STATUS);

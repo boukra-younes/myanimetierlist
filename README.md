@@ -50,9 +50,8 @@ Importing always creates **new** lists; it never overwrites an existing one.
 
 * **Export PNG** draws the list on a canvas (no page screenshot), with options for titles, scores, username, unranked
   shows and a compact or spacious layout. Very large lists are exported at a lower resolution.
-* **Share** publishes one list at `/s/<random id>`. The page is read-only, needs no login and shows your saved list
-  live, so later edits appear there. Turning access off or deleting the list makes the link 404.
-* New functions: `share.mjs` (`GET/POST /api/share`, `GET /api/public`) and `img.mjs` (`GET /api/img`, a cover relay
+
+* New functions: `img.mjs` (`GET /api/img`, a cover relay
   limited to the MyAnimeList and AniList image hosts). No new environment variables.
 * The first time a browser syncs with an account, the account's lists win; different local rankings are kept as a
   separate "(from this browser)" list.
@@ -80,15 +79,6 @@ Importing always creates **new** lists; it never overwrites an existing one.
 * **Caching**: metadata is kept in IndexedDB (details 7 days, airing shows 12 hours, seasons 6 hours, MAL 1 day), and
   an expired copy is used if a source is down. All AniList requests share one queue capped at 30 a minute.
 
-## Community
-
-* **Show in Community** (in Share) is off by default, so links shared before stay unlisted.
-* `netlify/functions/community.mjs`: `GET /api/community`, `/api/community/trending`, `GET|POST /api/profile`,
-  `GET|POST /api/favorites`. Profiles are opt-in at `/u/<name>`; avatars appear after logging in again.
-* Storage (Netlify Blobs): `profiles` (`u/<id>`, `n/<name>`), `favorites` (`u/<user>/<list>`, `by/<list>/<user>~<time>`),
-  and `listed` / `publishedAt` on each `shares` record.
-* **Featured** rankings are chosen by you: optional variable `FEATURED_LIST_IDS` (comma-separated public ids).
-* Discovery reads storage on each request and scans at most 1000 published lists. A larger site would need an index.
 
 ## Environment variables (Netlify → Project configuration → Environment variables)
 
@@ -127,3 +117,17 @@ npx netlify-cli deploy --prod --build
 ```
 
 Choose "Link this directory to an existing project" and pick your site the first time.
+
+## Editing your real MyAnimeList
+Logged in, the info panel of any listed show has **MAL status** and **Score** dropdowns (`POST /api/mallist`).
+Adding a show from For you / Seasonal puts it in Unranked as *Plan to Watch*, here and on MAL. Log out and in once so
+the login carries MAL's write permission. Tokens live in an HttpOnly signed cookie, never in page JavaScript.
+
+## Deploy (Netlify)
+Environment variables (Project configuration -> Environment variables): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`.
+MAL app Redirect URL: `https://YOUR-SITE.netlify.app/api/callback`.
+```bash
+npm ci && npm test && npm run build   # verify locally
+npx netlify-cli dev                   # local site + functions at :8888
+npx netlify-cli deploy --prod         # or push to main with the repo linked
+```

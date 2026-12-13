@@ -74,7 +74,7 @@ export default function Loader({ username, setUsername, importList, addCovers, n
 
   return (
     <section className="panel">
-      <h2>1. Load your list</h2>
+      <h2 className="sr-only">Load your list</h2>
       <form className="row" onSubmit={onSubmit} autoComplete="on">
         <input
           id="username"
