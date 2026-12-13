@@ -7,7 +7,7 @@
 //   https://YOUR-SITE.netlify.app/api/callback
 
 import { randomBytes } from "node:crypto";
-import { makeSession, readCookies, readSession, cookie } from "../lib/session.mjs";
+import { makeTokens, makeSession, readCookies, readSession, cookie } from "../lib/session.mjs";
 
 const env = (k) => globalThis.Netlify?.env?.get?.(k) || process.env[k] || "";
 
@@ -85,7 +85,7 @@ export default async (req) => {
       console.log("MAL token error", tokenRes.status, detail);
       return back(req, `MyAnimeList refused the login (HTTP ${tokenRes.status}). Check the Client Secret and that the App Redirect URL is ${redirectUri}`, [clear]);
     }
-    const { access_token } = await tokenRes.json();
+    const { access_token, refresh_token, expires_in } = await tokenRes.json();
 
     const meRes = await fetch("https://api.myanimelist.net/v2/users/@me", {
       headers: { Authorization: `Bearer ${access_token}` },
@@ -93,7 +93,7 @@ export default async (req) => {
     if (!meRes.ok) return back(req, `couldn't read your MyAnimeList profile (HTTP ${meRes.status})`, [clear]);
     const profile = await meRes.json();
 
-    return redirect(`${origin}/?login=ok`, [clear, makeSession({
+    return redirect(`${origin}/?login=ok`, [clear, makeTokens({ a: access_token, r: refresh_token, exp: Date.now() + (expires_in || 3600) * 1000 - 60000 }), makeSession({
       id: String(profile.id), name: profile.name,
       ...(/^https:\/\/[a-z-]*cdn\.myanimelist\.net\//.test(profile.picture || "") ? { picture: profile.picture } : {}),
     })]);

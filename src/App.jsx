@@ -21,7 +21,7 @@ import CommunityView from "./components/Community.jsx";
 import { publicIdFrom } from "./lib/compare.js";
 import { catalog } from "./lib/catalog.js";
 import { toListItem, toWatchEntry } from "./lib/add.js";
-import { getMe, loadSaved, saveRemote } from "./lib/account.js";
+import { getMe, loadSaved, saveRemote, updateMal } from "./lib/account.js";
 import { loadSnapshots, planSnapshot, saveSnapshots } from "./lib/snapshots.js";
 import { fetchListByUsername } from "./lib/mal.js";
 import { BACKGROUNDS, itemCount, mergeWorkspaces, migrateAny, rankedCount, workspaceSignature } from "../shared/schema.js";
@@ -110,6 +110,8 @@ export default function App() {
 
   /* ---------- account: login + saving to the site ---------- */
   const [account, setAccount] = useState({ available: null, me: null });
+  const accountRef = useRef(account);
+  accountRef.current = account;
   const [syncState, setSyncState] = useState({ text: "", kind: "info" });
   const setSync = useCallback((text, kind = "info") => setSyncState({ text, kind }), []);
   const [online, setOnline] = useState(() => navigator.onLine !== false);
@@ -257,8 +259,23 @@ export default function App() {
   /** Adds one show to the open list's unranked pool. A show already there is left exactly as it is. */
   const addToPool = useCallback((media) => {
     if (!media.malId || activeList(storeRef.current).items[String(media.malId)]) return;
-    dispatch({ type: "import", list: [toListItem(media)] });
-    setStatus(`Added “${media.title}” to Unranked. Undo is in the editor (Ctrl+Z).`);
+    const item = { ...toListItem(media), status: "Plan to Watch" };
+    dispatch({ type: "import", list: [item] });
+    setStatus(`Added “${media.title}” to Unranked as Plan to Watch. Undo is in the editor (Ctrl+Z).`);
+    if (accountRef.current.me) updateMal(item.id, { status: "Plan to Watch" })
+      .then(() => setStatus(`“${media.title}” is now Plan to Watch on your MyAnimeList.`))
+      .catch((e) => setStatus(`Added locally, but MyAnimeList wasn't updated: ${e.message}`, true));
+  }, [dispatch, setStatus]);
+  /** Changes status/score of a show here and on the real MyAnimeList (when logged in). */
+  const changeMal = useCallback(async (id, change) => {
+    const prev = activeList(storeRef.current).items[id];
+    dispatch({ type: "setMal", id, ...change });
+    if (!accountRef.current.me) return setStatus("Changed here only. Log in with MyAnimeList to update your real list.");
+    try { await updateMal(id, change); setStatus("Updated on MyAnimeList."); }
+    catch (e) {
+      dispatch({ type: "setMal", id, status: prev?.status ?? "", score: prev?.score ?? 0 });
+      setStatus(`MyAnimeList wasn't updated: ${e.message}`, true);
+    }
   }, [dispatch, setStatus]);
   const addToWatchlist = useCallback((media) => dispatchStore({ type: "watch", entry: toWatchEntry(media) }), []);
   // shows that don't already have a cover image from an earlier load
@@ -362,7 +379,7 @@ export default function App() {
       )}
       {panel && (
         <InfoPanel key={`${panel.target.malId || panel.target.alId}`} target={panel.target} catalog={catalog} list={list} watchlist={store.ws.watchlist}
-          dispatch={dispatch} dispatchStore={dispatchStore} onAdd={addToPool} onWatch={addToWatchlist} onClose={closePanel}
+          dispatch={dispatch} dispatchStore={dispatchStore} onAdd={addToPool} onWatch={addToWatchlist} onMal={changeMal} loggedIn={!!account.me} onClose={closePanel}
           onPick={panel.fromBoard ? (id) => { setSelectedId(id); closePanel(); } : null} />
       )}
       {dialog === "export" && <ExportDialog list={list} username={account.me?.name || loadPref("user")} onClose={() => setDialog(null)} />}

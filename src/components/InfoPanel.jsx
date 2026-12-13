@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import CoverFace from "./CoverFace.jsx";
 import Modal from "./Modal.jsx";
+import { LIST_STATUSES } from "../lib/account.js";
 import { FORMAT_LABEL, RELATION_LABEL, SEASON_LABEL, combine, malUrl, mediaKey } from "../lib/media.js";
 
 const STATUS_TEXT = { FINISHED: "Finished airing", RELEASING: "Airing now", NOT_YET_RELEASED: "Not yet aired", CANCELLED: "Cancelled", HIATUS: "On hiatus" };
@@ -54,6 +55,27 @@ function Relations({ title, items, list, onOpen }) {
   );
 }
 
+/** Watch status + score of a listed show; changes go to the real MyAnimeList when logged in. */
+function MalControls({ item, onMal, loggedIn }) {
+  return (
+    <div className="row">
+      <label className="hint">MAL status{" "}
+        <select value={item.status || ""} onChange={(e) => onMal(item.id, { status: e.target.value })}>
+          {!item.status && <option value="" disabled>Not on my list</option>}
+          {LIST_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </label>
+      <label className="hint">Score{" "}
+        <select value={item.score || 0} onChange={(e) => onMal(item.id, { score: +e.target.value })}>
+          <option value={0}>–</option>
+          {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      {!loggedIn && <span className="hint">Log in to sync with MAL</span>}
+    </div>
+  );
+}
+
 /** Tier buttons for a show that's on the list: the quickest way to rank it, especially on a phone. */
 function Placement({ id, list, dispatch, onClose, onPick }) {
   const where = list.tiers.find((t) => t.items.includes(id));
@@ -77,7 +99,7 @@ function Placement({ id, list, dispatch, onClose, onPick }) {
  * Everything known about one anime. `target` is { malId?, alId?, title?, cover? }.
  * `onPick` is offered when the panel was opened from the board.
  */
-export default function InfoPanel({ target, catalog, list, watchlist, dispatch, dispatchStore, onAdd, onWatch, onPick, onClose }) {
+export default function InfoPanel({ target, catalog, list, watchlist, dispatch, dispatchStore, onAdd, onWatch, onMal, loggedIn, onPick, onClose }) {
   const [trail, setTrail] = useState([target]); // related shows open on top of the first one
   const [attempt, setAttempt] = useState(0);
   const ref = trail[trail.length - 1];
@@ -134,12 +156,13 @@ export default function InfoPanel({ target, catalog, list, watchlist, dispatch, 
               <ul className="alt-titles">{info.altTitles.map((t) => <li key={t}>{t}</li>)}</ul>
             </div>
           )}
+          {listed && <MalControls item={list.items[listed.id]} onMal={onMal} loggedIn={loggedIn} />}
           {listed ? (
             <Placement id={listed.id} list={list} dispatch={dispatch} onClose={onClose}
               onPick={trail.length === 1 && onPick ? () => onPick(listed.id) : null} />
           ) : (
             <div className="row">
-              {malId && <button type="button" className="primary" disabled={data.loading} onClick={() => onAdd(media)}>Add to unranked</button>}
+              {malId && <button type="button" className="primary" disabled={data.loading} onClick={() => onAdd(media)}>Add as Plan to Watch</button>}
               {watched
                 ? <button type="button" onClick={() => dispatchStore({ type: "unwatch", id: watched.id })}>Remove from watchlist</button>
                 : <button type="button" disabled={data.loading} onClick={() => onWatch(media)}>Add to watchlist</button>}

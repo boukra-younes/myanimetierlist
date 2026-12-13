@@ -79,3 +79,15 @@ export async function saveShare(body) {
   if (!r.ok || !j.share) throw new Error(j.error || `HTTP ${r.status}`);
   return j.share;
 }
+
+const MAL_STATUS = { Watching: "watching", Completed: "completed", "On-Hold": "on_hold", Dropped: "dropped", "Plan to Watch": "plan_to_watch" };
+export const LIST_STATUSES = Object.keys(MAL_STATUS);
+
+/** Changes one show on the logged-in person's real MyAnimeList list. Throws with a readable message. */
+export async function updateMal(id, { status, score }) {
+  const body = { id };
+  if (status !== undefined) body.status = MAL_STATUS[status];
+  if (score !== undefined) body.score = score;
+  const r = await fetch("/api/mallist", { ...opts, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+}
