@@ -304,11 +304,12 @@ export default function App() {
 
       <nav className="tabs" aria-label="Sections">
         {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["foryou", "For you"], ["seasonal", "Seasonal"], ["play", "Play"], ["lists", "My Lists"]].map(([id, label]) => (
-          <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} ref={view === id ? (el) => el?.scrollIntoView?.({ inline: "center", block: "nearest" }) : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
+          <button key={id} type="button" className="tab" data-view={id} aria-current={view === id ? "page" : undefined} ref={view === id ? (el) => el?.scrollIntoView?.({ inline: "center", block: "nearest" }) : undefined} onClick={() => { setView(id); setStatus(""); }}><span>{label}</span></button>
         ))}
-        <button type="button" className="tab-list" onClick={() => setView("lists")} title="Active tier list — open My Lists" aria-label={`Active list: ${list.title}. Open My Lists`}>▤ {list.title}</button>
-        <button type="button" className="tab tab-end" onClick={() => setDialog("keys")} title="Keyboard shortcuts (?)">⌨ Shortcuts</button>
+        <button type="button" className="tab-list" onClick={() => setView("lists")} title="Active tier list — open My Lists" aria-label={`Active list: ${list.title}. Open My Lists`}><span>{list.title}</span></button>
+        <button type="button" className="tab tab-end" onClick={() => setDialog("keys")} title="Keyboard shortcuts (?)"><span>Shortcuts</span></button>
       </nav>
+      <main className="main">
       {!localOk && (
         <div className="warn" role="alert">This browser couldn't store your lists (storage is full or blocked). Use My Lists → Export to keep a copy.</div>
       )}
@@ -400,6 +401,7 @@ export default function App() {
           </Stage>
         </>
       )}
+      </main>
       {panel && (
         <InfoPanel key={`${panel.target.malId || panel.target.alId}`} target={panel.target} catalog={catalog} list={list} watchlist={store.ws.watchlist}
           dispatch={dispatch} dispatchStore={dispatchStore} onAdd={addToPool} onWatch={addToWatchlist} onMal={changeMal} loggedIn={!!account.me} onClose={closePanel}

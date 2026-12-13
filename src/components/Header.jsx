@@ -27,8 +27,7 @@ export default function Header({ account, sync, online, options, setOptions, set
       <div className="brand">
         <span className="logo" aria-hidden="true">★</span>
         <div>
-          <h1>Anime Tier List</h1>
-          <p className="sub">Drag a card into a tier, or tap it for details.</p>
+          <h1>Anime<br />Tier List</h1>
         </div>
       </div>
       <div className="top-side">
