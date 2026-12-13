@@ -1,23 +1,39 @@
 import { useRef, useState } from "react";
 import ConfirmDialog from "./ConfirmDialog.jsx";
 import { LIMITS, SchemaError, exportList, exportWorkspace, itemCount, migrateAny, parseImport, rankedCount } from "../../shared/schema.js";
-import { downloadJson, readText, slug } from "../lib/files.js";
-import { listBackups, loadBackup } from "../lib/account.js";
+import { downloadBlob, downloadJson, readText, slug } from "../lib/files.js";
+import { backupNow, listBackups, loadBackup } from "../lib/account.js";
 import { listsInOrder } from "../lib/store.js";
-import { loadSnapshots } from "../lib/snapshots.js";
+import { addManualSnapshot, loadSnapshots, saveSnapshots } from "../lib/snapshots.js";
+import { dropUnreadable, findUnreadable } from "../lib/storage.js";
 
 const when = (ms) => (ms > 0 ? new Date(ms).toLocaleString() : "—");
 const sameBoard = (a, b) => JSON.stringify([a.tiers.map((t) => [t.name, t.items]), a.pool]) === JSON.stringify([b.tiers.map((t) => [t.name, t.items]), b.pool]);
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-export default function ListsView({ store, dispatch, account, setStatus, onOpenEditor }) {
+export default function ListsView({ store, dispatch, account, setStatus, onOpenEditor, flush }) {
   const lists = listsInOrder(store);
   const [newTitle, setNewTitle] = useState("");
   const [editing, setEditing] = useState(null); // { id, title, description }
   const [confirm, setConfirm] = useState(null); // { kind: "delete" | "import" | "restore", ... }
   const [backups, setBackups] = useState(null); // null = not loaded
   const [backupsBusy, setBackupsBusy] = useState(false);
-  const [localSnaps] = useState(loadSnapshots);
+  const [localSnaps, setLocalSnaps] = useState(loadSnapshots);
+  const [unreadable, setUnreadable] = useState(findUnreadable);
+
+  async function backUp() {
+    const kept = saveSnapshots(addManualSnapshot(loadSnapshots(), store.ws));
+    setLocalSnaps(kept);
+    if (!account.me) return setStatus("Backup saved on this device.");
+    try {
+      if (flush && !(await flush())) throw new Error("your latest changes haven't reached your account yet");
+      await backupNow();
+      setBackups(null);
+      setStatus("Backup saved on this device and in your account.");
+    } catch (e) {
+      setStatus(`Backup saved on this device, but not in your account (${e.message}).`, true);
+    }
+  }
   const fileRef = useRef(null);
   const full = lists.length >= LIMITS.lists;
 
@@ -151,17 +167,32 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
         })}
       </ul>
 
+      {unreadable.length > 0 && (
+        <div className="warn" role="alert">
+          <b>Some saved data from this browser couldn't be read.</b> It is kept safe and untouched.{" "}
+          {unreadable.map((u) => (
+            <span key={u.key} className="row">
+              <button type="button" onClick={() => downloadBlob(`unreadable-${u.key}.txt`, new Blob([u.raw], { type: "text/plain" }))}>Download it</button>
+              <button type="button" onClick={() => { dropUnreadable(u.key); setUnreadable(findUnreadable()); }}>Discard it</button>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="panel">
-        <h2>Backups</h2>
+        <div className="row spread">
+          <h2>Backups</h2>
+          <button type="button" className="primary" onClick={backUp}>Back up now</button>
+        </div>
         <p className="hint">Export JSON saves a file you keep yourself. {account.me
           ? "While you're logged in, snapshots of your account are also kept automatically (the latest 10)."
           : "Log in with MyAnimeList to also get automatic account snapshots."}</p>
         <h3>Snapshots on this device</h3>
-        {!localSnaps.length ? <p className="hint">None yet. One is taken automatically before your next change (at most every 15 minutes, and before anything that removes most of your anime). The latest 5 are kept.</p> : (
+        {!localSnaps.length ? <p className="hint">None yet. One is taken automatically before your next change (at most every 15 minutes, and before anything that removes most of your anime). The latest 5 automatic ones and 5 of your own are kept.</p> : (
           <ul className="backup-list">
             {localSnaps.map((sn) => (
               <li key={sn.at} className="row spread">
-                <span>{new Date(sn.at).toLocaleString()} <span className="hint">· {plural(sn.lists, "list")}, {sn.items} anime</span></span>
+                <span>{new Date(sn.at).toLocaleString()}{sn.manual && <b> · your backup</b>} <span className="hint">· {plural(sn.lists, "list")}, {sn.items} anime</span></span>
                 <button type="button" onClick={() => pickLocal(sn)}>Restore as new lists…</button>
               </li>
             ))}

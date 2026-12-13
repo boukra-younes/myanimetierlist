@@ -22,13 +22,23 @@ export function planSnapshot(snaps, prevWs, nextWs, now = Date.now()) {
   const before = totals(prevWs);
   if (before === 0) return snaps;
   const after = totals(nextWs);
-  const last = snaps[0];
+  const last = snaps.find((x) => !x.manual);
   const due = !last || now - last.at > LOCAL_EVERY_MS;
   const bigDrop = before >= 10 && after < before / 2;
   if (!due && !bigDrop) return snaps;
   const sig = contentKey(prevWs);
   if (snaps.some((x) => x.sig === sig)) return snaps;
-  return [{ at: now, lists: Object.keys(prevWs.lists).length, items: before, sig, ws: prevWs }, ...snaps].slice(0, LOCAL_KEEP);
+  const auto = [{ at: now, lists: Object.keys(prevWs.lists).length, items: before, sig, ws: prevWs }, ...snaps.filter((x) => !x.manual)].slice(0, LOCAL_KEEP);
+  return [...auto, ...snaps.filter((x) => x.manual)].sort((a, b) => b.at - a.at);
+}
+
+export const MANUAL_KEEP = 5;
+
+/** Pure: "Back up now". Manual backups are kept separately from automatic ones, so they are never pushed out by them. */
+export function addManualSnapshot(snaps, ws, now = Date.now()) {
+  const manual = [{ at: now, lists: Object.keys(ws.lists).length, items: totals(ws), sig: contentKey(ws), manual: true, ws }, ...snaps.filter((x) => x.manual && x.sig !== contentKey(ws))].slice(0, MANUAL_KEEP);
+  const auto = snaps.filter((x) => !x.manual).slice(0, LOCAL_KEEP);
+  return [...manual, ...auto].sort((a, b) => b.at - a.at);
 }
 
 export function loadSnapshots() {

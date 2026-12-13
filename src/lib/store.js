@@ -62,8 +62,9 @@ export function storeReducer(state, action) {
       const next = tierReducer(before, act);
       if (boardsEqual(before, next)) return state;
 
-      if (act.type === "covers") {
-        // Cover art arrives asynchronously: it is not an edit to undo, and undoing must not take images away.
+      if (act.type === "covers" || act.type === "setMal") {
+        // Cover art and MyAnimeList status/score changes are not board edits: undoing must neither take images away nor
+        // quietly disagree with what was already saved on MyAnimeList, so they are applied to every history step too.
         const patch = (b) => tierReducer(b, act);
         const h = state.hist[list.id];
         const out = withList(state, stamp({ ...list, ...next }, now));

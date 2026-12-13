@@ -23,6 +23,8 @@ async function refresh(tok) {
 
 export default async (req) => {
   if (req.method !== "POST") return reply({ error: "POST only" }, 405);
+  const origin = req.headers.get("origin");
+  if (origin && origin !== new URL(req.url).origin) return reply({ error: "cross-site request refused" }, 403);
   if (!readSession(req)) return reply({ error: "not logged in" }, 401);
   let tok = readTokens(req);
   if (!tok) return reply({ error: "Log out and log in again to allow list changes" }, 401);

@@ -20,6 +20,16 @@ export function loadWorkspace() {
   return createWorkspace();
 }
 
+/** Data this browser held but couldn't read (kept untouched by loadWorkspace), so the person can download it. */
+export function findUnreadable() {
+  const out = [];
+  for (const key of [V2, V1]) {
+    try { const raw = localStorage.getItem(`${key}-unreadable`); if (raw) out.push({ key: `${key}-unreadable`, raw }); } catch { /* ignore */ }
+  }
+  return out;
+}
+export const dropUnreadable = (key) => { try { localStorage.removeItem(key); } catch { /* ignore */ } };
+
 /**
  * A different account logged in on this browser: put the previous person's data aside and bring back the new
  * person's, if they were here before. Returns the workspace and snapshots to carry on with.

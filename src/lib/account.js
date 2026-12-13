@@ -78,3 +78,10 @@ export async function updateMal(id, { status, score }) {
   const r = await fetch("/api/mallist", { ...opts, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
 }
+
+/** "Back up now" for the account: snapshots what the account currently holds. */
+export async function backupNow() {
+  const r = await fetch("/api/tierlist/backups", { ...opts, method: "POST" });
+  if (r.status === 401) throw loggedOut();
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+}

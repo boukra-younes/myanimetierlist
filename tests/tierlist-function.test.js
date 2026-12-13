@@ -1,19 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// In-memory stand-in for Netlify Blobs
-const stores = new Map();
-vi.mock("@netlify/blobs", () => ({
-  getStore: ({ name }) => {
-    if (!stores.has(name)) stores.set(name, new Map());
-    const m = stores.get(name);
-    return {
-      get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : null),
-      setJSON: async (k, v) => { m.set(k, structuredClone(v)); },
-      delete: async (k) => { m.delete(k); },
-      list: async ({ prefix = "" } = {}) => ({ blobs: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })) }),
-    };
-  },
-}));
+import { stores } from "./blobs.js";
+vi.mock("@netlify/blobs", async () => await import("./blobs.js"));
 
 process.env.SESSION_SECRET = "test-secret";
 const { makeSession } = await import("../netlify/lib/session.mjs");
@@ -70,6 +58,24 @@ describe("/api/tierlist", () => {
     expect(Object.keys((await (await call("GET")).json()).workspace.lists.main.items)).toEqual(["1", "2"]); // not overwritten
   });
 
+  it("two saves racing from the same revision: exactly one wins, the other gets a conflict", async () => {
+    await call("PUT", undefined, { body: { baseRev: 0, workspace: wsWith([1]) } });
+    const [a, b] = await Promise.all([
+      call("PUT", undefined, { body: { baseRev: 1, workspace: wsWith([1, 2]) } }),
+      call("PUT", undefined, { body: { baseRev: 1, workspace: wsWith([1, 3]) } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    expect((await (await call("GET")).json()).rev).toBe(2);
+  });
+
+  it("\"Back up now\" snapshots what is saved, needs a login and something saved", async () => {
+    expect((await call("POST", "/api/tierlist/backups")).status).toBe(404);
+    await call("PUT", undefined, { body: { baseRev: 0, workspace: wsWith([1]) } });
+    expect((await call("POST", "/api/tierlist/backups", { user: null })).status).toBe(401);
+    expect((await call("POST", "/api/tierlist/backups")).status).toBe(200);
+    expect((await (await call("GET", "/api/tierlist/backups")).json()).backups).toHaveLength(1);
+  });
+
   it("rejects bad input", async () => {
     expect((await call("PUT", undefined, { raw: "{nope" })).status).toBe(400);
     expect((await call("PUT", undefined, { raw: "null" })).status).toBe(400);
@@ -94,7 +100,7 @@ describe("/api/tierlist", () => {
 
   it("migrates data saved by the previous version and snapshots it before overwriting", async () => {
     const legacy = { ...board([1, 2, 3]), savedAt: "2026-05-01T00:00:00.000Z" };
-    stores.set("tierlists", new Map([["mal-1", legacy]]));
+    stores.set("tierlists", new Map([["mal-1", { v: legacy, e: "legacy" }]]));
     const got = await (await call("GET")).json();
     expect(got.rev).toBe(0);
     expect(Object.keys(got.workspace.lists.main.items)).toHaveLength(3);
@@ -143,7 +149,7 @@ describe("snapshots", () => {
     expect((await (await call("GET", "/api/tierlist/backups", { user: "2" })).json()).backups).toHaveLength(0);
     expect((await call("GET", `/api/tierlist/backups?id=${mine[0].id}`, { user: "2" })).status).toBe(404);
     expect((await call("GET", "/api/tierlist/backups?id=../1")).status).toBe(404);
-    expect((await call("POST", "/api/tierlist/backups")).status).toBe(405);
+    expect((await call("DELETE", "/api/tierlist/backups")).status).toBe(405);
   });
 
   it("keep only the newest 10", async () => {

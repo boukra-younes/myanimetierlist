@@ -3,6 +3,8 @@
 //   PUT  /api/tierlist               <- { baseRev, workspace }        (409 + current copy when baseRev is stale)
 //   GET  /api/tierlist/backups       -> { backups: [{ id, at, lists, items }] }
 //   GET  /api/tierlist/backups?id=N  -> { workspace }
+//   POST /api/tierlist/backups       -> { ok }   ("Back up now": snapshots what the account holds)
+// Saves are conditional (ETag), so two devices saving at once can never silently overwrite each other.
 // Data saved by the earlier single-list version is migrated on read and snapshotted before the first overwrite.
 import { getStore } from "@netlify/blobs";
 import { readSession } from "../lib/session.mjs";
@@ -37,14 +39,14 @@ async function handleBackups(req, store, userId) {
 }
 
 /** Keep a rolling set of snapshots of what is about to be overwritten. */
-async function maybeSnapshot(store, userId, current, incoming) {
+async function maybeSnapshot(store, userId, current, incoming, force = false) {
   if (!current) return current?.lastSnapshotAt;
   const now = Date.now();
   const before = totals(workspaceOf(current));
   const after = totals(incoming);
   const bigDrop = before.items >= 10 && after.items < before.items / 2; // e.g. "clear everything"
   const due = !current.lastSnapshotAt || now - current.lastSnapshotAt > SNAPSHOT_EVERY_MS;
-  if (!due && !bigDrop) return current.lastSnapshotAt;
+  if (!due && !bigDrop && !force) return current.lastSnapshotAt;
 
   const key = `${userId}/${String(now).padStart(15, "0")}_${before.lists}_${before.items}`;
   await store.setJSON(key, { doc: current });
@@ -63,12 +65,22 @@ export default async (req) => {
   const key = accountKey(s.id);
 
   if (url.pathname.endsWith("/backups")) {
+    if (req.method === "POST") {
+      // "Back up now": snapshot exactly what the account holds at this moment
+      const origin = req.headers.get("origin");
+      if (origin && origin !== url.origin) return json({ error: "cross-site request refused" }, 403);
+      const { data: cur } = (await store.getWithMetadata(key, { type: "json" })) || {};
+      if (!cur) return json({ error: "nothing saved yet to back up" }, 404);
+      const bs = getStore({ name: "tierlist-backups", consistency: "strong" });
+      await maybeSnapshot(bs, s.id, cur, workspaceOf(cur), true);
+      return json({ ok: true });
+    }
     if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: noStore });
     return handleBackups(req, getStore({ name: "tierlist-backups", consistency: "strong" }), s.id);
   }
 
   if (req.method === "GET") {
-    const doc = await store.get(key, { type: "json" });
+    const doc = (await store.getWithMetadata(key, { type: "json" }))?.data;
     if (!doc) return json({ error: "nothing saved yet" }, 404);
     try {
       return json({ rev: revOf(doc), workspace: workspaceOf(doc), savedAt: doc.savedAt });
@@ -87,14 +99,15 @@ export default async (req) => {
     try { body = JSON.parse(text); } catch { return json({ error: "invalid JSON" }, 400); }
     if (!body || typeof body !== "object") return json({ error: "invalid request" }, 400);
 
-    const current = await store.get(key, { type: "json" });
+    const hit = await store.getWithMetadata(key, { type: "json" });
+    const current = hit?.data ?? null;
 
     // A page loaded before this version was deployed sends the old single-list shape: never let it overwrite v2 data.
     if (!body.workspace) {
       if (current?.version === 2) return json({ error: "This page is out of date. Reload it to keep saving." }, 409);
       if (!Array.isArray(body.tiers) || typeof body.items !== "object" || !Array.isArray(body.pool)) return json({ error: "not a tier list" }, 400);
-      await store.setJSON(key, { items: body.items, pool: body.pool, tiers: body.tiers, savedAt: new Date().toISOString() });
-      return json({ ok: true });
+      const w = await store.setJSON(key, { items: body.items, pool: body.pool, tiers: body.tiers, savedAt: new Date().toISOString() }, hit ? { onlyIfMatch: hit.etag } : { onlyIfNew: true });
+      return w?.modified === false ? json({ error: "Saved elsewhere at the same moment. Reload to continue." }, 409) : json({ ok: true });
     }
 
     const currentRev = revOf(current);
@@ -112,7 +125,12 @@ export default async (req) => {
 
     const lastSnapshotAt = await maybeSnapshot(getStore({ name: "tierlist-backups", consistency: "strong" }), s.id, current, ws);
     const rev = currentRev + 1;
-    await store.setJSON(key, { version: 2, rev, savedAt: new Date().toISOString(), lastSnapshotAt, workspace: ws });
+    // Conditional write: if another device saved between our read and this write, the store refuses and we report a conflict
+    const w = await store.setJSON(key, { version: 2, rev, savedAt: new Date().toISOString(), lastSnapshotAt, workspace: ws }, hit ? { onlyIfMatch: hit.etag } : { onlyIfNew: true });
+    if (w?.modified === false) {
+      const latest = (await store.getWithMetadata(key, { type: "json" }))?.data ?? null;
+      return json({ error: "conflict", rev: revOf(latest), workspace: latest ? workspaceOf(latest) : null }, 409);
+    }
     return json({ ok: true, rev });
   }
 

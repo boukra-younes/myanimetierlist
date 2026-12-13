@@ -323,7 +323,7 @@ export default function App() {
       ) : view === "lists" ? (
         <>
           {statusLine}
-          <ListsView store={store} dispatch={dispatchStore} account={account} setStatus={setStatus} onOpenEditor={() => setView("editor")} />
+          <ListsView store={store} dispatch={dispatchStore} account={account} setStatus={setStatus} onOpenEditor={() => setView("editor")} flush={flush} />
         </>
       ) : (
         <>
