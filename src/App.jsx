@@ -7,11 +7,17 @@ import ListBar from "./components/ListBar.jsx";
 import ListsView from "./components/ListsView.jsx";
 import { loadPref, savePref } from "./lib/tierState.js";
 import { activeList, historyInfo, initStore, listsInOrder, storeReducer } from "./lib/store.js";
-import { loadWorkspace, saveWorkspace } from "./lib/storage.js";
+import { loadWorkspace, saveWorkspace, switchOwner } from "./lib/storage.js";
+import ExportDialog from "./components/ExportDialog.jsx";
+import ShareDialog from "./components/ShareDialog.jsx";
+import Stage from "./components/Stage.jsx";
+import BoardTools from "./components/BoardTools.jsx";
+import LibraryView from "./components/LibraryView.jsx";
+import StatsView from "./components/StatsView.jsx";
 import { getMe, loadSaved, saveRemote } from "./lib/account.js";
 import { loadSnapshots, planSnapshot, saveSnapshots } from "./lib/snapshots.js";
 import { fetchListByUsername } from "./lib/mal.js";
-import { itemCount, mergeWorkspaces, migrateAny, workspaceSignature } from "../shared/schema.js";
+import { BACKGROUNDS, itemCount, mergeWorkspaces, migrateAny, rankedCount, workspaceSignature } from "../shared/schema.js";
 
 export default function App() {
   const [store, dispatchStore] = useReducer(storeReducer, null, () => initStore(loadWorkspace(), loadPref("active")));
@@ -76,12 +82,15 @@ export default function App() {
     if (next !== snaps.current) snaps.current = saveSnapshots(next);
   }, [store.ws]);
 
+  const [dialog, setDialog] = useState(null); // "export" | "share"
+
   /* ---------- account: login + saving to the site ---------- */
   const [account, setAccount] = useState({ available: null, me: null });
   const [syncState, setSyncState] = useState({ text: "", kind: "info" });
   const setSync = useCallback((text, kind = "info") => setSyncState({ text, kind }), []);
   const [online, setOnline] = useState(() => navigator.onLine !== false);
   const [retry, setRetry] = useState(0);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const remoteReady = useRef(false);
   const remoteRev = useRef(0); // the account revision our copy is based on
   const lastSynced = useRef(""); // signature of what the account is known to hold
@@ -94,13 +103,13 @@ export default function App() {
         remoteRev.current = rev;
         lastSynced.current = workspaceSignature(ws);
         setSync("Saved to your account", "saved");
-        return;
+        return true;
       } catch (e) {
-        if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving. Your changes are kept on this device.", "error"); return; }
+        if (e.loggedOut) { setAccount((a) => ({ ...a, me: null })); remoteReady.current = false; setSync("Logged out. Log in again to keep saving. Your changes are kept on this device.", "error"); return false; }
         if (e.conflict) { // another device saved first: merge its changes with ours, then try again
           try {
             ws = mergeWorkspaces(storeRef.current.ws, migrateAny(e.workspace).ws);
-          } catch { setSync("Couldn't merge with your account. Export a JSON backup to be safe.", "error"); return; }
+          } catch { setSync("Couldn't merge with your account. Export a JSON backup to be safe.", "error"); return false; }
           remoteRev.current = e.rev;
           dispatchStore({ type: "replaceWorkspace", ws });
           continue;
@@ -108,12 +117,20 @@ export default function App() {
         const offline = e instanceof TypeError || navigator.onLine === false; // fetch() throws TypeError when the network is down
         setSync(offline ? "Can't reach the server. Changes are kept on this device and will sync automatically." : `Couldn't save (${e.message}). Your changes are kept on this device and will be retried.`, offline ? "offline" : "error");
         setTimeout(() => setRetry((n) => n + 1), 20000);
-        return;
+        return false;
       }
     }
     setSync("Your account changed on another device while saving. Will retry.", "error");
     setTimeout(() => setRetry((n) => n + 1), 5000);
+    return false;
   }, []);
+
+  /** Resolves true once the account holds what's on screen. */
+  const flush = useCallback(async () => {
+    if (!remoteReady.current) return false;
+    const ws = storeRef.current.ws;
+    return workspaceSignature(ws) === lastSynced.current ? true : pushNow(ws);
+  }, [pushNow]);
 
   useEffect(() => {
     const up = () => { setOnline(true); setRetry((n) => n + 1); };
@@ -142,15 +159,31 @@ export default function App() {
 
       setSync("Loading your saved tier lists…", "saving");
       const anyItems = (ws) => Object.values(ws.lists).some((l) => itemCount(l) > 0);
-      let hasItems = anyItems(storeRef.current.ws);
+
+      // "owner" = the account this browser last synced with
+      const owner = loadPref("owner");
+      let localWs = storeRef.current.ws;
+      if (owner && owner !== me.id) {
+        const next = switchOwner(owner, me.id, localWs, loadSnapshots());
+        localWs = next.ws;
+        snaps.current = saveSnapshots(next.snapshots);
+        prevWs.current = localWs; // don't snapshot the other person's lists into this person's backups
+        dispatchStore({ type: "replaceWorkspace", ws: localWs });
+      }
+      savePref("owner", me.id);
+      const firstSync = loadPref("synced") !== me.id;
+
+      let hasItems = anyItems(localWs);
       try {
         const saved = await loadSaved();
         if (cancelled) return;
+        remoteReady.current = true;
         if (saved) {
           const remote = migrateAny(saved.workspace).ws;
           remoteRev.current = saved.rev || 0;
           lastSynced.current = workspaceSignature(remote);
-          const merged = mergeWorkspaces(storeRef.current.ws, remote);
+          const current = owner && owner !== me.id ? localWs : storeRef.current.ws;
+          const merged = mergeWorkspaces(current, remote, { firstSync });
           dispatchStore({ type: "replaceWorkspace", ws: merged }); // if this differs from the account, the save effect pushes it
           hasItems = anyItems(merged);
           setSync("Loaded from your account", "saved");
@@ -160,10 +193,13 @@ export default function App() {
         } else {
           setSync("");
         }
+        savePref("synced", me.id);
       } catch (e) {
-        setSync(`Couldn't load your saved lists (${e.message}). Working from this device.`, e instanceof TypeError ? "offline" : "error");
+        // never save over an account we haven't read: try loading again instead
+        setSync(`Couldn't load your saved lists (${e.message}). Working from this device and retrying.`, e instanceof TypeError ? "offline" : "error");
+        setTimeout(() => setLoadAttempt((n) => n + 1), 15000);
+        return;
       }
-      remoteReady.current = true;
 
       // nothing at all yet: fetch their MAL list automatically
       if (!hasItems) {
@@ -180,7 +216,7 @@ export default function App() {
       }
     })();
     return () => { cancelled = true; };
-  }, [pushNow, setStatus, dispatch]);
+  }, [pushNow, setStatus, dispatch, loadAttempt]);
 
   // save to the account a moment after each change
   useEffect(() => {
@@ -204,7 +240,7 @@ export default function App() {
       <Header account={account} sync={syncState} online={online} options={options} setOptions={setOptions} setStatus={setStatus} />
 
       <nav className="tabs" aria-label="Sections">
-        {[["editor", "Editor"], ["lists", "My Lists"]].map(([id, label]) => (
+        {[["editor", "Editor"], ["library", "Library"], ["stats", "Statistics"], ["lists", "My Lists"]].map(([id, label]) => (
           <button key={id} type="button" className="tab" aria-current={view === id ? "page" : undefined} onClick={() => { setView(id); setStatus(""); }}>{label}</button>
         ))}
       </nav>
@@ -212,7 +248,14 @@ export default function App() {
         <div className="warn" role="alert">This browser couldn't store your lists (storage is full or blocked). Use My Lists → Export to keep a copy.</div>
       )}
 
-      {view === "lists" ? (
+      {view === "library" ? (
+        <>
+          {statusLine}
+          <LibraryView key={list.id} list={list} dispatch={dispatch} setStatus={setStatus} />
+        </>
+      ) : view === "stats" ? (
+        <StatsView key={list.id} list={list} dispatch={dispatch} />
+      ) : view === "lists" ? (
         <>
           {statusLine}
           <ListsView store={store} dispatch={dispatchStore} account={account} setStatus={setStatus} onOpenEditor={() => setView("editor")} />
@@ -243,6 +286,10 @@ export default function App() {
               onRedo={redo}
               onManage={() => setView("lists")}
             />
+            <div className="row">
+              <button type="button" onClick={() => setDialog("export")} disabled={!itemCount(list)}>Export PNG</button>
+              <button type="button" onClick={() => setDialog("share")}>Share</button>
+            </div>
             <div className="row spread">
               <h2>2. Rank them</h2>
               <div className="row">
@@ -254,13 +301,24 @@ export default function App() {
                 <button type="button" onClick={() => dispatch({ type: "unrankAll" })}>Move all back to unranked</button>
               </div>
             </div>
-            <TierBoard state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+            <BoardTools key={list.id} list={list} templates={store.ws.templates} dispatch={dispatch} dispatchStore={dispatchStore} setOptions={setOptions} />
             <p className="hint">Click a tier name to rename it. Use ▲ ▼ to reorder tiers and ● to change color. Made a mistake? Undo with Ctrl+Z.</p>
           </section>
 
-          <Pool state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+          <Stage
+            compact={!!options.compact}
+            onCompact={(compact) => setOptions({ compact })}
+            list={list}
+            onMove={(move) => dispatch({ type: "move", ...move })}
+            counts={`${itemCount(list)} anime · ${rankedCount(list)} ranked · ${list.pool.length} unranked`}
+          >
+            <TierBoard state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} background={BACKGROUNDS[options.bg] || options.bg} />
+            <Pool state={list} dispatch={dispatch} drag={drag} selection={selection} showScore={options.scores} />
+          </Stage>
         </>
       )}
+      {dialog === "export" && <ExportDialog list={list} username={account.me?.name || loadPref("user")} onClose={() => setDialog(null)} />}
+      {dialog === "share" && <ShareDialog list={list} me={account.me} flush={flush} onClose={() => setDialog(null)} />}
     </div>
   );
 }

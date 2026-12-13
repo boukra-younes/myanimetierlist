@@ -17,7 +17,7 @@ const fail = (status, message) => json({ errors: [{ message }] }, status);
 
 async function viaOfficialApi(user, status, offset, clientId) {
   const st = V2_STATUS[status];
-  const url = `https://api.myanimelist.net/v2/users/${user}/animelist?fields=list_status,alternative_titles&nsfw=true&limit=300&offset=${offset}` + (st ? `&status=${st}` : "");
+  const url = `https://api.myanimelist.net/v2/users/${user}/animelist?fields=list_status,alternative_titles,genres,start_season,start_date,num_list_users&nsfw=true&limit=300&offset=${offset}` + (st ? `&status=${st}` : "");
   const r = await fetch(url, { headers: { "X-MAL-CLIENT-ID": clientId } });
   if (r.status === 404) return fail(404, "User not found");
   if (r.status === 403) return fail(403, "This list is private (access denied)");
@@ -31,6 +31,9 @@ async function viaOfficialApi(user, status, offset, clientId) {
     anime_image_path: node.main_picture?.large || node.main_picture?.medium || "",
     status: V2_CODE[list_status?.status] || status,
     score: list_status?.score || 0,
+    genres: (node.genres || []).map((g) => g.name),
+    year: node.start_season?.year || +String(node.start_date || "").slice(0, 4) || null,
+    members: node.num_list_users || null,
   })));
 }
 

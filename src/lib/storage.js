@@ -20,6 +20,20 @@ export function loadWorkspace() {
   return createWorkspace();
 }
 
+/**
+ * A different account logged in on this browser: put the previous person's data aside and bring back the new
+ * person's, if they were here before. Returns the workspace and snapshots to carry on with.
+ */
+export function switchOwner(prevId, nextId, current, snapshots) {
+  const key = (id) => `mal-tierlist-owner-${id}`;
+  try { localStorage.setItem(key(prevId), JSON.stringify({ ws: current, snapshots })); } catch { /* their account still has it */ }
+  try {
+    const stash = JSON.parse(localStorage.getItem(key(nextId)));
+    if (stash) return { ws: migrateAny(stash.ws).ws, snapshots: stash.snapshots || [] };
+  } catch { /* unreadable stash: start clean */ }
+  return { ws: createWorkspace(), snapshots: [] };
+}
+
 /** Returns false when the browser refused the write (storage full or disabled). */
 export function saveWorkspace(ws) {
   try { localStorage.setItem(V2, JSON.stringify(ws)); return true; } catch { return false; }

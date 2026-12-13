@@ -9,6 +9,19 @@ function bigImage(path) {
   return path.replace(/\/r\/\d+x\d+\//, "/").replace(/\?.*$/, "").replace(/^http:/, "https:");
 }
 
+/** Genres / year / popularity, only when the source actually provided them. */
+export function metadata(a) {
+  const out = {};
+  const genres = (a.genres || []).map((g) => (typeof g === "string" ? g : g?.name)).filter(Boolean);
+  if (genres.length) out.genres = genres;
+  // the public list page gives "MM-DD-YY"
+  const yy = /^\d\d-\d\d-(\d\d)$/.exec(a.anime_start_date_string || "");
+  const year = a.year || (yy ? (+yy[1] > 40 ? 1900 : 2000) + +yy[1] : 0);
+  if (year) out.year = year;
+  if (a.members) out.members = a.members;
+  return out;
+}
+
 export const isValidUsername = (u) => /^[A-Za-z0-9_-]{2,16}$/.test(u);
 
 async function fetchPage(user, status, offset) {
@@ -49,6 +62,7 @@ export async function fetchListByUsername(user, statuses, onProgress = () => {})
           status: STATUS_NAMES[a.status] || STATUS_NAMES[st],
           score: +a.score || 0,
           img: bigImage(a.anime_image_path),
+          ...metadata(a),
         });
       }
       if (page.length < 300) break;
@@ -87,7 +101,7 @@ export function parseExport(xmlText, statusNames) {
 /** Cover art from AniList for shows that came without an image (export files have none). */
 export async function fetchCovers(ids, onProgress = () => {}) {
   const out = {};
-  const query = `query($ids:[Int]){Page(page:1,perPage:50){media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large}}}}`;
+  const query = `query($ids:[Int]){Page(page:1,perPage:50){media(idMal_in:$ids,type:ANIME){idMal title{english romaji} coverImage{large} genres seasonYear startDate{year} popularity}}}`;
   for (let i = 0; i < ids.length; i += 50) {
     const chunk = ids.slice(i, i + 50).map(Number);
     onProgress(`Fetching cover art… ${Math.min(i + 50, ids.length)} of ${ids.length}`);
@@ -105,7 +119,14 @@ export async function fetchCovers(ids, onProgress = () => {}) {
       }
       if (!r.ok) throw new Error(`AniList returned HTTP ${r.status}`);
       const j = await r.json();
-      for (const m of j.data?.Page?.media || []) out[m.idMal] = { img: m.coverImage?.large, title: m.title?.english || m.title?.romaji };
+      for (const m of j.data?.Page?.media || []) {
+        out[m.idMal] = {
+          img: m.coverImage?.large, title: m.title?.english || m.title?.romaji,
+          ...(m.genres?.length ? { genres: m.genres } : {}),
+          ...(m.seasonYear || m.startDate?.year ? { year: m.seasonYear || m.startDate.year } : {}),
+          ...(m.popularity ? { alPopularity: m.popularity } : {}),
+        };
+      }
       break;
     }
     await wait(700);

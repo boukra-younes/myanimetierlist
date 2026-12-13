@@ -46,6 +46,26 @@ Importing always creates **new** lists; it never overwrites an existing one.
 * The server keeps up to 10 snapshots (at most one per 30 minutes, plus one before any save that removes more than half your
   anime). **My Lists -> Backups** restores a snapshot as new lists.
 
+## Export and sharing
+
+* **Export PNG** draws the list on a canvas (no page screenshot), with options for titles, scores, username, unranked
+  shows and a compact or spacious layout. Very large lists are exported at a lower resolution.
+* **Share** publishes one list at `/s/<random id>`. The page is read-only, needs no login and shows your saved list
+  live, so later edits appear there. Turning access off or deleting the list makes the link 404.
+* New functions: `share.mjs` (`GET/POST /api/share`, `GET /api/public`) and `img.mjs` (`GET /api/img`, a cover relay
+  limited to the MyAnimeList and AniList image hosts). No new environment variables.
+* The first time a browser syncs with an account, the account's lists win; different local rankings are kept as a
+  separate "(from this browser)" list.
+
+## Statistics, library and board tools
+
+* **Statistics** is computed from the open list. "MAL score" means the score you gave the show. Genres and years come
+  from MyAnimeList when a list is loaded, or from AniList through "Fetch missing genres and years".
+* **Library** searches, filters and sorts without changing the list, and does bulk move / unrank / remove.
+* **Locked tiers** can't be edited by dragging, bulk actions, auto-fill, clear or templates.
+* **Templates** save tier names and colours and sync with your account.
+* Keyboard, with a card focused: arrows move around, Shift+arrows move the show, 1-9 send to a tier, 0 unranks.
+
 ## Environment variables (Netlify → Project configuration → Environment variables)
 
 ```

@@ -11,6 +11,20 @@ export const isTierState = (s) => !!s && typeof s.items === "object" && Array.is
 
 export const allPlaced = (state) => [...state.pool, ...state.tiers.flatMap((t) => t.items)];
 
+export const META_KEYS = ["genres", "year", "members", "alPopularity"];
+const pickMeta = (a) => Object.fromEntries(META_KEYS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+
+export const lockedIds = (state) => new Set(state.tiers.filter((t) => t.locked).flatMap((t) => t.items));
+const containerOf = (state, id) => state.tiers.find((t) => t.items.includes(id))?.id ?? "pool";
+
+/** Remember when a show last changed tier (drives "Recently ranked"). */
+function markRanked(items, ids, at) {
+  if (!at || !ids.length) return items;
+  const out = { ...items };
+  for (const id of ids) if (out[id]) out[id] = { ...out[id], rankedAt: at };
+  return out;
+}
+
 function removeEverywhere(state, id) {
   return {
     ...state,
@@ -35,9 +49,65 @@ export function tierReducer(state, action) {
     case "move": {
       // action: { id, to: tierId | "pool", before?: id }
       if (action.id === action.before) return state;
+      const from = containerOf(state, action.id);
+      const locked = (z) => state.tiers.find((t) => t.id === z)?.locked;
+      if (locked(from) || locked(action.to)) return state;
+      if (action.to !== "pool" && !state.tiers.some((t) => t.id === action.to)) return state;
       const s = removeEverywhere(state, action.id);
       if (action.to === "pool") return { ...s, pool: insert(s.pool, action.id, action.before) };
-      return { ...s, tiers: s.tiers.map((t) => (t.id === action.to ? { ...t, items: insert(t.items, action.id, action.before) } : t)) };
+      return {
+        ...s,
+        items: from === action.to ? s.items : markRanked(s.items, [action.id], action.at),
+        tiers: s.tiers.map((t) => (t.id === action.to ? { ...t, items: insert(t.items, action.id, action.before) } : t)),
+      };
+    }
+
+    case "moveMany": {
+      // action: { ids, to: tierId | "pool" } – keeps the given order; shows in locked tiers stay put
+      const target = action.to === "pool" ? null : state.tiers.find((t) => t.id === action.to);
+      if (action.to !== "pool" && (!target || target.locked)) return state;
+      const stuck = lockedIds(state);
+      const ids = [...new Set(action.ids)].filter((id) => state.items[id] && !stuck.has(id) && containerOf(state, id) !== action.to);
+      if (!ids.length) return state;
+      const gone = new Set(ids);
+      const pool = state.pool.filter((x) => !gone.has(x));
+      const tiers = state.tiers.map((t) => ({ ...t, items: t.items.filter((x) => !gone.has(x)) }));
+      if (!target) return { ...state, pool: [...pool, ...ids], tiers };
+      return { ...state, items: markRanked(state.items, ids, action.at), pool, tiers: tiers.map((t) => (t.id === target.id ? { ...t, items: [...t.items, ...ids] } : t)) };
+    }
+
+    case "remove": {
+      const stuck = lockedIds(state);
+      const gone = new Set(action.ids.filter((id) => state.items[id] && !stuck.has(id)));
+      if (!gone.size) return state;
+      return {
+        ...state,
+        items: Object.fromEntries(Object.entries(state.items).filter(([id]) => !gone.has(id))),
+        pool: state.pool.filter((x) => !gone.has(x)),
+        tiers: state.tiers.map((t) => ({ ...t, items: t.items.filter((x) => !gone.has(x)) })),
+      };
+    }
+
+    case "toggleLock":
+      return {
+        ...state,
+        tiers: state.tiers.map((t) => {
+          if (t.id !== action.id) return t;
+          const { locked, ...rest } = t;
+          return locked ? rest : { ...rest, locked: true };
+        }),
+      };
+
+    case "applyTemplate": {
+      // Replace the tiers; shows keep their tier when the new set has one with the same name, else go to Unranked.
+      if (state.tiers.some((t) => t.locked) || !action.tiers?.length) return state;
+      const tiers = action.tiers.map((t) => ({ id: newTierId(), name: t.name, color: t.color, items: [] }));
+      const pool = [...state.pool];
+      for (const old of state.tiers) {
+        const match = tiers.find((t) => t.name.toLowerCase() === old.name.toLowerCase());
+        (match ? match.items : pool).push(...old.items);
+      }
+      return { ...state, tiers, pool };
     }
 
     case "import": {
@@ -52,6 +122,8 @@ export function tierReducer(state, action) {
           status: a.status,
           score: a.score,
           ...(a.img ? { img: a.img } : {}),
+          ...pickMeta(a),
+          ...(!prev && action.at ? { addedAt: action.at } : {}),
         };
       }
       const placed = new Set(allPlaced(state));
@@ -60,12 +132,14 @@ export function tierReducer(state, action) {
     }
 
     case "covers": {
-      // action: { covers: { [id]: {img, title} } }
+      // action: { covers: { [id]: {img, title, genres, year, ...} } } – fills in artwork and metadata
       const items = { ...state.items };
       for (const [id, c] of Object.entries(action.covers)) {
         const it = items[id];
         if (!it) continue;
-        items[id] = { ...it, img: it.img || c.img, title: it.title.startsWith("#") && c.title ? c.title : it.title };
+        const next = { ...it, ...pickMeta(c), title: it.title.startsWith("#") && c.title ? c.title : it.title };
+        if (it.img || c.img) next.img = it.img || c.img;
+        items[id] = next;
       }
       return { ...state, items };
     }
@@ -74,18 +148,18 @@ export function tierReducer(state, action) {
       return { ...state, tiers: [...state.tiers, { id: newTierId(), name: "New", color: COLORS[state.tiers.length % COLORS.length], items: [] }] };
 
     case "renameTier":
-      return { ...state, tiers: state.tiers.map((t) => (t.id === action.id ? { ...t, name: action.name } : t)) };
+      return { ...state, tiers: state.tiers.map((t) => (t.id === action.id && !t.locked ? { ...t, name: action.name } : t)) };
 
     case "recolorTier":
       return {
         ...state,
-        tiers: state.tiers.map((t) => (t.id === action.id ? { ...t, color: COLORS[(COLORS.indexOf(t.color) + 1) % COLORS.length] } : t)),
+        tiers: state.tiers.map((t) => (t.id === action.id && !t.locked ? { ...t, color: COLORS[(COLORS.indexOf(t.color) + 1) % COLORS.length] } : t)),
       };
 
     case "moveTier": {
       const i = state.tiers.findIndex((t) => t.id === action.id);
       const j = i + action.dir;
-      if (i < 0 || j < 0 || j >= state.tiers.length) return state;
+      if (i < 0 || j < 0 || j >= state.tiers.length || state.tiers[i].locked || state.tiers[j].locked) return state;
       const tiers = [...state.tiers];
       [tiers[i], tiers[j]] = [tiers[j], tiers[i]];
       return { ...state, tiers };
@@ -93,31 +167,47 @@ export function tierReducer(state, action) {
 
     case "deleteTier": {
       const t = state.tiers.find((x) => x.id === action.id);
-      if (!t) return state;
+      if (!t || t.locked) return state;
       return { ...state, pool: [...t.items, ...state.pool], tiers: state.tiers.filter((x) => x.id !== action.id) };
     }
 
     case "unrankAll":
-      return { ...state, pool: [...state.pool, ...state.tiers.flatMap((t) => t.items)], tiers: state.tiers.map((t) => ({ ...t, items: [] })) };
+      return {
+        ...state,
+        pool: [...state.pool, ...state.tiers.filter((t) => !t.locked).flatMap((t) => t.items)],
+        tiers: state.tiers.map((t) => (t.locked ? t : { ...t, items: [] })),
+      };
 
     case "autoScore": {
       // 10 -> top tier, 1 -> bottom tier; unscored shows stay unranked
       const n = state.tiers.length;
       if (!n) return state;
-      const tiers = state.tiers.map((t) => ({ ...t, items: [] }));
+      const tiers = state.tiers.map((t) => (t.locked ? t : { ...t, items: [] }));
       const pool = [];
+      const ranked = [];
+      const stuck = lockedIds(state);
       for (const id of allPlaced(state)) {
+        if (stuck.has(id)) continue;
         const s = state.items[id]?.score || 0;
         if (!s) { pool.push(id); continue; }
         const idx = Math.min(n - 1, Math.max(0, Math.round(((10 - s) / 9) * (n - 1))));
+        if (tiers[idx].locked) { pool.push(id); continue; }
         tiers[idx].items.push(id);
+        if (containerOf(state, id) !== tiers[idx].id) ranked.push(id);
       }
-      tiers.forEach((t) => t.items.sort((a, b) => (state.items[b]?.score || 0) - (state.items[a]?.score || 0)));
-      return { ...state, tiers, pool };
+      tiers.forEach((t) => { if (!t.locked) t.items.sort((a, b) => (state.items[b]?.score || 0) - (state.items[a]?.score || 0)); });
+      return { ...state, items: markRanked(state.items, ranked, action.at), tiers, pool };
     }
 
-    case "clear":
-      return freshState();
+    case "clear": {
+      if (!state.tiers.some((t) => t.locked)) return freshState();
+      const keep = lockedIds(state);
+      return {
+        items: Object.fromEntries(Object.entries(state.items).filter(([id]) => keep.has(id))),
+        pool: [],
+        tiers: state.tiers.map((t) => (t.locked ? t : { ...t, items: [] })),
+      };
+    }
 
     default:
       return state;

@@ -37,8 +37,8 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
   async function onFile(file) {
     if (!file) return;
     try {
-      const { lists: incoming, warnings } = parseImport(await readText(file));
-      setConfirm({ kind: "import", lists: incoming, warnings, fileName: file.name });
+      const { lists: incoming, warnings, templates } = parseImport(await readText(file));
+      setConfirm({ kind: "import", lists: incoming, templates, skip: new Set(), warnings, fileName: file.name });
     } catch (err) {
       setStatus(err instanceof SchemaError ? `Couldn't import ${file.name}: ${err.message}` : `Couldn't read ${file.name}.`, true);
     }
@@ -57,7 +57,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
       const ws = migrateAny(await loadBackup(b.id)).ws;
       const stamp = new Date(b.at).toLocaleString();
       const restored = Object.values(ws.lists).map((l) => ({ ...l, title: `${l.title} (backup ${stamp})`.slice(0, LIMITS.title) }));
-      setConfirm({ kind: "restore", lists: restored, warnings: [], at: stamp });
+      setConfirm({ kind: "restore", lists: restored, skip: new Set(), warnings: [], at: stamp });
     } catch (e) {
       setStatus(`Couldn't open that backup (${e.message}).`, true);
     }
@@ -69,7 +69,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
       const ws = migrateAny(snap.ws).ws;
       const stamp = new Date(snap.at).toLocaleString();
       const restored = Object.values(ws.lists).map((l) => ({ ...l, title: `${l.title} (backup ${stamp})`.slice(0, LIMITS.title) }));
-      setConfirm({ kind: "restore", lists: restored, warnings: [], at: stamp });
+      setConfirm({ kind: "restore", lists: restored, skip: new Set(), warnings: [], at: stamp });
     } catch (e) {
       setStatus("That snapshot couldn't be read.", true);
     }
@@ -82,13 +82,13 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
       dispatch({ type: "deleteList", id: c.list.id });
       setStatus(`Deleted “${c.list.title}”.`);
     } else {
-      dispatch({ type: "importLists", lists: c.lists });
-      setStatus(`Added ${plural(c.lists.length, "list")} as new. Nothing you already had was changed.`);
+      const chosen = c.lists.filter((_, i) => !c.skip?.has(i));
+      if (!chosen.length) return setStatus("No lists were selected, so nothing was added.");
+      dispatch({ type: "importLists", lists: chosen, templates: c.templates });
+      setStatus(`Added ${plural(chosen.length, "list")} as new. Nothing you already had was changed.`);
       onOpenEditor();
     }
   }
-
-  const summary = (ls) => ls.map((l) => <li key={l.id}><b>{l.title}</b> · {itemCount(l)} anime, {rankedCount(l)} ranked</li>);
 
   return (
     <section className="stack">
@@ -132,7 +132,7 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
                     {active && <span className="pill">Open</span>}
                   </div>
                   {l.description && <p className="hint">{l.description}</p>}
-                  <p className="hint">{itemCount(l)} anime · {rankedCount(l)} ranked · {l.pool.length} unranked · Private</p>
+                  <p className="hint">{itemCount(l)} anime · {rankedCount(l)} ranked · {l.pool.length} unranked · Use Share in the editor to publish</p>
                   <p className="hint">Last edited {when(l.updatedAt)}</p>
                   <div className="row">
                     <button type="button" className={active ? "" : "primary"} onClick={() => { dispatch({ type: "switchList", id: l.id }); onOpenEditor(); }}>
@@ -201,12 +201,25 @@ export default function ListsView({ store, dispatch, account, setStatus, onOpenE
       <ConfirmDialog
         open={confirm?.kind === "import" || confirm?.kind === "restore"}
         title={confirm?.kind === "restore" ? `Restore backup from ${confirm?.at}?` : `Import ${confirm?.fileName ?? "file"}?`}
-        confirmLabel={confirm?.lists?.length === 1 ? "Add 1 list" : `Add ${confirm?.lists?.length ?? 0} lists`}
+        confirmLabel={`Add ${plural((confirm?.lists?.length ?? 0) - (confirm?.skip?.size ?? 0), "list")}`}
         onConfirm={doConfirm}
         onCancel={() => setConfirm(null)}
       >
         <p>These will be added as <b>new lists</b>. Your existing lists won't be changed.</p>
-        <ul>{confirm?.lists && summary(confirm.lists)}</ul>
+        <ul className="plain">
+          {confirm?.lists?.map((l, i) => (
+            <li key={i}>
+              <label className="chk">
+                <input type="checkbox" checked={!confirm.skip?.has(i)} onChange={() => {
+                  const skip = new Set(confirm.skip);
+                  if (!skip.delete(i)) skip.add(i);
+                  setConfirm({ ...confirm, skip });
+                }} />
+                <span><b>{l.title}</b> · {itemCount(l)} anime, {rankedCount(l)} ranked</span>
+              </label>
+            </li>
+          ))}
+        </ul>
         {confirm?.warnings?.length > 0 && (
           <details><summary className="hint">{plural(confirm.warnings.length, "thing")} repaired while reading</summary>
             <ul>{confirm.warnings.slice(0, 20).map((w, i) => <li key={i} className="hint">{w}</li>)}</ul>

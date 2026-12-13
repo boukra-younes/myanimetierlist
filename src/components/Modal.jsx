@@ -1,0 +1,19 @@
+import { useEffect, useId, useRef } from "react";
+
+/** A native <dialog> shown for as long as it is mounted. */
+export default function Modal({ title, children, onClose }) {
+  const ref = useRef(null);
+  const titleId = useId();
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className="dlg" aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+      <div className="dlg-body">
+        <h2 id={titleId}>{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  );
+}

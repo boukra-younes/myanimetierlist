@@ -2,7 +2,7 @@ import { useState } from "react";
 import AnimeCard from "./AnimeCard.jsx";
 
 /** A row of anime cards that accepts drops (desktop) and taps (phone). */
-export default function DropZone({ zoneId, ids, items, className = "", empty, drag, selection, showScore, onMove }) {
+export default function DropZone({ zoneId, ids, items, className = "", locked = false, empty, drag, selection, showScore, onMove }) {
   const [over, setOver] = useState(false);
 
   function beforeIdAt(zoneEl, x, y, movingId) {
@@ -19,6 +19,7 @@ export default function DropZone({ zoneId, ids, items, className = "", empty, dr
       className={`zone ${className}${over ? " over" : ""}`}
       data-zone={zoneId}
       onDragOver={(e) => {
+        if (locked) return;
         if (!drag.id && !e.dataTransfer.types.includes("text/plain")) return;
         e.preventDefault();
         if (!over) setOver(true);
@@ -35,7 +36,7 @@ export default function DropZone({ zoneId, ids, items, className = "", empty, dr
         drag.end();
       }}
       onClick={() => {
-        if (selection.id) { onMove(selection.id, zoneId, null); selection.clear(); }
+        if (selection.id && !locked) { onMove(selection.id, zoneId, null); selection.clear(); }
       }}
     >
       {ids.map((id) =>
@@ -44,10 +45,12 @@ export default function DropZone({ zoneId, ids, items, className = "", empty, dr
             key={id}
             item={items[id]}
             selected={selection.id === id}
+            locked={locked}
             showScore={showScore}
             onDragStart={drag.start}
             onDragEnd={drag.end}
             onSelect={(cardId) => {
+              if (locked) return;
               if (selection.id && selection.id !== cardId) {
                 onMove(selection.id, zoneId, cardId);
                 selection.clear();

@@ -6,7 +6,8 @@
 // Data saved by the earlier single-list version is migrated on read and snapshotted before the first overwrite.
 import { getStore } from "@netlify/blobs";
 import { readSession } from "../lib/session.mjs";
-import { LIMITS, SchemaError, itemCount, migrateAny, sanitizeWorkspace } from "../../shared/schema.js";
+import { LIMITS, SchemaError, itemCount, sanitizeWorkspace } from "../../shared/schema.js";
+import { accountKey, revOf, workspaceOf } from "../lib/data.mjs";
 
 const noStore = { "Cache-Control": "no-store" };
 const json = (body, status = 200) => Response.json(body, { status, headers: noStore });
@@ -14,9 +15,6 @@ const json = (body, status = 200) => Response.json(body, { status, headers: noSt
 const SNAPSHOT_EVERY_MS = 30 * 60 * 1000;
 const SNAPSHOTS_KEPT = 10;
 
-const legacyUpdatedAt = (doc) => Date.parse(doc?.savedAt) || 1;
-const revOf = (doc) => (doc?.version === 2 ? doc.rev || 0 : 0);
-const workspaceOf = (doc) => (doc.version === 2 ? doc.workspace : migrateAny(doc, { updatedAt: legacyUpdatedAt(doc) }).ws);
 const totals = (ws) => ({ lists: Object.keys(ws.lists).length, items: Object.values(ws.lists).reduce((n, l) => n + itemCount(l), 0) });
 
 async function handleBackups(req, store, userId) {
@@ -62,7 +60,7 @@ export default async (req) => {
 
   const url = new URL(req.url);
   const store = getStore({ name: "tierlists", consistency: "strong" });
-  const key = `mal-${s.id}`;
+  const key = accountKey(s.id);
 
   if (url.pathname.endsWith("/backups")) {
     if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: noStore });

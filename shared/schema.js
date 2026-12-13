@@ -23,13 +23,23 @@ export const LIMITS = {
   tierName: 40,
   img: 500,
   tombstones: 500,
+  templates: 20,
+  genres: 12,
+  genreName: 30,
   workspaceBytes: 6 * 1024 * 1024,
   importBytes: 8 * 1024 * 1024,
 };
 
 export const COLORS = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#ffff7f", "#bfff7f", "#7fff7f", "#7fffff", "#7fbfff", "#bf7fff", "#ff7fbf", "#cfcfcf"];
 export const DEFAULT_TIERS = [["S", "#ff7f7f"], ["A", "#ffbf7f"], ["B", "#ffdf7f"], ["C", "#ffff7f"], ["D", "#bfff7f"], ["F", "#7fbfff"]];
-export const DEFAULT_SETTINGS = { titles: true, scores: false };
+export const DEFAULT_SETTINGS = { titles: true, scores: false }; // compact and bg are stored only when set
+/** Board background choices. A list stores "" (theme default), a preset key, or a #rrggbb colour. */
+export const BACKGROUNDS = {
+  midnight: "linear-gradient(160deg, #101330, #2a1c4d)",
+  forest: "linear-gradient(160deg, #0d2b22, #1f4d3a)",
+  dusk: "linear-gradient(160deg, #3b1c3f, #8a3d4f)",
+  paper: "#f6f1e3",
+};
 
 export class SchemaError extends Error {
   constructor(message) { super(message); this.name = "SchemaError"; }
@@ -79,6 +89,15 @@ function sanitizeItem(key, raw) {
   const score = Number.isFinite(+raw.score) ? Math.min(10, Math.max(0, Math.round(+raw.score))) : 0;
   const item = { id: key, title: str(raw.title, LIMITS.itemTitle).trim() || `#${key}`, status: str(raw.status, 20), score };
   if (typeof raw.img === "string" && raw.img.length <= LIMITS.img && /^https:\/\//i.test(raw.img)) item.img = raw.img;
+  // optional metadata: only stored when known, so "missing" stays distinguishable from zero
+  if (Array.isArray(raw.genres)) {
+    const g = [...new Set(raw.genres.map((x) => str(x, LIMITS.genreName).trim()).filter(Boolean))].slice(0, LIMITS.genres);
+    if (g.length) item.genres = g;
+  }
+  if (Number.isInteger(raw.year) && raw.year >= 1900 && raw.year <= 2100) item.year = raw.year;
+  for (const k of ["members", "alPopularity", "addedAt", "rankedAt"]) {
+    if (Number.isFinite(raw[k]) && raw[k] > 0) item[k] = Math.round(raw[k]);
+  }
   return item;
 }
 
@@ -121,6 +140,7 @@ export function sanitizeBoard(raw) {
       name: str(t.name, LIMITS.tierName).trim() || "?",
       color: typeof t.color === "string" && COLOR_RE.test(t.color) ? t.color : COLORS[i % COLORS.length],
       items: take(t.items),
+      ...(t.locked === true ? { locked: true } : {}),
     });
   });
   const pool = take(raw.pool);
@@ -129,6 +149,39 @@ export function sanitizeBoard(raw) {
   if (removed) warnings.push(`Removed ${removed} duplicate or unknown placement${removed === 1 ? "" : "s"}.`);
   return { board: { items, pool: [...pool, ...orphans], tiers }, warnings };
 }
+
+export const isBackground = (v) => v === "" || Object.hasOwn(BACKGROUNDS, v) || (typeof v === "string" && COLOR_RE.test(v));
+
+const sanitizeSettings = (s) => ({
+  titles: s?.titles !== false,
+  scores: s?.scores === true,
+  ...(s?.compact === true ? { compact: true } : {}),
+  ...(s?.bg && isBackground(s.bg) ? { bg: s.bg } : {}),
+});
+
+/* ---------------- tier templates (names + colours, no anime) ---------------- */
+
+export function sanitizeTemplate(raw) {
+  if (!isObj(raw) || !validId(raw.id) || !Array.isArray(raw.tiers)) return null;
+  const tiers = raw.tiers.slice(0, LIMITS.tiers).filter(isObj).map((t, i) => ({
+    name: str(t.name, LIMITS.tierName).trim() || "?",
+    color: typeof t.color === "string" && COLOR_RE.test(t.color) ? t.color : COLORS[i % COLORS.length],
+  }));
+  if (!tiers.length) return null;
+  return { id: raw.id, name: str(raw.name, LIMITS.title).trim() || "Untitled template", createdAt: finite(raw.createdAt, 0), tiers };
+}
+
+function sanitizeTemplates(raw) {
+  const out = {};
+  for (const r of Object.values(isObj(raw) || Array.isArray(raw) ? raw : {})) {
+    const t = sanitizeTemplate(r);
+    if (t && Object.keys(out).length < LIMITS.templates) out[t.id] = t;
+  }
+  return out;
+}
+
+/** Only adds the `templates` key when there is something in it. */
+const withTemplates = (ws, templates) => (Object.keys(templates).length ? { ...ws, templates } : ws);
 
 export function sanitizeList(raw, { now = Date.now() } = {}) {
   if (!isObj(raw)) throw new SchemaError("The tier list is not an object.");
@@ -141,7 +194,7 @@ export function sanitizeList(raw, { now = Date.now() } = {}) {
     visibility: "private", // publishing arrives with the sharing phase; imports and sync can never make a list public
     createdAt: finite(raw.createdAt, now),
     updatedAt: finite(raw.updatedAt, now),
-    settings: { titles: raw.settings?.titles !== false, scores: raw.settings?.scores === true },
+    settings: sanitizeSettings(raw.settings),
     ...board,
   };
   return { list, warnings };
@@ -169,7 +222,7 @@ export function sanitizeWorkspace(raw, { strict = false, now = Date.now() } = {}
   if (isObj(raw.deleted)) {
     for (const [id, t] of Object.entries(raw.deleted).slice(0, LIMITS.tombstones)) if (validId(id) && finite(t, 0)) deleted[id] = t;
   }
-  return { ws: { version: SCHEMA_VERSION, lists, deleted }, warnings };
+  return { ws: withTemplates({ version: SCHEMA_VERSION, lists, deleted }, sanitizeTemplates(raw.templates)), warnings };
 }
 
 const isLegacyBoard = (raw) => isObj(raw) && isObj(raw.items) && Array.isArray(raw.pool) && Array.isArray(raw.tiers);
@@ -190,38 +243,61 @@ export function migrateAny(raw, opts = {}) {
 
 /* ---------------- merging (sync between devices) ---------------- */
 
-const sameBoard = (a, b) => JSON.stringify(pickBoard(a)) === JSON.stringify(pickBoard(b));
+/** Same shows in the same places (ignores titles, covers and other metadata). */
+const placements = (l) => JSON.stringify([l.tiers.map((t) => [t.name, t.items]), [...l.pool].sort()]);
 
 /**
  * Combine two workspaces list by list: the most recently edited copy of each list wins; on a tie `remote` wins.
  * Deletions are remembered as tombstones so a deleted list can't come back from a stale device.
  * Un-synced data from before v2 (updatedAt 0) that would lose to a different remote copy is kept as a separate list.
+ *
+ * `firstSync` is for the first time a browser meets an account. Timestamps can't be trusted then (ticking a checkbox
+ * on an empty browser is "newer" than a year of rankings), so the account always wins: empty local lists are
+ * ignored and local rankings that differ are kept as separate "(from this browser)" lists.
  */
-export function mergeWorkspaces(local, remote, { now = Date.now() } = {}) {
+export function mergeWorkspaces(local, remote, { now = Date.now(), firstSync = false } = {}) {
   const deleted = {};
   for (const src of [local.deleted, remote.deleted]) {
     for (const [id, t] of Object.entries(src || {})) if (now - t < TOMBSTONE_TTL) deleted[id] = Math.max(deleted[id] || 0, t);
   }
   const lists = {};
   const copies = [];
+  const keepCopy = (l) => copies.push({ ...l, id: newListId(), title: `${l.title} (from this browser)`.slice(0, LIMITS.title), createdAt: now, updatedAt: now });
+  const remoteHasLists = Object.keys(remote.lists).length > 0;
   for (const id of new Set([...Object.keys(local.lists), ...Object.keys(remote.lists)])) {
     const a = local.lists[id];
     const b = remote.lists[id];
-    const win = a && b ? (a.updatedAt > b.updatedAt ? a : b) : a || b;
-    if (a && b && win === b && a.updatedAt === 0 && itemCount(a) > 0 && !sameBoard(a, b)) {
-      copies.push({ ...a, id: newListId(), title: `${a.title} (from this browser)`.slice(0, LIMITS.title), createdAt: now, updatedAt: now });
+    let win;
+    if (firstSync) {
+      const gone = (l) => deleted[id] && deleted[id] >= l.updatedAt;
+      if (b && !gone(b)) {
+        win = a && itemCount(a) > 0 && itemCount(b) === 0 ? a : b;
+        if (win === b && a && itemCount(a) > 0 && placements(a) !== placements(b)) keepCopy(a);
+      } else if (a && !(remoteHasLists && itemCount(a) === 0)) {
+        if (deleted[id]) { if (itemCount(a) > 0) keepCopy(a); } else win = a;
+      }
+      if (win) lists[id] = win;
+      continue;
     }
+    win = a && b ? (a.updatedAt > b.updatedAt ? a : b) : a || b;
+    if (a && b && win === b && a.updatedAt === 0 && itemCount(a) > 0 && placements(a) !== placements(b)) keepCopy(a);
     if (deleted[id] && deleted[id] >= win.updatedAt) continue;
     lists[id] = win;
   }
-  for (const c of copies) lists[c.id] = c;
-  return { version: SCHEMA_VERSION, lists, deleted };
+  for (const c of copies) if (Object.keys(lists).length < LIMITS.lists) lists[c.id] = c;
+
+  const templates = {};
+  for (const [id, t] of Object.entries({ ...local.templates, ...remote.templates })) {
+    if (!deleted[id] && Object.keys(templates).length < LIMITS.templates) templates[id] = t;
+  }
+  return withTemplates({ version: SCHEMA_VERSION, lists, deleted }, templates);
 }
 
 /** Cheap change detector: every edit bumps its list's updatedAt, so this avoids stringifying the whole workspace. */
 export const workspaceSignature = (ws) =>
   Object.values(ws.lists).map((l) => `${l.id}:${l.updatedAt}`).sort().join("|") + "#" +
-  Object.entries(ws.deleted).map(([k, v]) => `${k}:${v}`).sort().join(",");
+  Object.entries(ws.deleted).map(([k, v]) => `${k}:${v}`).sort().join(",") + "#" +
+  Object.keys(ws.templates || {}).sort().join(",");
 
 /* ---------------- export / import files ---------------- */
 
@@ -237,6 +313,7 @@ export const exportList = (list, now = Date.now()) => ({
 export const exportWorkspace = (ws, now = Date.now()) => ({
   app: APP_ID, schemaVersion: SCHEMA_VERSION, kind: "workspace", exportedAt: new Date(now).toISOString(),
   lists: sortedListIds(ws).map((id) => exportable(ws.lists[id])),
+  ...(ws.templates ? { templates: Object.values(ws.templates) } : {}),
 });
 
 /** Parse an exported file. Returns { lists: [List], warnings } or throws SchemaError with a message fit for the UI. */
@@ -254,7 +331,7 @@ export function parseImport(text, { now = Date.now() } = {}) {
     const { ws, warnings } = sanitizeWorkspace(raw, { now });
     const lists = sortedListIds(ws).map((id) => ws.lists[id]);
     if (!lists.length) throw new SchemaError("The file doesn't contain any readable tier lists.");
-    return { lists, warnings };
+    return { lists, warnings, templates: Object.values(ws.templates || {}) };
   }
   if (raw.kind === "tierlist" || isObj(raw.list)) {
     const { list, warnings } = sanitizeList(raw.list, { now });

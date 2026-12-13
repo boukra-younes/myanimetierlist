@@ -1,9 +1,11 @@
-export default function AnimeCard({ item, selected, showScore, onSelect, onDragStart, onDragEnd }) {
+import CoverFace from "./CoverFace.jsx";
+
+export default function AnimeCard({ item, selected, locked, showScore, onSelect, onDragStart, onDragEnd }) {
   return (
     <div
       className={"card" + (selected ? " sel" : "")}
       data-id={item.id}
-      draggable
+      draggable={!locked}
       tabIndex={0}
       title={item.title}
       onDragStart={(e) => {
@@ -28,14 +30,7 @@ export default function AnimeCard({ item, selected, showScore, onSelect, onDragS
         }
       }}
     >
-      {item.img ? (
-        <>
-          <img src={item.img} alt="" loading="lazy" />
-          <div className="t">{item.title}</div>
-        </>
-      ) : (
-        <div className="noimg">{item.title}</div>
-      )}
+      <CoverFace img={item.img} title={item.title} />
       {item.status === "Watching" && <span className="badge">Watching</span>}
       {showScore && item.score > 0 && <span className="score">{item.score}</span>}
     </div>

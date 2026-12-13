@@ -2,7 +2,7 @@
 // Board edits go through tierReducer (tierState.js); this file adds list management and history around it.
 import { tierReducer } from "./tierState.js";
 import {
-  DEFAULT_TITLE, LIMITS, createList, createWorkspace, newListId, pickBoard, sortedListIds,
+  DEFAULT_TITLE, LIMITS, createList, createWorkspace, isBackground, newListId, newTierId, pickBoard, sanitizeTemplate, sortedListIds,
 } from "../../shared/schema.js";
 
 export const HISTORY_LIMIT = 100;
@@ -18,13 +18,15 @@ function itemsEq(a, b) {
   if (ka.length !== Object.keys(b).length) return false;
   return ka.every((k) => {
     const x = a[k], y = b[k];
-    return x === y || (!!x && !!y && x.title === y.title && x.status === y.status && x.score === y.score && x.img === y.img);
+    if (x === y) return true;
+    if (!x || !y) return false;
+    return Object.keys({ ...x, ...y }).every((f) => (Array.isArray(x[f]) && Array.isArray(y[f]) ? arrEq(x[f], y[f]) : x[f] === y[f]));
   });
 }
 export function boardsEqual(a, b) {
   if (a === b) return true;
   return itemsEq(a.items, b.items) && arrEq(a.pool, b.pool) && a.tiers.length === b.tiers.length &&
-    a.tiers.every((t, i) => { const u = b.tiers[i]; return t === u || (t.id === u.id && t.name === u.name && t.color === u.color && arrEq(t.items, u.items)); });
+    a.tiers.every((t, i) => { const u = b.tiers[i]; return t === u || (t.id === u.id && t.name === u.name && t.color === u.color && !t.locked === !u.locked && arrEq(t.items, u.items)); });
 }
 
 /* ---------- helpers ---------- */
@@ -55,7 +57,7 @@ export function storeReducer(state, action) {
     /* ----- editing the open list ----- */
     case "board": {
       const list = activeList(state);
-      const act = action.action;
+      const act = { at: now ?? Date.now(), ...action.action };
       const before = pickBoard(list);
       const next = tierReducer(before, act);
       if (boardsEqual(before, next)) return state;
@@ -94,8 +96,9 @@ export function storeReducer(state, action) {
     case "settings": {
       const list = activeList(state);
       const settings = { ...list.settings };
-      for (const k of ["titles", "scores"]) if (typeof action.patch?.[k] === "boolean") settings[k] = action.patch[k];
-      if (settings.titles === list.settings.titles && settings.scores === list.settings.scores) return state;
+      for (const k of ["titles", "scores", "compact"]) if (typeof action.patch?.[k] === "boolean") settings[k] = action.patch[k];
+      if (isBackground(action.patch?.bg)) settings.bg = action.patch.bg;
+      if (["titles", "scores", "compact", "bg"].every((k) => (settings[k] || false) === (list.settings[k] || false))) return state;
       return withList(state, stamp({ ...list, settings }, now));
     }
 
@@ -111,10 +114,12 @@ export function storeReducer(state, action) {
       const t = now ?? Date.now();
       const room = LIMITS.lists - listCount(state);
       const fresh = (action.lists || []).slice(0, Math.max(0, room)).map((l) => ({ ...l, id: newListId(), visibility: "private", createdAt: t, updatedAt: t }));
+      const templates = { ...state.ws.templates };
+      for (const t of action.templates || []) if (Object.keys(templates).length < LIMITS.templates && !templates[t.id]) templates[t.id] = t;
       if (!fresh.length) return state;
       const lists = { ...state.ws.lists };
       for (const l of fresh) lists[l.id] = l;
-      return { ...state, ws: { ...state.ws, lists }, activeId: fresh[0].id };
+      return { ...state, ws: { ...state.ws, lists, ...(Object.keys(templates).length ? { templates } : {}) }, activeId: fresh[0].id };
     }
 
     case "updateListMeta": {
@@ -148,6 +153,19 @@ export function storeReducer(state, action) {
         activeId = order.slice(i + 1).concat(order.slice(0, i).reverse()).find((id) => rest[id]) || sortedListIds(ws)[0];
       }
       return { ws, activeId, hist: dropHist(state.hist, action.id) };
+    }
+
+    case "saveTemplate": {
+      if (Object.keys(state.ws.templates || {}).length >= LIMITS.templates) return state;
+      const template = sanitizeTemplate({ id: action.id || `tp${newTierId()}`, name: action.name, createdAt: now ?? Date.now(), tiers: activeList(state).tiers });
+      if (!template) return state;
+      return { ...state, ws: { ...state.ws, templates: { ...state.ws.templates, [template.id]: template } } };
+    }
+
+    case "deleteTemplate": {
+      if (!state.ws.templates?.[action.id]) return state;
+      const { [action.id]: _gone, ...templates } = state.ws.templates;
+      return { ...state, ws: { ...state.ws, templates, deleted: { ...state.ws.deleted, [action.id]: now ?? Date.now() } } };
     }
 
     case "switchList":
