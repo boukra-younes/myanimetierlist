@@ -1,0 +1,103 @@
+// All AniList requests share one queue, at most 30 a minute.
+import { cached } from './cache.js';
+
+const GAP = 2000;
+let chain = Promise.resolve();
+let last = 0;
+
+export function anilist(query, variables) {
+  const request = chain.then(async () => {
+    const wait = last + GAP - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    last = Date.now();
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
+    });
+    if (!res.ok) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : 'AniList request failed');
+    return (await res.json()).data;
+  });
+  chain = request.catch(() => {});
+  return request;
+}
+
+const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity studios(isMain:true){nodes{name}}';
+
+export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
+
+/** AniList media -> the shape the app uses. Unknown values are left out, never invented. */
+export function toShow(m) {
+  if (!m?.idMal) return null;
+  const year = m.seasonYear ?? m.startDate?.year;
+  const show = {
+    id: String(m.idMal),
+    title: (m.title?.romaji ?? m.title?.english ?? `#${m.idMal}`).slice(0, 300),
+    altTitles: [m.title?.english, ...(m.synonyms ?? [])].filter(Boolean).slice(0, 10).map((t) => t.slice(0, 300)),
+    genres: (m.genres ?? []).slice(0, 20),
+    themes: (m.tags ?? []).filter((t) => t.rank >= 60).map((t) => t.name).slice(0, 12),
+  };
+  const set = (key, value) => { if (value) show[key] = value; };
+  set('img', m.coverImage?.large);
+  set('format', m.format);
+  set('episodes', m.episodes);
+  set('airing', m.status);
+  set('season', m.season);
+  set('year', year);
+  set('anilistScore', m.averageScore);
+  set('alPopularity', m.popularity);
+  set('studio', m.studios?.nodes?.[0]?.name?.slice(0, 80));
+  set('source', m.source);
+  set('duration', m.duration);
+  set('synopsis', plain(m.description));
+  return show;
+}
+
+/** The fields stored in a list when a discovered show is added. */
+export const toItem = (s) => ({
+  id: s.id, title: s.title, status: 'plan_to_watch', score: 0, img: s.img, genres: s.genres, altTitles: s.altTitles,
+  year: s.year, format: s.format, studio: s.studio, alPopularity: s.alPopularity,
+});
+
+const DAY = 24 * 3600 * 1000;
+
+export const getDetails = (id) => cached(`details:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
+  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji}}}}}}`, { id: Number(id) });
+  return {
+    ...toShow(data.Media),
+    relations: data.Media.relations.edges.filter((e) => e.node.type === 'ANIME' && e.node.idMal)
+      .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: e.node.title.romaji })),
+  };
+});
+
+export const getMalFacts = (id) => cached(`mal:${id}`, DAY, async () => {
+  const res = await fetch(`/api/anime?id=${id}`);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error);
+  return body;
+});
+
+export const getSeason = (season, year, page, force) => cached(`season:${year}:${season}:${page}`, DAY / 4, async () => {
+  const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} description(asHtml:false)}}}`, { s: season, y: year, p: page });
+  return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
+}, force);
+
+/** Relations and "users also liked" for the favourite shows. */
+export const getSeedLinks = (ids) => cached(`seeds:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:30){media(idMal_in:$ids,type:ANIME){${CARD}
+    relations{edges{relationType node{type ${CARD}}}}
+    recommendations(perPage:6,sort:RATING_DESC){nodes{mediaRecommendation{type ${CARD}}}}}}}`, { ids: ids.map(Number) });
+  return data.Page.media.map((m) => ({
+    seed: toShow(m),
+    relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
+    liked: m.recommendations.nodes.map((n) => n.mediaRecommendation).filter((r) => r?.type === 'ANIME').map(toShow).filter(Boolean),
+  }));
+});
+
+export const getDiscover = ({ genre, year, format }, page) => cached(`discover:${genre}:${year}:${format}:${page}`, DAY / 4, async () => {
+  const vars = { p: page };
+  if (genre) vars.g = genre;
+  if (format) vars.f = format;
+  if (year) { vars.a = Number(year) * 10000; vars.b = (Number(year) + 1) * 10000; }
+  const data = await anilist(`query($p:Int,$g:String,$f:MediaFormat,$a:FuzzyDateInt,$b:FuzzyDateInt){Page(page:$p,perPage:50){pageInfo{hasNextPage}
+    media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} description(asHtml:false)}}}`, vars);
+  return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
+});

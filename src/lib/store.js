@@ -1,0 +1,114 @@
+// Workspace reducer: many lists, per-list undo/redo.
+import { LIMITS, newId, newList, sanitizeWatch } from '../../shared/schema.js';
+import { activityDiff, tierReducer } from './tierState.js';
+
+export const HISTORY = 100;
+export const initState = (ws) => ({ ws, history: {} });
+
+const snap = (l) => ({ items: l.items, pool: l.pool, tiers: l.tiers });
+
+function commit(list, next, now) {
+  const events = activityDiff(list, next, now);
+  return { ...next, updatedAt: now, activity: events.length ? [...(list.activity ?? []), ...events].slice(-LIMITS.activity) : list.activity };
+}
+
+// Restore placement from a snapshot, but keep metadata fetched since (covers, genres).
+function restore(list, s) {
+  const items = Object.fromEntries(Object.entries(s.items).map(([id, it]) => [id, { ...it, ...pickMeta(list.items[id]) }]));
+  return { ...list, items, pool: s.pool, tiers: s.tiers };
+}
+const META = ['img', 'genres', 'year', 'format', 'studio', 'altTitles', 'members', 'alPopularity'];
+const pickMeta = (it = {}) => Object.fromEntries(META.filter((k) => it[k] !== undefined).map((k) => [k, it[k]]));
+
+const putList = (ws, list) => ({ ...ws, lists: { ...ws.lists, [list.id]: list } });
+
+export function storeReducer(state, action, now = Date.now()) {
+  const { ws, history } = state;
+  const list = ws.lists[action.listId];
+  switch (action.type) {
+    case 'board': {
+      if (!list) return state;
+      const next = tierReducer(list, action.action, now);
+      if (next === list) return state;
+      const past = [...(history[list.id]?.past ?? []), snap(list)].slice(-HISTORY);
+      return { ws: putList(ws, commit(list, next, now)), history: { ...history, [list.id]: { past, future: [] } } };
+    }
+    case 'undo':
+    case 'redo': {
+      const h = history[action.listId];
+      const [from, to] = action.type === 'undo' ? ['past', 'future'] : ['future', 'past'];
+      if (!list || !h?.[from].length) return state;
+      const target = h[from][h[from].length - 1];
+      return {
+        ws: putList(ws, commit(list, restore(list, target), now)),
+        history: { ...history, [list.id]: { [from]: h[from].slice(0, -1), [to]: [...h[to], snap(list)] } },
+      };
+    }
+    case 'meta': { // covers and other fetched details: not undoable
+      if (!list) return state;
+      const items = { ...list.items };
+      let changed = false;
+      for (const [id, meta] of Object.entries(action.metaById)) if (items[id]) { items[id] = { ...items[id], ...meta }; changed = true; }
+      return changed ? { ws: putList(ws, { ...list, items, updatedAt: now }), history } : state;
+    }
+    case 'settings':
+      return list ? { ws: putList(ws, { ...list, settings: { ...list.settings, ...action.patch }, updatedAt: now }), history } : state;
+    case 'editList': {
+      if (!list) return state;
+      const title = action.title.trim().slice(0, LIMITS.title) || list.title;
+      return { ws: putList(ws, { ...list, title, description: action.description.slice(0, LIMITS.description), updatedAt: now }), history };
+    }
+    case 'addLists': { // new, duplicated, imported or restored lists
+      const room = LIMITS.lists - Object.keys(ws.lists).length;
+      const added = action.lists.slice(0, Math.max(0, room));
+      if (!added.length) return state;
+      return { ws: { ...ws, lists: { ...ws.lists, ...Object.fromEntries(added.map((l) => [l.id, { ...l, updatedAt: now }])) } }, history };
+    }
+    case 'deleteList': {
+      if (!list) return state;
+      const lists = { ...ws.lists };
+      delete lists[list.id];
+      if (!Object.keys(lists).length) { const l = newList(undefined, now); lists[l.id] = l; }
+      return { ws: { ...ws, lists, deleted: { ...ws.deleted, [list.id]: now } }, history };
+    }
+    case 'saveTemplate': {
+      const name = action.name.trim().slice(0, LIMITS.tierName);
+      if (!list || !name || Object.keys(ws.templates).length >= LIMITS.templates) return state;
+      const id = newId();
+      const tiers = list.tiers.map((t) => ({ name: t.name, color: t.color }));
+      return { ws: { ...ws, templates: { ...ws.templates, [id]: { id, name, tiers } } }, history };
+    }
+    case 'deleteTemplate': {
+      if (!ws.templates[action.id]) return state;
+      const templates = { ...ws.templates };
+      delete templates[action.id];
+      return { ws: { ...ws, templates, deleted: { ...ws.deleted, [action.id]: now } }, history };
+    }
+    case 'watch':
+    case 'dismiss': {
+      const [key, prefix, max] = action.type === 'watch' ? ['watchlist', 'w_', LIMITS.watchlist] : ['dismissed', 'd_', LIMITS.dismissed];
+      const { id } = action;
+      const map = { ...ws[key] };
+      const deleted = { ...ws.deleted };
+      if (action.remove) {
+        if (!map[id]) return state;
+        delete map[id];
+        deleted[prefix + id] = now;
+      } else {
+        if (map[id] || Object.keys(map).length >= max) return state;
+        const s = action.show;
+        map[id] = key === 'watchlist' ? sanitizeWatch({ title: s.title, img: s.img, format: s.format, year: s.year, at: now }, id) : now;
+        if (!map[id]) return state;
+        delete deleted[prefix + id];
+      }
+      return { ws: { ...ws, [key]: map, deleted }, history };
+    }
+    case 'replace': { // result of a sync merge: history survives only for unchanged lists
+      const keep = Object.fromEntries(Object.entries(history).filter(([id]) => action.ws.lists[id]?.updatedAt === ws.lists[id]?.updatedAt));
+      return { ws: action.ws, history: keep };
+    }
+    default: return state;
+  }
+}
+
+export const duplicateList = (l, now = Date.now()) => ({ ...l, id: newId(), title: `${l.title} (copy)`.slice(0, LIMITS.title), createdAt: now, updatedAt: now });

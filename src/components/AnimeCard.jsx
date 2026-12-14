@@ -1,0 +1,25 @@
+import { memo, useState } from 'react';
+import { STATUS_LABELS } from '../../shared/schema.js';
+
+export function Cover({ item }) {
+  const [failed, setFailed] = useState(null);
+  return item.img && failed !== item.img
+    ? <img src={item.img} alt="" loading="lazy" draggable="false" onError={() => setFailed(item.img)} />
+    : <span className="nocover">{item.title}</span>;
+}
+
+function AnimeCard({ item, selected, showTitle, showScore }) {
+  return (
+    <button
+      className={`card${selected ? ' selected' : ''}`} data-id={item.id} draggable="true" aria-pressed={selected}
+      aria-label={`${item.title}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
+    >
+      <Cover item={item} />
+      {item.status !== 'completed' && <span className="status">{STATUS_LABELS[item.status]}</span>}
+      {showScore && item.score > 0 && <span className="score">★ {item.score}</span>}
+      {showTitle && item.img && <span className="title">{item.title}</span>}
+      {selected && <span className="tick" aria-hidden="true">✓</span>}
+    </button>
+  );
+}
+export default memo(AnimeCard);

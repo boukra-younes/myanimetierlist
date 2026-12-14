@@ -1,0 +1,329 @@
+import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { DENSITIES, emptyWorkspace, mergeWorkspaces, rankedCount } from '../shared/schema.js';
+import BoardTools from './components/BoardTools.jsx';
+import Details from './components/Details.jsx';
+import Dialog, { Confirm } from './components/Dialog.jsx';
+import Importer from './components/Importer.jsx';
+import Library from './components/Library.jsx';
+import ListsView from './components/ListsView.jsx';
+import TierBoard from './components/TierBoard.jsx';
+import Zone from './components/Zone.jsx';
+import * as api from './lib/account.js';
+import { download } from './lib/download.js';
+import { focusNeighbour } from './lib/keyboard.js';
+import { fetchCovers } from './lib/mal.js';
+import { saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
+import { initState, storeReducer } from './lib/store.js';
+import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
+import { createSync } from './lib/syncEngine.js';
+import { locationOf } from './lib/tierState.js';
+
+const Stats = lazy(() => import('./components/Stats.jsx'));
+const ForYou = lazy(() => import('./components/ForYou.jsx'));
+const Seasonal = lazy(() => import('./components/Seasonal.jsx'));
+const Play = lazy(() => import('./components/Play.jsx'));
+
+const BADGE = {
+  local: 'Saved on this device', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved to your account',
+  loaded: 'Loaded from your account', offline: 'Offline — kept on this device, will sync when back online',
+  loggedout: 'Logged out — saved on this device', mergefail: 'Couldn’t merge — export a backup',
+};
+
+export default function App() {
+  const [auth, setAuth] = useState(null);
+  useEffect(() => { api.whoAmI().then(setAuth); }, []);
+  if (!auth) return <p className="loading" role="status">Loading…</p>;
+  // Each account has its own local workspace, so the editor is remounted per owner.
+  return <Editor key={auth.user?.id ?? 'anon'} auth={auth} onLogout={async () => {
+    const res = await api.logout().catch(() => null);
+    if (res?.status === 200) setAuth({ user: null });
+  }} />;
+}
+
+function boot(user) {
+  const found = loadWorkspace(user?.id);
+  let { ws } = found;
+  // First time this account is used here: bring along what was made while logged out.
+  if (user && !found.found && !found.unreadable) ws = mergeWorkspaces(emptyWorkspace(), loadWorkspace().ws);
+  return { ws, unreadable: found.unreadable };
+}
+
+function Editor({ auth, onLogout }) {
+  const user = auth.user;
+  const [first] = useState(() => boot(user));
+  const [state, rawDispatch] = useReducer((s, a) => storeReducer(s, a), first.ws, initState);
+  const { ws } = state;
+  const [view, setView] = useState('editor');
+  const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
+  const [wanted, setWanted] = useState(() => pref.get('active'));
+  const list = ws.lists[wanted] ?? Object.values(ws.lists)[0];
+  const [selected, setSelected] = useState(null);
+  const [details, setDetails] = useState(null);
+  const [help, setHelp] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState(null);
+  const [sync, setSync] = useState({ status: 'local' });
+  const [storageFull, setStorageFull] = useState(false);
+
+  const notify = useCallback((text, error = false) => setToast({ text, error }), []);
+  const live = useRef({});
+  live.current = { ws, list, selected, details, help, view };
+  const searchRef = useRef(null);
+  const boardRef = useRef(null);
+  const engine = useRef(null);
+  const saved = useRef(first.ws);
+
+  const dispatch = useCallback((action) => rawDispatch(action), []);
+  const open = (id) => { setWanted(id); pref.set('active', id); setSelected(null); setView('editor'); };
+
+  // Local copy first, then the account.
+  useEffect(() => {
+    if (saved.current !== ws && shouldSnapshot(readSnapshots(keyFor(user?.id)), saved.current, ws)) saveSnapshot(keyFor(user?.id), saved.current);
+    saved.current = ws;
+    setStorageFull(!saveWorkspace(user?.id, ws));
+    engine.current?.changed();
+  }, [ws, user]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const e = createSync({
+      api: { load: api.loadRemote, save: api.saveRemote },
+      getWorkspace: () => live.current.ws,
+      applyWorkspace: (next) => { live.current.ws = next; rawDispatch({ type: 'replace', ws: next }); },
+      onStatus: (status, detail) => setSync({ status, detail }),
+    });
+    engine.current = e;
+    e.start();
+    window.addEventListener('online', e.online);
+    return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); };
+  }, [user]);
+
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('login') === 'failed') {
+      notify('MyAnimeList login failed. Please try again.', true);
+      history.replaceState(null, '', location.pathname);
+    }
+  }, [notify]);
+
+  const act = useCallback((action) => dispatch({ type: 'board', listId: live.current.list.id, action }), [dispatch]);
+  const onMove = useCallback((ids, to, before = null) => { act({ type: 'move', ids, to, before }); setSelected(null); }, [act]);
+  // Tap a card: open details. With "Choose a spot" active, a tap places the picked show instead.
+  const onSelect = useCallback((id, zone) => {
+    const { selected: picked } = live.current;
+    if (!picked) return setDetails(id);
+    if (picked === id) return setSelected(null);
+    return onMove([picked], zone, id);
+  }, [onMove]);
+
+  const addShow = (item) => {
+    if (list.items[item.id]) return notify('Already in this list');
+    act({ type: 'addItems', items: [item] });
+    notify(`Added “${item.title}” to Unranked`);
+  };
+
+  async function importItems(items) {
+    const listId = list.id;
+    act({ type: 'addItems', items });
+    notify(`Imported ${items.length} anime`);
+    const missing = items.filter((i) => !i.img && !list.items[i.id]?.img).map((i) => i.id);
+    try { await fetchCovers(missing, (metaById) => dispatch({ type: 'meta', listId, metaById })); }
+    catch { notify('Covers could not be loaded; showing titles only', true); }
+  }
+
+  useEffect(() => {
+    function onKey(e) {
+      const { list: l, selected: picked, details: d, help: h, view: v } = live.current;
+      if ((v !== 'editor' && v !== 'library') || d || h || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select')) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
+        e.preventDefault();
+        return dispatch({ type: key === 'y' || e.shiftKey ? 'redo' : 'undo', listId: l.id });
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (key === '/') { e.preventDefault(); return searchRef.current?.focus(); }
+      if (key === '?') return setHelp(true);
+      if (v !== 'editor') return;
+      if (key === 'escape') return setSelected(null);
+      const card = e.target.closest?.('.card');
+      if (!card) return;
+      const id = card.dataset.id;
+      const here = locationOf(l, id);
+      const refocus = () => requestAnimationFrame(() => boardRef.current?.querySelector(`.card[data-id="${id}"]`)?.focus());
+      if (key === 's') { e.preventDefault(); return setSelected(picked === id ? null : id); }
+      if (/^[0-9]$/.test(key) || key === 'backspace') {
+        const to = key === '0' || key === 'backspace' ? 'pool' : l.tiers[Number(key) - 1]?.id;
+        e.preventDefault();
+        if (to) { onMove([id], to); refocus(); }
+        return;
+      }
+      if (!key.startsWith('arrow')) return;
+      e.preventDefault();
+      if (!e.shiftKey) return focusNeighbour(card, e.key);
+      const ids = here === 'pool' ? l.pool : l.tiers.find((t) => t.id === here).items;
+      const i = ids.indexOf(id);
+      if (key === 'arrowleft' && i > 0) onMove([id], here, ids[i - 1]);
+      else if (key === 'arrowright' && i < ids.length - 1) onMove([id], here, ids[i + 2] ?? null);
+      else if (key === 'arrowup' || key === 'arrowdown') {
+        const order = [...l.tiers.map((t) => t.id), 'pool'];
+        const to = order[order.indexOf(here) + (key === 'arrowup' ? -1 : 1)];
+        if (to) onMove([id], to);
+      }
+      refocus();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dispatch, onMove]);
+
+  const settings = list.settings;
+  const setting = (patch) => dispatch({ type: 'settings', listId: list.id, patch });
+  const total = Object.keys(list.items).length;
+  const ranked = rankedCount(list);
+  const q = search.trim().toLowerCase();
+  const pool = q ? list.pool.filter((id) => list.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : list.pool;
+  const history = state.history[list.id];
+  const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
+
+  const undoRedo = (
+    <>
+      <button disabled={!history?.past.length} onClick={() => dispatch({ type: 'undo', listId: list.id })}>Undo</button>
+      <button disabled={!history?.future.length} onClick={() => dispatch({ type: 'redo', listId: list.id })}>Redo</button>
+    </>
+  );
+  const listPicker = (
+    <select value={list.id} onChange={(e) => { setWanted(e.target.value); pref.set('active', e.target.value); setSelected(null); }} aria-label="Active list">
+      {Object.values(ws.lists).map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
+    </select>
+  );
+  const jump = (id) => {
+    setSearch('');
+    requestAnimationFrame(() => {
+      const card = boardRef.current?.querySelector(`.card[data-id="${id}"]`);
+      card?.scrollIntoView({ block: 'center' });
+      card?.focus();
+    });
+  };
+
+  return (
+    <div className="app">
+      <header className="top">
+        <strong className="brand">Anime Tier List</strong>
+        <span className={`sync ${sync.status}`} role="status">{badge}</span>
+        <label><input type="checkbox" checked={settings.titles} onChange={(e) => setting({ titles: e.target.checked })} /> Show titles</label>
+        <label><input type="checkbox" checked={settings.scores} onChange={(e) => setting({ scores: e.target.checked })} /> Show my MAL score</label>
+        {user
+          ? <span className="row">Logged in as {user.name} <button onClick={onLogout}>Log out</button></span>
+          : <button onClick={() => {
+              if (auth.unavailable) notify('Login needs the server functions, which are not deployed here', true);
+              else if (auth.offline) notify('You are offline', true);
+              else location.assign('/api/login');
+            }}>Log in with MyAnimeList</button>}
+      </header>
+
+      <nav aria-label="Sections">
+        <button aria-current={view === 'editor' ? 'page' : undefined} onClick={() => setView('editor')}><b aria-hidden="true">▤</b>Editor</button>
+        <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><b aria-hidden="true">▦</b>Library</button>
+        <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><b aria-hidden="true">◔</b>Statistics</button>
+        <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><b aria-hidden="true">✦</b>For you</button>
+        <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><b aria-hidden="true">❀</b>Seasonal</button>
+        <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><b aria-hidden="true">▶</b>Play</button>
+        <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><b aria-hidden="true">☰</b>My Lists</button>
+        <button className="chip" onClick={() => setView('lists')} title="Active list">{list.title}</button>
+        <button className="keys-button" onClick={() => setHelp(true)}><b aria-hidden="true">?</b>Shortcuts</button>
+      </nav>
+
+      <main>
+        {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
+        {first.unreadable && (
+          <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
+            <button onClick={() => download(`unreadable-${Date.now()}.json`, first.unreadable)}>Download it</button>{' '}
+            <button onClick={() => setView('lists')}>See backups</button>
+          </p>
+        )}
+
+        {view === 'lists' ? (
+          <ListsView ws={ws} activeId={list.id} user={user} dispatch={dispatch} onOpen={open} notify={notify} />
+        ) : view === 'stats' ? (
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <Stats ws={ws} activeId={list.id} onDrill={(id, filters) => { setWanted(id); pref.set('active', id); setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+          </Suspense>
+        ) : view === 'foryou' || view === 'seasonal' ? (
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <div className="row">{listPicker}</div>
+            {view === 'foryou'
+              ? <ForYou key={list.id} ws={ws} list={list} dispatch={dispatch} onAdd={addShow} onDetails={setDetails} />
+              : <Seasonal ws={ws} list={list} dispatch={dispatch} onAdd={addShow} onDetails={setDetails} />}
+          </Suspense>
+        ) : view === 'play' ? (
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <div className="row">{listPicker}</div>
+            <Play key={list.id} ws={ws} list={list} act={act} onAdd={addShow} onDetails={setDetails} notify={notify} />
+          </Suspense>
+        ) : view === 'library' ? (
+          <>
+            <div className="row">{listPicker}{undoRedo}</div>
+            <Library key={list.id} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} />
+          </>
+        ) : (
+          <div ref={boardRef}>
+            <Importer key={list.id} open={!total} onImport={importItems} notify={notify} />
+            <div className="row">
+              {listPicker}
+              <button onClick={() => setView('lists')}>Manage lists</button>
+              {undoRedo}
+            </div>
+            <div className="row">
+              <button onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
+              <button onClick={() => act({ type: 'autoFill' })}>Auto-fill from my scores</button>
+              <button onClick={() => act({ type: 'unrankAll' })}>Unrank all</button>
+              <button className="danger" disabled={!total} onClick={() => setClearing(true)}>Clear list</button>
+            </div>
+            <BoardTools list={list} templates={ws.templates} dispatch={dispatch} act={act} setting={setting} onJump={jump} onOpen={setDetails} />
+            <p className="muted">Drag covers between tiers, or tap one and choose its place. Keyboard: press ? for shortcuts.</p>
+            <div className="row">
+              <span>{total} anime · {ranked} ranked · {total - ranked} unranked</span>
+              <span className="segmented" role="group" aria-label="Card density">
+                {DENSITIES.map((d) => <button key={d} aria-pressed={settings.density === d} onClick={() => setting({ density: d })}>{d[0].toUpperCase() + d.slice(1)}</button>)}
+              </span>
+              <button onClick={() => {
+                const el = boardRef.current;
+                if (document.fullscreenElement) document.exitFullscreen();
+                else if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.toggle('overlay'));
+                else el.classList.toggle('overlay');
+              }}>Fullscreen</button>
+            </div>
+            {selected && <p className="warning">Choose a spot for {list.items[selected]?.title}: tap a tier or a card. <button onClick={() => setSelected(null)}>Cancel</button></p>}
+            <div
+              className={`board-area density-${settings.density}`}
+              data-bg={settings.background || undefined}
+              style={settings.background?.startsWith('#') ? { background: settings.background } : undefined}
+            >
+              <TierBoard list={list} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
+              <section className="pool panel" aria-label="Unranked">
+                <div className="row">
+                  <h2>Unranked ({list.pool.length})</h2>
+                  <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
+                  <button disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
+                </div>
+                <Zone id="pool" ids={pool} items={list.items} settings={settings} selected={selected} label="Unranked"
+                  empty={q ? 'No matches' : total ? 'Everything is ranked' : 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
+              </section>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {clearing && <Confirm title="Clear list?" message="Removes every anime that is not in a locked tier. You can undo this." action="Clear list" onClose={() => setClearing(false)} onConfirm={() => act({ type: 'clear' })} />}
+      {help && (
+        <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
+          <dl className="keys">
+            {[['Ctrl/⌘+Z', 'Undo'], ['Ctrl/⌘+Shift+Z, Ctrl+Y', 'Redo'], ['/', 'Search'], ['Esc', 'Deselect or close'], ['Enter / Space', 'Open details, or place the picked show'], ['S', 'Pick up a show'], ['Arrows', 'Move focus'], ['Shift+Arrows', 'Move the show'], ['1–9', 'Send to tier'], ['0 / Backspace', 'Send to Unranked'], ['?', 'This help']]
+              .map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
+          </dl>
+        </Dialog>
+      )}
+      {toast && <div className={`toast${toast.error ? ' error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.text} <button onClick={() => setToast(null)} aria-label="Dismiss">✕</button></div>}
+    </div>
+  );
+}
