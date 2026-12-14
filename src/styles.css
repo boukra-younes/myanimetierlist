@@ -606,3 +606,29 @@ nav .ic svg { width: 17px; height: 17px; }
   .sw-keys { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .sw * { animation: none !important; } .sw-card.leaving { display: none; } }
+/* Tournament */
+.cup-formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0 0 12px; }
+.cup-formats label { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-content: start; padding: 12px; border: 2px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.cup-formats label span { grid-column: 2; font-size: .82rem; }
+.cup-formats label.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.cup-status { margin-bottom: 4px; }
+.duel { position: relative; gap: 28px; }
+.duel .versus { position: absolute; left: 50%; top: 38%; translate: -50% -50%; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--brand); color: var(--on-brand); font-weight: 800; pointer-events: none; }
+.champion { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center; }
+.champion .poster { width: 200px; height: 284px; border-radius: var(--radius); box-shadow: var(--shadow); }
+.champion h2 { font-size: 1.8rem; }
+.bracket-rounds { display: flex; gap: 14px; overflow-x: auto; padding-top: 10px; }
+.bracket-rounds > div { flex: 0 0 190px; }
+.bracket-rounds ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bracket-rounds li { display: grid; margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .78rem; }
+.bracket-rounds li span { padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bracket-rounds li span + span { border-top: 1px solid var(--line); }
+.bracket-rounds .won { font-weight: 800; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.bracket-rounds .lost { color: var(--muted); text-decoration: line-through; }
+/* Profile: things to do, and numbers that open the Library. */
+.todo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.todo li { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.todo button { margin-top: auto; align-self: flex-start; }
+.profile .tiles li > button { display: flex; flex-direction: column; align-items: inherit; width: 100%; padding: 0; border: 0; background: none; text-align: inherit; }
+.profile .bars li > button { display: contents; cursor: pointer; }
+.profile .bars li > button:hover span, .profile .bars li > button:focus-visible span { color: var(--accent); text-decoration: underline; }

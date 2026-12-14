@@ -1,52 +1,166 @@
 import { useEffect, useState } from 'react';
+import { getChains } from '../lib/anilist.js';
+import { groupSeries, replay } from '../lib/bracket.js';
 import { distribute, nextPair, ranked, targetFor } from '../lib/tournament.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
 import { Confirm } from './Dialog.jsx';
+import Icon from './Icon.jsx';
 
-const load = (listId) => { try { return JSON.parse(pref.get(`tournament:${listId}`)); } catch { return null; } };
+const FORMATS = {
+  knockout: ['Knockout', 'Two shows meet, one goes out. Last one standing wins.'],
+  double: ['Double elimination', 'Losing once drops you to a second chance bracket. Lose twice and you are out.'],
+  duels: ['Ranking duels', 'No eliminations. Shows are compared until the whole order is clear.'],
+};
+
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+function load(list) {
+  try {
+    const saved = JSON.parse(pref.get(`tournament:${list.id}`));
+    // Tournaments saved by the earlier version only had ids, and were ranking duels.
+    if (saved?.ids) return { format: 'duels', log: saved.log, entrants: saved.ids.filter((id) => list.items[id]).map((id) => entrant([list.items[id]])) };
+    return saved;
+  } catch { return null; }
+}
+
+/** One competitor: a show, or a whole series carried by its first entry. */
+function entrant(items) {
+  const [first] = [...items].sort((a, b) => (a.year || 9999) - (b.year || 9999) || a.title.length - b.title.length || a.id - b.id);
+  return { id: first.id, title: first.title, img: first.img, members: items.map((i) => i.id) };
+}
+
 function Setup({ list, onStart }) {
-  const [scope, setScope] = useState('pool');
-  const [max, setMax] = useState(32);
+  const [format, setFormat] = useState(() => (FORMATS[pref.get('cup-format')] ? pref.get('cup-format') : 'knockout'));
+  const [grouped, setGrouped] = useState(() => pref.get('cup-series') !== 'no');
+  const [scope, setScope] = useState('all');
+  const [max, setMax] = useState(16);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
   const locked = new Set(list.tiers.filter((t) => t.locked).flatMap((t) => t.items));
   const ids = (scope === 'pool' ? list.pool : scope === 'all' ? Object.keys(list.items) : list.tiers.find((t) => t.id === scope)?.items ?? [])
     .filter((id) => !locked.has(id));
-  const n = Math.min(ids.length, Math.max(2, max || 2));
+
+  async function start(e) {
+    e.preventDefault();
+    let groups = ids.map((id) => [id]);
+    if (grouped) {
+      setError('');
+      try {
+        const links = [];
+        for (let i = 0; i < ids.length; i += 50) {
+          setBusy(`Gathering series ${Math.min(i + 50, ids.length)} of ${ids.length}…`);
+          links.push(...await getChains(ids.slice(i, i + 50)));
+        }
+        groups = groupSeries(ids, links);
+      } catch { setBusy(''); return setError('Could not gather the series right now. Try again, or treat every show separately.'); }
+      setBusy('');
+    }
+    if (groups.length < 2) return setError('These shows all belong to one series. Treat every show separately to compare them.');
+    pref.set('cup-format', format);
+    pref.set('cup-series', grouped ? 'yes' : 'no');
+    const picked = shuffle(groups).slice(0, Math.max(2, max || groups.length));
+    onStart({ format, log: [], entrants: picked.map((g) => entrant(g.map((id) => list.items[id]))) });
+  }
+
   return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); onStart(shuffle([...ids]).slice(0, n)); }}>
+    <form className="panel cup-setup" onSubmit={start}>
       <h2>New tournament</h2>
+      <fieldset className="cup-formats">
+        <legend>Format</legend>
+        {Object.entries(FORMATS).map(([key, [name, about]]) => (
+          <label key={key} className={format === key ? 'on' : ''}>
+            <input type="radio" name="format" checked={format === key} onChange={() => setFormat(key)} />
+            <strong>{name}</strong><span className="muted">{about}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="cup-formats two">
+        <legend>Sequels and prequels</legend>
+        {[[true, 'One title per series', 'All seasons and movies of a story compete as one.'], [false, 'Every show on its own', 'Each season and movie competes separately.']].map(([v, name, about]) => (
+          <label key={name} className={grouped === v ? 'on' : ''}>
+            <input type="radio" name="series" checked={grouped === v} onChange={() => setGrouped(v)} />
+            <strong>{name}</strong><span className="muted">{about}</span>
+          </label>
+        ))}
+      </fieldset>
       <div className="row">
-        <label>Rank{' '}
+        <label>Who plays{' '}
           <select value={scope} onChange={(e) => setScope(e.target.value)}>
-            <option value="pool">Unranked only</option>
             <option value="all">Everything</option>
+            <option value="pool">Unranked only</option>
             {list.tiers.filter((t) => !t.locked).map((t) => <option key={t.id} value={t.id}>Tier {t.name}</option>)}
           </select>
         </label>
-        <label>At most{' '}<input type="number" min="2" max="500" value={max} onChange={(e) => setMax(Math.min(500, Number(e.target.value)))} /> shows</label>
+        <label>Size{' '}
+          <select value={max} onChange={(e) => setMax(Number(e.target.value))} aria-label="Size">
+            {[4, 8, 16, 32, 64, 128].map((n) => <option key={n} value={n}>{n} titles</option>)}
+            <option value={0}>Everyone</option>
+          </select>
+        </label>
       </div>
-      <p className="muted">{ids.length < 2 ? 'This needs at least 2 shows outside locked tiers.' : `${n} shows, about ${targetFor(n)} choices.`}</p>
-      <button className="primary" disabled={ids.length < 2}>Start</button>
+      {ids.length < 2 && <p className="muted">This needs at least 2 shows outside locked tiers.</p>}
+      {error && <p className="warning" role="alert">{error}</p>}
+      <button className="primary" disabled={ids.length < 2 || !!busy}>{busy || 'Start'}</button>
     </form>
   );
 }
 
-function Review({ list, game, onApply }) {
+function Duel({ pair, byId, onPick }) {
+  return (
+    <div className="duel">
+      {pair.map((id, i) => {
+        const e = byId.get(id);
+        return (
+          <button key={id} onClick={() => onPick(i)} aria-label={`Pick ${e.title}`}>
+            <span className="poster"><Cover item={e} /></span>
+            <strong>{e.title}</strong>
+            {e.members.length > 1 && <span className="tag">{e.members.length} in this series</span>}
+          </button>
+        );
+      })}
+      <span className="versus" aria-hidden="true">VS</span>
+    </div>
+  );
+}
+
+function Bracket({ rounds, byId }) {
+  return (
+    <details className="panel bracket">
+      <summary>Bracket</summary>
+      <div className="bracket-rounds">
+        {rounds.filter((r) => r.matches.length).map((r, i) => (
+          <div key={i}>
+            <h3>{r.name}</h3>
+            <ul>
+              {r.matches.map((m) => (
+                <li key={`${m.a}-${m.b}`}>
+                  {[m.a, m.b].map((id) => <span key={id} className={m.winner ? (m.winner === id ? 'won' : 'lost') : ''}>{byId.get(id).title}</span>)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function Review({ list, order, byId, onApply }) {
   const open = list.tiers.filter((t) => !t.locked);
-  const [shape, setShape] = useState('even');
+  const [shape, setShape] = useState('pyramid');
   const [chosen, setChosen] = useState(() => new Set(open.map((t) => t.id)));
-  const order = ranked(game.ids, game.log);
   const tierIds = open.filter((t) => chosen.has(t.id)).map((t) => t.id);
   const plan = tierIds.length ? distribute(order.map((o) => o.id), tierIds, shape) : {};
-  const unsure = order.filter((o) => o.compared < 3).length;
+  const low = new Set(order.filter((o) => o.low).map((o) => o.id));
+  // A series moves as a whole.
+  const members = (id) => byId.get(id).members.filter((m) => list.items[m]);
   return (
     <div className="panel">
       <h2>Review before applying</h2>
-      {unsure > 0 && <p className="warning">{unsure} show(s) were compared fewer than 3 times (marked “low confidence”). Keep choosing for a better result.</p>}
+      {low.size > 0 && <p className="warning">{low.size} show(s) were compared fewer than 3 times (marked “low confidence”). Keep choosing for a better result.</p>}
       <div className="row">
-        <label>Spread{' '}<select value={shape} onChange={(e) => setShape(e.target.value)}><option value="even">Evenly</option><option value="pyramid">Pyramid (few at the top)</option></select></label>
+        <label>Spread{' '}<select value={shape} onChange={(e) => setShape(e.target.value)}><option value="pyramid">Pyramid (few at the top)</option><option value="even">Evenly</option></select></label>
         {open.map((t) => (
           <label key={t.id}><input type="checkbox" checked={chosen.has(t.id)} onChange={() => setChosen((c) => { const next = new Set(c); if (!next.delete(t.id)) next.add(t.id); return next; })} /> {t.name}</label>
         ))}
@@ -54,75 +168,101 @@ function Review({ list, game, onApply }) {
       {tierIds.map((id) => (
         <div key={id}>
           <h3>{list.tiers.find((t) => t.id === id).name}</h3>
-          <ol className="plain">
-            {plan[id].map((showId) => <li key={showId}>{list.items[showId]?.title} {order.find((o) => o.id === showId).compared < 3 && <span className="tag">low confidence</span>}</li>)}
-          </ol>
+          <ul className="plain">
+            {plan[id].map((showId) => <li key={showId}>{byId.get(showId).title} {members(showId).length > 1 && <span className="tag">{members(showId).length} in this series</span>} {low.has(showId) && <span className="tag">low confidence</span>}</li>)}
+          </ul>
         </div>
       ))}
-      <button className="primary" disabled={!tierIds.length} onClick={() => onApply(plan)}>Apply to my board</button>
+      <button className="primary" disabled={!tierIds.length} onClick={() => onApply(Object.fromEntries(tierIds.map((t) => [t, plan[t].flatMap(members)])))}>Apply to my board</button>
       <p className="muted">Applying is one step you can undo. Locked tiers are not touched.</p>
     </div>
   );
 }
 
+function Champion({ order, byId, onReview, onAgain }) {
+  const winner = byId.get(order[0]);
+  return (
+    <div className="panel champion">
+      <span className="poster"><Cover item={winner} /></span>
+      <div>
+        <p className="match">Champion</p>
+        <h2>{winner.title}</h2>
+        <ol className="podium-list" start="2">{order.slice(1, 4).map((id) => <li key={id}>{byId.get(id).title}</li>)}</ol>
+        <div className="row">
+          <button className="primary" onClick={onReview}>Turn this into tiers</button>
+          <button onClick={onAgain}>New tournament</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Tournament({ list, act, notify }) {
-  const [game, setGame] = useState(() => load(list.id));
+  const [game, setGame] = useState(() => load(list));
   const [view, setView] = useState(game ? 'stopped' : 'setup');
   const [discard, setDiscard] = useState(false);
   const save = (next) => { setGame(next); pref.set(`tournament:${list.id}`, JSON.stringify(next)); };
 
-  const ids = game?.ids.filter((id) => list.items[id]) ?? [];
-  const pair = view === 'duel' ? nextPair(ids, game.log) : null;
-  const choose = (r) => pair && save({ ...game, log: [...game.log, { a: pair[0], b: pair[1], r }] });
+  const byId = new Map(game?.entrants.map((e) => [e.id, e]) ?? []);
+  const ids = [...byId.keys()];
+  const duels = game?.format === 'duels';
+  const cup = game && !duels ? replay(game.format, ids, game.log) : null;
+  const done = duels ? game.log.filter((c) => c.r !== 'skip').length : cup?.played ?? 0;
+  const target = duels ? targetFor(ids.length) : cup?.total ?? 0;
+  const pair = view !== 'duel' ? null : duels ? (done < target ? nextPair(ids, game.log) : null) : cup.match && [cup.match.a, cup.match.b];
+  const choose = (r) => {
+    if (!pair) return;
+    if (duels) save({ ...game, log: [...game.log, { a: pair[0], b: pair[1], r }] });
+    else if (r === 'a' || r === 'b') save({ ...game, log: [...game.log, pair[r === 'a' ? 0 : 1]] });
+  };
   const undo = () => game.log.length && save({ ...game, log: game.log.slice(0, -1) });
 
   useEffect(() => {
     if (view !== 'duel') return undefined;
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, select, textarea')) return;
-      const r = { arrowleft: 'a', arrowright: 'b', arrowdown: 'tie', s: 'skip' }[e.key.toLowerCase()];
-      if (r) { e.preventDefault(); choose(r); }
+      const k = e.key.toLowerCase();
+      const r = { arrowleft: 'a', arrowright: 'b', arrowdown: 'tie', s: 'skip' }[k];
+      if (r) { e.preventDefault(); choose(r); } else if (k === 'z') undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (view === 'setup') return <Setup list={list} onStart={(picked) => { save({ ids: picked, log: [] }); setView('duel'); }} />;
+  if (view === 'setup' || !game) return <Setup list={list} onStart={(next) => { save(next); setView('duel'); }} />;
 
-  const done = game.log.filter((c) => c.r !== 'skip').length;
-  const skipped = game.log.length - done;
-  const target = targetFor(ids.length);
-  const finished = view === 'duel' && (!pair || done >= target);
+  const order = duels ? ranked(ids, game.log).map((o) => ({ id: o.id, low: o.compared < 3 })) : cup.order.map((id) => ({ id }));
+  const champion = !duels && cup.champion;
+  const skipped = duels ? game.log.length - done : 0;
   return (
     <>
-      <p role="status">{done} of about {target} choices{skipped > 0 && ` · ${skipped} skipped`}</p>
+      <p className="cup-status" role="status">
+        <strong>{FORMATS[game.format][0]}</strong>
+        {duels ? ` · ${done} of about ${target} choices` : champion ? ' · Finished' : ` · ${cup.match.round}, match ${cup.match.number} of ${cup.match.of}`}
+        {skipped > 0 && ` · ${skipped} skipped`}
+      </p>
       <progress value={Math.min(done, target)} max={target || 1} aria-label="Tournament progress" />
       <div className="row">
-        {view === 'stopped' && <button className="primary" onClick={() => setView('duel')}>Resume</button>}
-        {view === 'duel' && <button onClick={() => setView('stopped')}>Stop</button>}
-        <button disabled={!game.log.length} onClick={undo}>Undo last choice</button>
-        {view !== 'review' && <button disabled={!done} onClick={() => setView('review')}>Review results</button>}
-        {view === 'review' && <button onClick={() => setView('duel')}>Keep choosing</button>}
+        {view === 'stopped' && !champion && <button className="primary" onClick={() => setView('duel')}>Resume</button>}
+        {view === 'duel' && !champion && <button onClick={() => setView('stopped')}>Stop</button>}
+        <button disabled={!game.log.length} onClick={undo}><Icon name="undo" /> Undo last choice</button>
+        {duels && view !== 'review' && <button disabled={!done} onClick={() => setView('review')}>Review results</button>}
+        {view === 'review' && !champion && <button onClick={() => setView('duel')}>Keep choosing</button>}
         <button className="danger" onClick={() => setDiscard(true)}>Discard tournament</button>
       </div>
-      {view === 'stopped' && <p className="muted">Saved on this device.</p>}
-      {view === 'duel' && finished && <p className="panel">That’s enough choices. <button className="primary" onClick={() => setView('review')}>Review results</button></p>}
-      {view === 'duel' && pair && !finished && (
+      {view === 'stopped' && !champion && <p className="muted">Saved on this device.</p>}
+      {view === 'duel' && duels && !pair && <p className="panel">That’s enough choices. <button className="primary" onClick={() => setView('review')}>Review results</button></p>}
+      {champion && view !== 'review' && <Champion order={cup.order} byId={byId} onReview={() => setView('review')} onAgain={() => { save(null); setView('setup'); }} />}
+      {pair && (
         <>
-          <div className="duel">
-            {pair.map((id, i) => (
-              <button key={id} onClick={() => choose(i ? 'b' : 'a')} aria-label={`Pick ${list.items[id].title}`}>
-                <span className="poster"><Cover item={list.items[id]} /></span>
-                <strong>{list.items[id].title}</strong>
-              </button>
-            ))}
-          </div>
-          <div className="row center"><button onClick={() => choose('tie')}>Tie (down arrow)</button><button onClick={() => choose('skip')}>Skip (S)</button></div>
-          <p className="muted center">The left and right arrow keys pick a side.</p>
+          <Duel pair={pair} byId={byId} onPick={(i) => choose(i ? 'b' : 'a')} />
+          {duels && <div className="row center"><button onClick={() => choose('tie')}>Tie (down arrow)</button><button onClick={() => choose('skip')}>Skip (S)</button></div>}
+          <p className="muted center">Left and right arrow keys pick a side. {!duels && 'The other one is eliminated.'}</p>
         </>
       )}
+      {cup && <Bracket rounds={cup.rounds} byId={byId} />}
       {view === 'review' && (
-        <Review list={list} game={{ ...game, ids }} onApply={(placements) => { act({ type: 'applyRanking', placements }); notify('Ranking applied. Undo in the Editor reverses it.'); setView('stopped'); }} />
+        <Review list={list} order={order} byId={byId} onApply={(placements) => { act({ type: 'applyRanking', placements }); notify('Ranking applied. Undo in the Editor reverses it.'); setView('stopped'); }} />
       )}
       {discard && <Confirm title="Discard tournament?" message="Your choices are lost. Your board is not changed." action="Discard" onClose={() => setDiscard(false)} onConfirm={() => { save(null); setView('setup'); }} />}
     </>

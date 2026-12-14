@@ -209,3 +209,19 @@ export const getFollows = (ids) => cached(`follows2:${[...ids].sort().join(',')}
   const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format ${LINKS}}}}`, { ids: ids.map(Number) }, true);
   return Object.fromEntries(data.Page.media.map((m) => [String(m.idMal), followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })), m.format)]));
 });
+
+/** Sequel and prequel links [idA, idB] around up to 50 shows, three steps out. Light: ids only. */
+export const getChains = (ids) => cached(`chains:${[...ids].sort().join(',')}`, DAY, async () => {
+  const deep = [1, 2, 3].reduce((inner) => `relations{edges{relationType node{type idMal ${inner}}}}`, '');
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${deep}}}}`, { ids: ids.map(Number) }, true);
+  const links = [];
+  const walk = (m) => {
+    for (const e of m.relations?.edges ?? []) {
+      if (e.node?.type !== 'ANIME' || !e.node.idMal || !['SEQUEL', 'PREQUEL'].includes(e.relationType)) continue;
+      if (m.idMal) links.push([String(m.idMal), String(e.node.idMal)]);
+      walk(e.node);
+    }
+  };
+  data.Page.media.forEach(walk);
+  return links;
+});

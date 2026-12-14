@@ -439,7 +439,10 @@ function Editor({ auth, onLogout, onSignIn }) {
           </Suspense>
         ) : view === 'profile' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Profile {...account} ws={ws} badge={badge} onDetails={setDetails} onOpenList={open} />
+            <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} onOpenList={open} notify={notify}
+              onGo={(next) => { setView(next); window.scrollTo(0, 0); }}
+              onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }}
+              onSync={user ? loadMal : undefined} />
           </Suspense>
         ) : view === 'lists' ? (
           <ListsView ws={ws} activeId={list.id} user={user} dispatch={dispatch} onOpen={open} notify={notify} />

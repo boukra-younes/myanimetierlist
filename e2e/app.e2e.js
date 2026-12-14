@@ -89,12 +89,14 @@ test('tournament: stop, resume after reload, review and apply', async ({ page })
   await seed(page, workspace(6, { pooled: 6 }));
   await page.goto('/');
   await nav(page, 'Play');
+  await page.getByRole('radio', { name: /Ranking duels/ }).check();
+  await page.getByRole('radio', { name: /Every show on its own/ }).check();
   await page.getByRole('button', { name: 'Start' }).click();
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
   await page.getByRole('button', { name: 'Stop' }).click();
   await page.reload();
   await nav(page, 'Play');
-  await expect(page.getByText(/^4 of about/)).toBeVisible();
+  await expect(page.getByText(/4 of about/)).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.keyboard.press('ArrowRight');
   await page.getByRole('button', { name: 'Review results' }).first().click();
@@ -547,4 +549,28 @@ test('swipe: decks, story, full screen and the end of a deck', async ({ page }) 
     await page.setViewportSize({ width, height: 800 });
     expect(await overflow(page), `swipe at ${width}px`).toBeLessThanOrEqual(0);
   }
+});
+
+test('tournament: knockout runs to a champion and turns into tiers', async ({ page }) => {
+  await seed(page, workspace(8, { pooled: 8 }));
+  await page.goto('/');
+  await nav(page, 'Play');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.getByText(/Quarter-finals, match 1 of 4|Round of/)).toBeVisible();
+  for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.getByText('Champion', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Turn this into tiers' }).click();
+  await page.getByRole('button', { name: 'Apply to my board' }).click();
+  await nav(page, 'Editor');
+  await expect(pool(page).locator('.card')).toHaveCount(0);
+});
+
+test('profile: numbers and bars open the matching shows in the Library', async ({ page }) => {
+  await seed(page, workspace(10, { pooled: 4 }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Account' }).first().click();
+  await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
+  await expect(page.getByText('4 unranked')).toBeVisible();
+  await page.getByRole('button', { name: /Show Action in the Library/ }).click();
+  await expect(page.getByText('10 of 10 anime match')).toBeVisible();
 });
