@@ -450,3 +450,21 @@ test('discover: genre browsing, filters, posters and ranking a show you have', a
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('discover: top rated keeps loading as you scroll and can start further down', async ({ page }) => {
+  await seed(page, workspace(2, { pooled: 0 }));
+  await page.route('**/api/anime?**', (r) => {
+    const at = Number(new URL(r.request().url()).searchParams.get('offset'));
+    const shows = Array.from({ length: 50 }, (_, i) => ({ id: String(2000 + at + i), title: `Rank ${at + i + 1}`, altTitles: [], genres: [], position: at + i + 1 }));
+    return r.fulfill({ json: { shows, next: at + 50 } });
+  });
+  await page.goto('/');
+  await nav(page, 'Discover');
+  const rows = page.locator('.ranking li');
+  await expect(rows).toHaveCount(50);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(100);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByLabel('Start at rank').selectOption({ label: '#500' });
+  await expect(rows.first()).toContainText('Rank 500');
+});

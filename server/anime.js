@@ -23,7 +23,7 @@ async function browse(params, env, fetchImpl) {
   const q = (params.get('q') ?? '').trim();
   const ranking = params.get('ranking');
   const offset = Number(params.get('offset') ?? 0);
-  if (!Number.isInteger(offset) || offset < 0 || offset > 5000) return json({ error: 'invalid offset' }, 400);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 30000) return json({ error: 'invalid offset' }, 400);
   if (ranking ? !RANKINGS.includes(ranking) : q.length < 3 || q.length > 64) return json({ error: ranking ? 'unknown ranking' : 'type 3 to 64 characters' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
   const size = ranking ? 50 : 100;

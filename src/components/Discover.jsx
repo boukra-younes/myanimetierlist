@@ -21,7 +21,7 @@ const YEARS = Array.from({ length: THIS_YEAR - 1959 }, (_, i) => THIS_YEAR + 1 -
 const NO_FILTERS = { type: '', score: '', airing: '' };
 
 const pages = new Map(); // kept while the site is open
-let kept = { tab: 'rankings', ranking: 'all', text: '', genre: '', year: '', format: '' }; // where you were
+let kept = { tab: 'rankings', ranking: 'all', text: '', genre: '', year: '', format: '', from: 0 }; // where you were
 
 async function loadMal(key, offset) {
   const url = `/api/anime?${new URLSearchParams({ ...key, offset })}`;
@@ -55,11 +55,12 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ shows: [], next: null, loading: true });
   const current = useRef(0);
-  const { tab, ranking, text, genre, year, format } = state;
+  const { tab, ranking, text, genre, year, format, from } = state;
+  const more = useRef(null);
   const set = (patch) => setState((s) => (kept = { ...s, ...patch }));
   const searching = query.length >= 1;
   const mode = searching ? 'search' : tab;
-  const source = mode === 'search' ? query : mode === 'rankings' ? ranking : `${genre}|${year}|${format}`;
+  const source = mode === 'search' ? query : mode === 'rankings' ? `${ranking}|${from}` : `${genre}|${year}|${format}`;
 
   // Wait for a pause in typing before searching.
   useEffect(() => {
@@ -85,7 +86,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     if (mode !== 'search') {
       try {
         const page = mode === 'rankings'
-          ? await loadMal({ ranking }, offset)
+          ? await loadMal({ ranking }, offset || from)
           : await getDiscover({ genre, year, format }, offset || 1).then((p) => ({ shows: p.shows, next: p.more ? (offset || 1) + 1 : null }));
         show((r) => ({ shows: [...r.shows, ...page.shows], next: page.next, loading: false }));
       } catch (error) { show((r) => ({ ...r, loading: false, error: error.message })); }
@@ -121,6 +122,15 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     const pool = shown.filter((s) => !have(s.id));
     if (pool.length) onDetails(pool[Math.floor(Math.random() * pool.length)].id);
   }
+
+  // The next page loads by itself near the bottom. Not while filtering: that could run through thousands.
+  const auto = mode !== 'search' && !active && result.next != null;
+  useEffect(() => {
+    if (!auto || !more.current) return undefined;
+    const watcher = new IntersectionObserver(([e]) => e.isIntersecting && fetchPage(result.next), { rootMargin: '800px' });
+    watcher.observe(more.current);
+    return () => watcher.disconnect();
+  }, [auto, result.next]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (label, value, options, change) => (
     <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
@@ -177,8 +187,18 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
           {tab === 'rankings' ? (
             <div className="row" role="group" aria-label="Ranking">
               {Object.entries(RANKINGS).map(([key, label]) => (
-                <button key={key} aria-pressed={ranking === key} className={ranking === key ? 'primary' : ''} onClick={() => set({ ranking: key })}>{label}</button>
+                <button key={key} aria-pressed={ranking === key} className={ranking === key ? 'primary' : ''} onClick={() => set({ ranking: key, from: 0 })}>{label}</button>
               ))}
+            </div>
+          ) : null}
+          {tab === 'rankings' ? (
+            <div className="row">
+              <label>Start at{' '}
+                <select value={from} onChange={(e) => set({ from: Number(e.target.value) })} aria-label="Start at rank">
+                  {[1, 100, 250, 500, 1000, 2000, 5000, 10000].map((n) => <option key={n} value={n === 1 ? 0 : n - 1}>#{n}</option>)}
+                </select>
+              </label>
+              <span className="muted">Keep scrolling to see every ranked show.</span>
             </div>
           ) : (
             <div className="row">
@@ -246,7 +266,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       {result.loading && <p role="status">{searching && shown.length ? `${shown.length} found, still looking…` : 'Loading…'}</p>}
       {result.error && <p role="alert" className="warning">{result.error} <button onClick={() => setAttempt((a) => a + 1)}>Try again</button></p>}
       {!result.loading && !result.error && !shown.length && <p className="panel">{result.shows.length ? 'Nothing matches these filters.' : 'Nothing found.'}</p>}
-      {result.next != null && <button className="load-more" onClick={() => fetchPage(result.next)}>Show more</button>}
+      {result.next != null && <button ref={more} className="load-more" onClick={() => fetchPage(result.next)}>Show more</button>}
     </div>
   );
 }
