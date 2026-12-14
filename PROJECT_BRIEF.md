@@ -94,7 +94,7 @@ A personal **anime tier-list web app** for MyAnimeList (MAL) users. You import y
 | --- | --- | --- | --- |
 | Netlify (unused) | `netlify/functions/*.mjs` | Netlify Blobs | `netlify.toml`, Node 22 |
 | Cloudflare Pages (unused) | `functions/api/*.js` | R2 bucket `TIERLISTS` | `wrangler.toml` (`nodejs_compat`), `public/_headers` |
-| Vercel | `api/*.js` | Upstash Redis (`KV_REST_API_URL`/`TOKEN`) | `vercel.json` |
+| **Vercel (USED)** | `api/*.js` | **Supabase** (`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`) | `vercel.json` |
 
 Required environment variables (server-side only): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`. MAL API app: type **web**, redirect URL `https://YOUR-DOMAIN/api/callback` (exact match), non-commercial/hobbyist. Routes: `/api/login`, `/callback`, `/logout`, `/me`, `/tierlist`, `/tierlist/backups`, `/mal`, `/anime`, `/img`, `/mallist`. Without storage configured, `/api/tierlist` answers a clear 503 and the app keeps working locally.
 
