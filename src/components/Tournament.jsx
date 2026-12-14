@@ -117,8 +117,8 @@ export default function Tournament({ list, act, notify }) {
               </button>
             ))}
           </div>
-          <div className="row center"><button onClick={() => choose('tie')}>Tie (↓)</button><button onClick={() => choose('skip')}>Skip (S)</button></div>
-          <p className="muted center">← or → picks a side.</p>
+          <div className="row center"><button onClick={() => choose('tie')}>Tie (down arrow)</button><button onClick={() => choose('skip')}>Skip (S)</button></div>
+          <p className="muted center">The left and right arrow keys pick a side.</p>
         </>
       )}
       {view === 'review' && (

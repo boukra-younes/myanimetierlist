@@ -4,6 +4,7 @@ import { download } from '../lib/download.js';
 import { collection, uniqueItems } from '../lib/stats.js';
 import { Cover } from './AnimeCard.jsx';
 import { Face } from './Avatar.jsx';
+import Icon from './Icon.jsx';
 
 const TITLES = [[500, 'Living legend'], [250, 'Connoisseur'], [100, 'Veteran'], [50, 'Regular'], [10, 'Explorer'], [0, 'Newcomer']];
 
@@ -73,7 +74,7 @@ export default function Profile({ ws, user, badge, onDetails, onOpenList, onShor
           {mal?.joined && <p className="muted">On MyAnimeList since {new Date(mal.joined).getFullYear()}{mal.location && ` · ${mal.location}`}</p>}
         </div>
         <div className="row">
-          {user && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile ↗</a>}
+          {user && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
           <button onClick={() => download('anime-tier-list-backup.json', JSON.stringify(ws))}>Download my data</button>
           <button onClick={onShortcuts}>Keyboard shortcuts</button>
           {user ? <button onClick={onLogout}>Log out</button> : <button className="primary" onClick={onSignIn}>Log in</button>}
@@ -111,7 +112,7 @@ export default function Profile({ ws, user, badge, onDetails, onOpenList, onShor
         <ul className="badges-grid">
           {badges.map(([name, how, have, need]) => (
             <li key={name} className={`panel${have >= need ? ' earned' : ''}`}>
-              <strong>{have >= need ? '★' : '☆'} {name}</strong>
+              <strong><Icon name={have >= need ? 'star' : 'starOutline'} /> {name}</strong>
               <span className="muted">{how}</span>
               <progress value={Math.min(have, need)} max={need} aria-label={name} />
               <small>{Math.min(have, need)} / {need}</small>

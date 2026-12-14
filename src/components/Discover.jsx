@@ -10,6 +10,7 @@ import { words } from './Details.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Swipe from './Swipe.jsx';
+import Icon from './Icon.jsx';
 
 const RANKINGS = {
   all: 'Top rated', airing: 'Top airing', bypopularity: 'Most popular', favorite: 'Most favourited', upcoming: 'Most anticipated',
@@ -156,7 +157,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     return (
       <>
         {have(s.id) && <span className="tag">On your MyAnimeList</span>}
-        <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(s)}>{saved ? '✓ Saved' : 'Watch later'}</button>
+        <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(s)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
         <SeenIt onPick={(status) => onAdd(toItem(s), status)} />
       </>
     );
@@ -166,7 +167,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     <div className={`discover${swiping ? ' swiping' : ''}`}>
       <div className="row">
         <h1>Discover</h1>
-        {!swiping && <button disabled={!shown.length} onClick={surprise}>✦ Surprise me</button>}
+        {!swiping && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
       </div>
       <input ref={searchRef} type="search" className="discover-search" value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Search any anime… (/)" aria-label="Search anime" maxLength={64} />
       {!swiping && !text && recent.length > 0 && (
@@ -179,7 +180,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       {!searching && (
         <>
           <span className="segmented discover-modes" role="group" aria-label="Discover by">
-            {[['swipe', '🔥 Swipe'], ['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
+            {[['swipe', <><Icon name="cards" /> Swipe</>], ['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
           </span>
           {tab === 'rankings' ? (
             <div className="row" role="group" aria-label="Ranking">
@@ -242,7 +243,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
               <>
                 <div className="rec-body">
                   <strong className="rec-title" title={s.title}>{s.title}</strong>
-                  <span className="muted rec-meta">{[s.year, words(s.format), scoreOf(s) > 0 && `★ ${scoreOf(s).toFixed(2)}`].filter(Boolean).join(' · ')}</span>
+                  <span className="muted rec-meta">{[s.year, words(s.format), scoreOf(s) > 0 && `${scoreOf(s).toFixed(2)} score`].filter(Boolean).join(' · ')}</span>
                   <div className="actions">{actions(s)}</div>
                 </div>
               </>
@@ -255,7 +256,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
                   {s.synopsis && <p className="clamp">{s.synopsis}</p>}
                 </div>
                 <div className="numbers">
-                  <strong>★ {scoreOf(s) ? scoreOf(s).toFixed(2) : '–'}</strong>
+                  <strong><Icon name="star" /> {scoreOf(s) ? scoreOf(s).toFixed(2) : '–'}</strong>
                   {s.rank && <span className="muted">Ranked #{s.rank}</span>}
                   {s.members && <span className="muted">{s.members.toLocaleString()} members</span>}
                 </div>

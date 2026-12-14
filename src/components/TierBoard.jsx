@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LIMITS } from '../../shared/schema.js';
 import Dialog from './Dialog.jsx';
 import Zone from './Zone.jsx';
+import Icon from './Icon.jsx';
 
 function TierName({ tier, onRename }) {
   const [editing, setEditing] = useState(false);
@@ -36,11 +37,11 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
             <div className="tools">
             {!tier.locked && (
               <>
-                <button onClick={() => act({ type: 'moveTier', id: tier.id, by: -1 })} disabled={!i} aria-label="Move tier up">▲</button>
-                <button onClick={() => act({ type: 'moveTier', id: tier.id, by: 1 })} disabled={i === list.tiers.length - 1} aria-label="Move tier down">▼</button>
+                <button onClick={() => act({ type: 'moveTier', id: tier.id, by: -1 })} disabled={!i} aria-label="Move tier up"><Icon name="up" /></button>
+                <button onClick={() => act({ type: 'moveTier', id: tier.id, by: 1 })} disabled={i === list.tiers.length - 1} aria-label="Move tier down"><Icon name="down" /></button>
                 <input type="color" value={tier.color} aria-label={`Colour of tier ${tier.name}`} onChange={(e) => act({ type: 'colorTier', id: tier.id, color: e.target.value })} />
-                <button onClick={() => (tier.items.length ? setCopying(tier) : act({ type: 'duplicateTier', id: tier.id }))} aria-label="Duplicate tier" title="Duplicate">⧉</button>
-                <button onClick={() => setDeleting(tier)} disabled={list.tiers.length < 2} aria-label="Delete tier" title="Delete">✕</button>
+                <button onClick={() => (tier.items.length ? setCopying(tier) : act({ type: 'duplicateTier', id: tier.id }))} aria-label="Duplicate tier" title="Duplicate"><Icon name="copy" /></button>
+                <button onClick={() => setDeleting(tier)} disabled={list.tiers.length < 2} aria-label="Delete tier" title="Delete"><Icon name="x" /></button>
               </>
             )}
             <button onClick={() => act({ type: 'toggleLock', id: tier.id })} aria-pressed={!!tier.locked}>{tier.locked ? 'Unlock' : 'Lock'}</button>

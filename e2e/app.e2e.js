@@ -79,7 +79,7 @@ test('seasonal navigation', async ({ page }) => {
   const season = await page.getByLabel('Season', { exact: true }).inputValue();
   const year = await page.getByLabel('Year', { exact: true }).inputValue();
   await expect(page.getByRole('heading', { name: `${season} ${year} #1` })).toBeVisible();
-  await page.getByRole('button', { name: '← Previous' }).click();
+  await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(page.getByRole('heading', { name: `${season} ${year} #1` })).toHaveCount(0);
   await page.getByRole('button', { name: 'Current season' }).click();
   await expect(page.getByRole('heading', { name: `${season} ${year} #1` })).toBeVisible();
@@ -108,7 +108,7 @@ test('tournament: stop, resume after reload, review and apply', async ({ page })
 test('swipe: drag, undo and skipped', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Discover');
-  const card = page.locator('article.sw-card.top');
+  const card = page.locator('article.sw-card.front');
   const title = card.getByRole('heading');
   const drag = async (by) => {
     const box = await card.boundingBox();
@@ -135,7 +135,7 @@ test('swipe: drag, undo and skipped', async ({ page }) => {
 test('swipe: seen it ranks the show, and undo takes it back', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Discover');
-  const title = page.locator('article.sw-card.top h3');
+  const title = page.locator('article.sw-card.front h3');
   const first = await title.textContent();
   await page.keyboard.press('ArrowUp');
   await page.getByRole('group', { name: 'Where does it rank?' }).getByRole('button', { name: 'S', exact: true }).click();
@@ -203,12 +203,12 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await page.getByRole('group', { name: 'Place the picked show' }).getByRole('button', { name: 'B', exact: true }).click();
   await expect(tier(page, 'B').locator('.card')).toHaveCount(1);
 
-  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Clear list' }).first().click();
   await page.getByRole('dialog', { name: 'Clear list?' }).getByRole('button', { name: 'Clear list' }).click();
   await page.reload();
   await expect(page.getByText('0 anime')).toBeVisible();
-  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Bring back 60 removed' }).click();
   await page.getByRole('button', { name: 'Load now' }).click();
   await expect(page.getByText('60 anime')).toBeVisible();
@@ -327,7 +327,7 @@ test('sign-in screen: guests can continue, and can come back to it from Settings
   await page.getByRole('button', { name: 'Continue without an account' }).click();
   await expect(page.getByRole('navigation')).toBeVisible();
   await expect(page.locator('header').getByRole('button')).toHaveCount(0);
-  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Continue without an account' })).toBeVisible();
 });
@@ -371,7 +371,7 @@ test('discover: rankings, search and adding', async ({ page }) => {
   await page.getByLabel('Search anime').fill('found');
   await expect(page.locator('.ranking')).toContainText('Found Show');
   await page.getByRole('button', { name: 'Watch later' }).first().click();
-  await expect(page.getByRole('button', { name: '✓ Saved' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Saved', exact: true }).first()).toBeVisible();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -529,15 +529,14 @@ test('seasonal views: search and an empty schedule', async ({ page }) => {
   await expect(page.getByText(/No upcoming episodes here/)).toBeVisible();
 });
 
-test('swipe: decks, card back, full screen and the end of a deck', async ({ page }) => {
+test('swipe: decks, story, full screen and the end of a deck', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Discover');
-  const card = page.locator('article.sw-card.top');
+  const card = page.locator('article.sw-card.front');
   await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: /This season/ }).click();
   await expect(card.locator('h3')).toContainText('#1');
-  await card.click({ position: { x: 100, y: 120 } });
+  await expect(card.locator('.sw-story')).toHaveText('Text');
   await expect(card.getByRole('button', { name: 'All details' })).toBeVisible();
-  await card.getByRole('button', { name: 'Back to poster' }).click();
   await page.getByRole('button', { name: /Full screen/ }).click();
   await expect(page.locator('.sw.full')).toBeVisible();
   await page.keyboard.press('Escape');

@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
+import Icon from './Icon.jsx';
 
 export function Cover({ item }) {
   const [failed, setFailed] = useState(null);
@@ -16,9 +17,9 @@ function AnimeCard({ item, selected, showTitle, showScore }) {
     >
       <Cover item={item} />
       {item.status !== 'completed' && <span className="status">{STATUS_LABELS[item.status]}</span>}
-      {showScore && item.score > 0 && <span className="score">★ {item.score}</span>}
+      {showScore && item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
       {showTitle && item.img && <span className="title">{item.title}</span>}
-      {selected && <span className="tick" aria-hidden="true">✓</span>}
+      {selected && <span className="tick" aria-hidden="true"><Icon name="check" /></span>}
     </button>
   );
 }

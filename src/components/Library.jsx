@@ -9,6 +9,7 @@ import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
+import Icon from './Icon.jsx';
 
 const PAGE = 120;
 const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
@@ -20,7 +21,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
     <li className={`entry${checked ? ' selected' : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
       <button className="cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
-        {item.score > 0 && <span className="score">★ {item.score}</span>}
+        {item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
         <span className={`tier-badge${tierColor ? '' : ' none'}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
       </button>
       <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
@@ -187,7 +188,7 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
         <input ref={searchRef} type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
         <button aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters{active.length ? ` (${active.length})` : ''}</button>
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
-        <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order">⇅</button>
+        <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
         <span className="segmented" role="group" aria-label="Layout">
           {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
@@ -206,7 +207,7 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
       )}
       {active.length > 0 && (
         <div className="row">
-          {active.map(([k, v]) => <button key={k} className="pill" onClick={() => setFilters((f) => ({ ...f, [k]: '' }))} aria-label={`Remove filter ${filterLabel(k, v, list)}`}>{filterLabel(k, v, list)} ✕</button>)}
+          {active.map(([k, v]) => <button key={k} className="pill" onClick={() => setFilters((f) => ({ ...f, [k]: '' }))} aria-label={`Remove filter ${filterLabel(k, v, list)}`}>{filterLabel(k, v, list)} <Icon name="x" /></button>)}
           <button className="link" onClick={() => setFilters(NO_FILTERS)}>Clear all filters</button>
         </div>
       )}

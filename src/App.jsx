@@ -484,8 +484,8 @@ function Editor({ auth, onLogout, onSignIn }) {
                 if (document.fullscreenElement) document.exitFullscreen();
                 else if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.toggle('overlay'));
                 else el.classList.toggle('overlay');
-              }}>⛶ Fullscreen</button>
-              <button onClick={() => setOptions(true)}>⚙ Settings</button>
+              }}><Icon name="expand" /> Fullscreen</button>
+              <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
             </div>
             <div
               className={`board-area density-${settings.density}`}
@@ -549,12 +549,12 @@ function Editor({ auth, onLogout, onSignIn }) {
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <dl className="keys">
-            {[['Ctrl/⌘+Z', 'Undo'], ['Ctrl/⌘+Shift+Z, Ctrl+Y', 'Redo'], ['/', 'Search'], ['Esc', 'Deselect or close'], ['Enter / Space', 'Open details, or place the picked show'], ['S', 'Pick up a show'], ['Arrows', 'Move focus'], ['Shift+Arrows', 'Move the show'], ['1–9', 'Send to tier'], ['0 / Backspace', 'Send to Unranked'], ['?', 'This help']]
+            {[['Ctrl/Cmd+Z', 'Undo'], ['Ctrl/Cmd+Shift+Z, Ctrl+Y', 'Redo'], ['/', 'Search'], ['Esc', 'Deselect or close'], ['Enter / Space', 'Open details, or place the picked show'], ['S', 'Pick up a show'], ['Arrows', 'Move focus'], ['Shift+Arrows', 'Move the show'], ['1–9', 'Send to tier'], ['0 / Backspace', 'Send to Unranked'], ['?', 'This help']]
               .map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
           </dl>
         </Dialog>
       )}
-      {toast && <div className={`toast${toast.error ? ' error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.text} <button onClick={() => setToast(null)} aria-label="Dismiss">✕</button></div>}
+      {toast && <div className={`toast${toast.error ? ' error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.text} <button onClick={() => setToast(null)} aria-label="Dismiss"><Icon name="x" /></button></div>}
     </div>
   );
 }

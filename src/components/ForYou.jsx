@@ -5,17 +5,18 @@ import { KINDS, LENGTHS, MOODS, NO_PICK_FILTERS, filterPicks, kind, matchLabel, 
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
+import Icon from './Icon.jsx';
 
-const facts = (s) => [s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.anilistScore && `★ ${s.anilistScore}%`].filter(Boolean);
+const facts = (s) => [s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.anilistScore && `${s.anilistScore}% score`].filter(Boolean);
 
 function Actions({ show, saved, onLater, onAdd, onDetails, onHide, onSimilar }) {
   return (
     <div className="actions">
-      <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? '✓ Saved' : 'Watch later'}</button>
+      <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
       <SeenIt onPick={(status) => onAdd(toItem(show), status)} />
       <button onClick={() => onDetails(show.id)}>Details</button>
       {onSimilar && <button onClick={() => onSimilar(show)}>More like this</button>}
-      {onHide && <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested">✕</button>}
+      {onHide && <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested"><Icon name="x" /></button>}
     </div>
   );
 }
@@ -31,8 +32,8 @@ function Card({ pick, best, saved, onLater, onAdd, onDetails, onHide, onSimilar 
           {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
         </button>
         <span className="rec-tools">
-          <button onClick={() => onSimilar(show)} aria-label={`More like ${show.title}`} title="More like this">≈</button>
-          <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested">✕</button>
+          <button onClick={() => onSimilar(show)} aria-label={`More like ${show.title}`} title="More like this"><Icon name="similar" /></button>
+          <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested"><Icon name="x" /></button>
         </span>
       </div>
       <div className="rec-body">
@@ -40,7 +41,7 @@ function Card({ pick, best, saved, onLater, onAdd, onDetails, onHide, onSimilar 
         <span className="muted rec-meta">{facts(show).join(' · ')}</span>
         {why[0] && <span className="rec-why" title={why.join('\n')}>{why[0]}</span>}
         <div className="actions">
-          <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? '✓ Saved' : 'Watch later'}</button>
+          <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
           <SeenIt onPick={(status) => onAdd(toItem(show), status)} />
         </div>
       </div>
@@ -55,8 +56,8 @@ function Shelf({ title, about, className = "", children }) {
     <section className={`shelf ${className}`} aria-label={title}>
       <div className="shelf-head">
         <div><h2>{title}</h2>{about && <p className="muted">{about}</p>}</div>
-        <button onClick={() => scroll(-1)} aria-label={`Scroll ${title} back`}>‹</button>
-        <button onClick={() => scroll(1)} aria-label={`Scroll ${title} forward`}>›</button>
+        <button onClick={() => scroll(-1)} aria-label={`Scroll ${title} back`}><Icon name="chevronLeft" /></button>
+        <button onClick={() => scroll(1)} aria-label={`Scroll ${title} forward`}><Icon name="chevronRight" /></button>
       </div>
       <ul ref={row}>{children}</ul>
     </section>
@@ -141,8 +142,8 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
           <h1>For you</h1>
           <p className="muted">Built from your tiers, scores and finished shows in “{list.title}”. Every pick says why.</p>
         </div>
-        <button disabled={!shown.length} onClick={() => setSpot(Math.floor(Math.random() * Math.min(spotlight.length, 40)))}>✦ Surprise me</button>
-        <button disabled={result.status === 'loading'} onClick={() => { setFrozen(seeds); setHidden(new Set()); setSpot(0); setSimilar(null); setAttempt((a) => a + 1); }}>⟳ Refresh</button>
+        <button disabled={!shown.length} onClick={() => setSpot(Math.floor(Math.random() * Math.min(spotlight.length, 40)))}><Icon name="foryou" /> Surprise me</button>
+        <button disabled={result.status === 'loading'} onClick={() => { setFrozen(seeds); setHidden(new Set()); setSpot(0); setSimilar(null); setAttempt((a) => a + 1); }}><Icon name="refresh" /> Refresh</button>
       </div>
 
       {!frozen.length && <p className="panel">Rank or score some shows you like, then press Refresh.</p>}
@@ -161,9 +162,9 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
             <ul className="why">{hero.why.map((w) => <li key={w}>{w}</li>)}</ul>
             <Actions show={hero.show} saved={false} {...actions} />
             <div className="actions">
-              <button onClick={() => setSpot((n) => n + 1)}>Show another →</button>
+              <button onClick={() => setSpot((n) => n + 1)}>Show another <Icon name="right" /></button>
               <button onClick={() => setHidden((h) => new Set([...h, hero.show.id]))}>Hide for now</button>
-              {hero.show.trailer && <a href={`https://www.youtube.com/watch?v=${hero.show.trailer}`} target="_blank" rel="noreferrer">▶ Trailer</a>}
+              {hero.show.trailer && <a href={`https://www.youtube.com/watch?v=${hero.show.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
             </div>
           </div>
         </article>

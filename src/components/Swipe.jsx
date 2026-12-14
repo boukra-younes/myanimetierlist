@@ -9,8 +9,9 @@ import { pref } from '../lib/storage.js';
 import { buildDeck, direction } from '../lib/swipeDeck.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
+import Icon from './Icon.jsx';
 
-const DECKS = { foryou: ['✨', 'For you'], popular: ['🔥', 'Popular'], season: ['🌸', 'This season'], top: ['🏆', 'Top rated'], movies: ['🎬', 'Movies'] };
+const DECKS = { foryou: ['foryou', 'For you'], popular: ['fire', 'Popular'], season: ['seasonal', 'This season'], top: ['trophy', 'Top rated'], movies: ['film', 'Movies'] };
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
 const FORMATS = ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA'];
 const SEEN = ['completed', 'watching', 'on_hold', 'dropped'];
@@ -63,11 +64,9 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   const [history, setHistory] = useState(() => (session.list === list.id ? session.history : []));
   const [facts, setFacts] = useState({});
   const [drag, setDrag] = useState({ x: 0, y: 0, on: false });
-  const [flipped, setFlipped] = useState(false);
   const [rating, setRating] = useState(false);
   const [status, setStatus] = useState('completed');
   const [leaving, setLeaving] = useState(null);
-  const [burst, setBurst] = useState(0);
   const [extra, setExtra] = useState({});
   const start = useRef(null);
   const turn = useRef(0);
@@ -110,14 +109,15 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     );
   }, [top?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Story and trailer are only fetched for a card that is turned over.
+  // Some decks come without a story. It is fetched once a card has been looked at for a moment, not for every swipe.
   useEffect(() => {
-    if (!flipped || !current || current.synopsis || extra[current.id]) return;
-    getDetails(current.id).then((d) => setExtra((e) => ({ ...e, [d.id]: d })), () => setExtra((e) => ({ ...e, [current.id]: {} })));
-  }, [flipped, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!current || current.synopsis || extra[current.id]) return undefined;
+    const timer = setTimeout(() => getDetails(current.id).then((d) => setExtra((e) => ({ ...e, [d.id]: d })), () => setExtra((e) => ({ ...e, [current.id]: {} }))), 700);
+    return () => clearTimeout(timer);
+  }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveSkipped = (next) => { setSkipped(next); pref.set('skipped', JSON.stringify(next)); };
-  const reset = () => { setDrag({ x: 0, y: 0, on: false }); setFlipped(false); setRating(false); };
+  const reset = () => { setDrag({ x: 0, y: 0, on: false }); setRating(false); };
   const change = (name, value) => { setFilters((f) => ({ ...f, [name]: value })); reset(); };
   const choose = (next) => { setSource(next); pref.set('swipe-deck', next); setView('deck'); reset(); };
   const tiers = list.tiers.filter((t) => !t.locked);
@@ -141,7 +141,6 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     setHistory((h) => [...h, { show, kind, added, tier: tier?.name, color: tier?.color }]);
     setLeaving({ show, kind, x: drag.x, y: drag.y, n });
     setTimeout(() => setLeaving((l) => (l?.n === n ? null : l)), 450);
-    if (kind !== 'skip') setBurst(n);
     pref.set('swiped', '1');
     reset();
   }
@@ -165,7 +164,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     const onKey = (e) => {
       if (view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
-      if ((k === 'enter' || k === ' ') && e.target.closest?.('button, a')) return;
+      if (k === 'enter' && e.target.closest?.('button, a')) return;
       let run;
       if (rating) {
         if (k === 'escape') run = () => setRating(false);
@@ -174,7 +173,6 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
       } else {
         run = {
           arrowleft: () => swipe('skip'), arrowright: () => swipe('add'), arrowup: () => current && setRating(true),
-          arrowdown: () => setFlipped((f) => !f), ' ': () => setFlipped((f) => !f),
           enter: () => current && onDetails(current.id), z: undo, backspace: undo, escape: full ? () => setFull(false) : undefined,
         }[k];
       }
@@ -191,7 +189,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
 
   const pointer = {
     onPointerDown: (e) => {
-      if (rating || e.target.closest('button, a')) return;
+      if (rating || e.target.closest('button, a, select')) return;
       start.current = { x: e.clientX, y: e.clientY };
       e.currentTarget.setPointerCapture(e.pointerId);
     },
@@ -204,16 +202,14 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
       const to = direction(x, y);
       if (to === 'seen') { setDrag({ x: 0, y: 0, on: false }); setRating(true); }
       else if (to) swipe(to);
-      else {
-        setDrag({ x: 0, y: 0, on: false });
-        if (Math.abs(x) < 6 && Math.abs(y) < 6) setFlipped((f) => !f);
-      }
+      else setDrag({ x: 0, y: 0, on: false });
     },
     onPointerCancel: () => { start.current = null; setDrag({ x: 0, y: 0, on: false }); },
   };
 
   const myTaste = useMemo(() => genreTaste(Object.values(list.items)), [list]);
-  const info = current && { ...current, ...(extra[current.id]?.synopsis ? { synopsis: extra[current.id].synopsis, trailer: current.trailer ?? extra[current.id].trailer } : {}) };
+  const story = current && (current.synopsis ?? extra[current.id]?.synopsis);
+  const trailer = current && (current.trailer ?? extra[current.id]?.trailer);
   const match = current && tasteMatch(myTaste, current.genres);
   const mean = current && means[current.id];
   const why = current && (current.follows?.some((id) => watched.has(id)) ? 'Continues something you watched'
@@ -237,28 +233,27 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
 
   return (
     <section className={`sw${full ? ' full' : ''}`} aria-label="Swipe">
-      {current?.img && <img className="sw-ambient" src={current.img} alt="" key={current.id} />}
       <div className="sw-head">
-        <div className="sw-decks" role="group" aria-label="Deck">
+        <div className="segmented sw-decks" role="group" aria-label="Deck">
           {Object.entries(DECKS).filter(([k]) => k !== 'foryou' || seeds.length).map(([k, [icon, label]]) => (
-            <button key={k} aria-pressed={source === k && view === 'deck'} onClick={() => choose(k)}><span aria-hidden="true">{icon}</span> {label}</button>
+            <button key={k} aria-pressed={source === k && view === 'deck'} onClick={() => choose(k)}><Icon name={icon} /> {label}</button>
           ))}
         </div>
         <div className="sw-tools">
           <button aria-expanded={panel} onClick={() => setPanel((p) => !p)}>Filters{active ? ` (${active})` : ''}</button>
           <button aria-pressed={view === 'skipped'} onClick={() => setView((v) => (v === 'skipped' ? 'deck' : 'skipped'))}>Skipped ({skippedList.length})</button>
-          <button aria-pressed={full} onClick={() => setFull((f) => !f)}>{full ? '✕ Exit full screen' : '⛶ Full screen'}</button>
+          <button aria-pressed={full} onClick={() => setFull((f) => !f)}><Icon name={full ? 'shrink' : 'expand'} /> {full ? 'Exit full screen' : 'Full screen'}</button>
         </div>
       </div>
       {panel && (
-        <div className="sw-panel">
+        <div className="row panel">
           {select('genre', 'Genre', GENRES.map((g) => [g, g]))}
           {select('year', 'Year', Array.from({ length: 60 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => [String(y), String(y)]))}
           {source !== 'movies' && select('format', 'Format', FORMATS.map((f) => [f, words(f)]))}
           {select('min', 'Min MAL score', [6, 7, 8].map((n) => [String(n), `${n}+`]))}
-          <label><input type="checkbox" checked={later} onChange={(e) => { setLater(e.target.checked); reset(); }} /> Show later seasons</label>
-          <label><input type="checkbox" checked={include} onChange={(e) => { setInclude(e.target.checked); reset(); }} /> Include my collection</label>
-          <label><input type="checkbox" checked={ask} onChange={(e) => { setAsk(e.target.checked); pref.set('swipe-ask', e.target.checked ? 'yes' : 'no'); }} /> Ask about sequels when saving</label>
+          <label className="check"><input type="checkbox" checked={later} onChange={(e) => { setLater(e.target.checked); reset(); }} /> Show later seasons</label>
+          <label className="check"><input type="checkbox" checked={include} onChange={(e) => { setInclude(e.target.checked); reset(); }} /> Include my collection</label>
+          <label className="check"><input type="checkbox" checked={ask} onChange={(e) => { setAsk(e.target.checked); pref.set('swipe-ask', e.target.checked ? 'yes' : 'no'); }} /> Ask about sequels when saving</label>
         </div>
       )}
 
@@ -266,74 +261,29 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         <ul className="sw-skipped">
           {!skippedList.length && <li>Nothing skipped.</li>}
           {skippedList.map((s) => (
-            <li key={s.id}>
+            <li key={s.id} className="panel">
               <span className="thumb"><Cover item={s} /></span><span>{s.title}</span>
               <button onClick={() => { const next = { ...skipped }; delete next[s.id]; saveSkipped(next); setHistory((h) => h.filter((x) => x.show.id !== s.id)); }}>Bring back</button>
             </li>
           ))}
         </ul>
       ) : (
-        <div className="sw-body">
-          <div className="sw-intro">
-            <h2>Find your next obsession</h2>
-            <ul className="sw-keys">
-              <li><kbd>→</kbd> Watch later</li>
-              <li><kbd>←</kbd> Skip</li>
-              <li><kbd>↑</kbd> Seen it, rank it</li>
-              <li><kbd>Space</kbd> or tap to read the story</li>
-              <li><kbd>Z</kbd> Undo</li>
-            </ul>
-          </div>
-
-          <div className="sw-play">
-            <div className="sw-deck">
-              {deck.slice(1, 3).reverse().map((s, i, all) => {
-                const depth = all.length - i;
-                return (
-                  <div key={s.id} className="sw-card behind" aria-hidden="true" style={{ transform: `translateY(${(depth - pull) * 11}px) scale(${1 - (depth - pull) * 0.05})` }}>
-                    <Cover item={s} />
-                  </div>
-                );
-              })}
-              {current && (
-                <article key={current.id} className={`sw-card top${drag.on ? ' dragging' : ''}${flipped ? ' flipped' : ''}`} style={{ transform: `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 22}deg)` }} {...pointer}>
-                  <div className="sw-flip">
-                    <div className="sw-face front">
-                      <Cover item={current} />
-                      <div className="sw-badges">
-                        {match >= 50 && <span className="sw-match">{match}% your taste</span>}
-                        {current.story && <span>{KINDS[current.story]}</span>}
-                        {current.airing === 'RELEASING' && <span>Airing</span>}
-                      </div>
-                      {(mean > 0 || current.anilistScore) && <span className="sw-score">★ {mean > 0 ? mean.toFixed(2) : `${current.anilistScore}%`}</span>}
-                      <div className="sw-info">
-                        <h3>{current.title}</h3>
-                        <p>{[current.year, words(current.format), current.episodes && `${current.episodes} eps`, current.studio].filter(Boolean).join(' · ')}</p>
-                        <p className="sw-genres">{current.genres.slice(0, 4).map((g) => <span key={g}>{g}</span>)}</p>
-                        {why && <p className="sw-why">{why}</p>}
-                      </div>
-                    </div>
-                    <div className="sw-face back" inert={flipped ? undefined : ''}>
-                      {flipped && (
-                        <>
-                          <strong>{info.title}</strong>
-                          <p>{info.synopsis ?? (extra[current.id] ? 'No description available.' : 'Loading the story…')}</p>
-                          <p className="sw-genres">{info.genres.map((g) => <span key={g}>{g}</span>)}</p>
-                          <div className="sw-links">
-                            {info.trailer && <a href={`https://www.youtube.com/watch?v=${info.trailer}`} target="_blank" rel="noreferrer">▶ Trailer</a>}
-                            <button onClick={() => onDetails(current.id)}>All details</button>
-                            <button onClick={() => setFlipped(false)}>Back to poster</button>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <span className="sw-stamp add" style={{ opacity: lean === 'add' ? pull : 0 }}>LATER</span>
-                  <span className="sw-stamp skip" style={{ opacity: lean === 'skip' ? pull : 0 }}>SKIP</span>
-                  <span className="sw-stamp seen" style={{ opacity: lean === 'seen' ? pull : 0 }}>SEEN IT</span>
-                  {rating && (
+        <>
+          <div className="sw-deck">
+            {deck.slice(1, 3).map((s, i) => <div key={s.id} className={`sw-under u${i + 1}`} aria-hidden="true" />)}
+            {current && (
+              <article key={current.id} className={`sw-card front${drag.on ? ' dragging' : ''}`} style={{ transform: `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 40}deg)` }} {...pointer}>
+                <div className="sw-poster">
+                  <Cover item={current} />
+                  <span className="sw-stamp add" style={{ opacity: lean === 'add' ? pull : 0 }}><Icon name="heart" /> Later</span>
+                  <span className="sw-stamp skip" style={{ opacity: lean === 'skip' ? pull : 0 }}><Icon name="x" /> Skip</span>
+                  <span className="sw-stamp seen" style={{ opacity: lean === 'seen' ? pull : 0 }}><Icon name="check" /> Seen it</span>
+                </div>
+                <div className="sw-info">
+                  {rating ? (
                     <div className="sw-rate" role="group" aria-label="Where does it rank?">
-                      <strong>Seen it? Where does it rank?</strong>
+                      <h3>{current.title}</h3>
+                      <p className="muted">Seen it? Where does it rank?</p>
                       {!list.items[current.id] && (
                         <select aria-label="Watch status" value={status} onChange={(e) => setStatus(e.target.value)}>
                           {SEEN.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
@@ -342,62 +292,79 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
                       <div className="sw-tiers">
                         {tiers.map((t) => <button key={t.id} style={{ '--tier': t.color }} onClick={() => swipe('seen', t)}>{t.name}</button>)}
                       </div>
-                      <button onClick={() => swipe('seen')}>Add without ranking</button>
-                      <button onClick={() => setRating(false)}>Cancel</button>
+                      <div className="row">
+                        <button onClick={() => swipe('seen')}>Add without ranking</button>
+                        <button onClick={() => setRating(false)}>Cancel</button>
+                      </div>
                     </div>
-                  )}
-                </article>
-              )}
-              {leaving && (
-                <div key={leaving.n} className={`sw-card leaving ${leaving.kind}`} aria-hidden="true" style={{ '--x': `${leaving.x}px`, '--y': `${leaving.y}px` }}>
-                  <Cover item={leaving.show} />
-                </div>
-              )}
-              {!current && (
-                <div className="sw-card empty">
-                  {feed.status === 'error' ? (
-                    <p role="alert">{feed.error} <button onClick={() => setStored({ ...feed, status: 'idle' })}>Try again</button></p>
-                  ) : factsError ? (
-                    <p role="alert">The minimum score filter needs MyAnimeList data: {factsError} <button onClick={() => change('min', '')}>Remove filter</button></p>
-                  ) : top || feed.status === 'loading' || wantMore ? (
-                    <p role="status">Shuffling the deck…</p>
-                  ) : feed.more ? (
-                    <p role="status">Nothing new so far. <button onClick={() => setStored({ ...feed, limit: feed.limit + PAGES })}>Keep looking</button></p>
                   ) : (
-                    <p role="status">You reached the end of this deck. Pick another one above.</p>
+                    <>
+                      {why && <p className="sw-why"><Icon name="foryou" /> {why}</p>}
+                      <h3>{current.title}</h3>
+                      <p className="sw-numbers">
+                        {(mean > 0 || current.anilistScore) && <strong><Icon name="star" /> {mean > 0 ? mean.toFixed(2) : `${current.anilistScore}%`}</strong>}
+                        {match >= 50 && <strong className="sw-match">{match}% your taste</strong>}
+                      </p>
+                      <p className="muted">{[current.year, words(current.format), current.episodes && `${current.episodes} eps`, current.studio, current.airing === 'RELEASING' && 'Airing', current.story && KINDS[current.story]].filter(Boolean).join(' · ')}</p>
+                      <p className="sw-genres">{current.genres.slice(0, 4).map((g) => <span key={g} className="tag">{g}</span>)}</p>
+                      <p className="sw-story">{story ?? (extra[current.id] ? 'No description available.' : 'Loading the story…')}</p>
+                      <div className="sw-links">
+                        <button className="link" onClick={() => onDetails(current.id)}>All details</button>
+                        {trailer && <a href={`https://www.youtube.com/watch?v=${trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
+                      </div>
+                    </>
                   )}
                 </div>
-              )}
-              {burst > 0 && <span key={burst} className="sw-burst" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} style={{ '--a': `${i * 30}deg` }} />)}</span>}
-            </div>
-            <div className="sw-actions">
-              <button className="undo" disabled={!history.length} onClick={undo} aria-label="Undo last swipe"><b aria-hidden="true">↺</b><small aria-hidden="true">Undo</small></button>
-              <button className="skip" disabled={!current} onClick={() => swipe('skip')} aria-label="Skip"><b aria-hidden="true">✕</b><small aria-hidden="true">Skip</small></button>
-              <button className="seen" disabled={!current} aria-pressed={rating} onClick={() => setRating((r) => !r)} aria-label="Seen it"><b aria-hidden="true">✓</b><small aria-hidden="true">Seen it</small></button>
-              <button className="add" disabled={!current} onClick={() => swipe('add')} aria-label="Watch later"><b aria-hidden="true">♥</b><small aria-hidden="true">Later</small></button>
-              <button className="more" disabled={!current} onClick={() => onDetails(current.id)} aria-label="Details"><b aria-hidden="true">i</b><small aria-hidden="true">Details</small></button>
-            </div>
+              </article>
+            )}
+            {leaving && (
+              <div key={leaving.n} className={`sw-card leaving ${leaving.kind}`} aria-hidden="true" style={{ '--x': `${leaving.x}px`, '--y': `${leaving.y}px` }}>
+                <div className="sw-poster"><Cover item={leaving.show} /></div>
+              </div>
+            )}
+            {!current && (
+              <div className="sw-card empty">
+                {feed.status === 'error' ? (
+                  <p role="alert">{feed.error} <button onClick={() => setStored({ ...feed, status: 'idle' })}>Try again</button></p>
+                ) : factsError ? (
+                  <p role="alert">The minimum score filter needs MyAnimeList data: {factsError} <button onClick={() => change('min', '')}>Remove filter</button></p>
+                ) : top || feed.status === 'loading' || wantMore ? (
+                  <p role="status">Shuffling the deck…</p>
+                ) : feed.more ? (
+                  <p role="status">Nothing new so far. <button onClick={() => setStored({ ...feed, limit: feed.limit + PAGES })}>Keep looking</button></p>
+                ) : (
+                  <p role="status">You reached the end of this deck. Pick another one above.</p>
+                )}
+              </div>
+            )}
           </div>
 
-          <div className="sw-session">
-            <dl>
-              <div><dd>{count('add')}</dd><dt>saved</dt></div>
-              <div><dd>{count('seen')}</dd><dt>seen</dt></div>
-              <div><dd>{count('skip')}</dd><dt>skipped</dt></div>
-            </dl>
-            <h3>This session’s picks</h3>
-            {!picks.length && <p className="muted">Shows you save or rank land here.</p>}
-            <ul>
-              {picks.slice(0, 12).map((p) => (
-                <li key={p.show.id}>
-                  <button onClick={() => onDetails(p.show.id)} aria-label={`Details of ${p.show.title}`}><Cover item={p.show} /></button>
-                  <span style={{ '--tier': p.color }} aria-hidden="true">{p.kind === 'add' ? '♥' : p.tier ?? '✓'}</span>
-                </li>
-              ))}
-            </ul>
-            {mood.length > 0 && <p className="muted">You’re leaning towards {mood.join(', ')}.</p>}
+          <div className="sw-actions">
+            <button className="skip" disabled={!current} onClick={() => swipe('skip')} aria-label="Skip"><Icon name="x" /><span>Skip</span></button>
+            <button className="seen" disabled={!current} aria-pressed={rating} onClick={() => setRating((r) => !r)} aria-label="Seen it"><Icon name="check" /><span>Seen it</span></button>
+            <button className="add" disabled={!current} onClick={() => swipe('add')} aria-label="Watch later"><Icon name="heart" /><span>Watch later</span></button>
           </div>
-        </div>
+          <div className="sw-foot">
+            <button className="link" disabled={!history.length} onClick={undo} aria-label="Undo last swipe"><Icon name="undo" /> Undo</button>
+            <span className="muted sw-keys">Arrow keys: <Icon name="left" /> skip <Icon name="up" /> seen it <Icon name="right" /> later</span>
+            <span className="muted">{count('add')} saved · {count('seen')} seen · {count('skip')} skipped</span>
+          </div>
+
+          {picks.length > 0 && (
+            <div className="panel sw-session">
+              <h3>This session’s picks</h3>
+              <ul>
+                {picks.slice(0, 12).map((p) => (
+                  <li key={p.show.id}>
+                    <button onClick={() => onDetails(p.show.id)} aria-label={`Details of ${p.show.title}`}><Cover item={p.show} /></button>
+                    <span style={{ '--tier': p.color }} aria-hidden="true">{p.kind === 'add' ? <Icon name="heart" /> : p.tier ?? <Icon name="check" />}</span>
+                  </li>
+                ))}
+              </ul>
+              {mood.length > 0 && <p className="muted">You’re leaning towards {mood.join(', ')}.</p>}
+            </div>
+          )}
+        </>
       )}
     </section>
   );

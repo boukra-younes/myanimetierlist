@@ -8,7 +8,7 @@ export default function MalControls({ item, onEdit }) {
       </select>
       <select aria-label={`MAL score of ${item.title}`} value={item.score} onChange={(e) => onEdit(item.id, { score: Number(e.target.value) })}>
         <option value={0}>No score</option>
-        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>★ {n}</option>)}
+        {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}/10</option>)}
       </select>
     </>
   );

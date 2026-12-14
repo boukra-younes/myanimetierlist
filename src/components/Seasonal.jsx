@@ -8,6 +8,7 @@ import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
 import ShowCard from './ShowCard.jsx';
+import Icon from './Icon.jsx';
 
 const SORTS = {
   popularity: ['Popularity', (a, b) => (b.alPopularity ?? 0) - (a.alPopularity ?? 0)],
@@ -23,10 +24,10 @@ const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', min
 const nextLine = (show) => show.next && until(show.next.at) !== 'aired' && `Ep ${show.next.episode} ${until(show.next.at)}`;
 
 function Actions({ show, mine, saved, onAdd, onLater }) {
-  if (mine) return <span className="tag">✓ {STATUS_LABELS[mine.status] ?? 'In your list'}</span>;
+  if (mine) return <span className="tag"><Icon name="check" /> {STATUS_LABELS[mine.status] ?? 'In your list'}</span>;
   return (
     <>
-      <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? '✓ Saved' : 'Watch later'}</button>
+      <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
       <SeenIt onPick={(status) => onAdd(show, status)} />
     </>
   );
@@ -42,11 +43,11 @@ function Poster({ show, mine, saved, onAdd, onLater, onDetails }) {
           {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
           {nextLine(show) && <span className="countdown">{nextLine(show)}</span>}
         </button>
-        {show.trailer && <span className="rec-tools"><a href={`https://www.youtube.com/watch?v=${show.trailer}`} target="_blank" rel="noreferrer" aria-label={`Trailer of ${show.title}`} title="Trailer">▶</a></span>}
+        {show.trailer && <span className="rec-tools"><a href={`https://www.youtube.com/watch?v=${show.trailer}`} target="_blank" rel="noreferrer" aria-label={`Trailer of ${show.title}`} title="Trailer"><Icon name="play" /></a></span>}
       </div>
       <div className="rec-body">
         <h3 className="rec-title" title={show.title}>{show.title}</h3>
-        <span className="muted rec-meta">{[words(show.format), show.episodes && `${show.episodes} eps`, show.anilistScore && `★ ${show.anilistScore}%`].filter(Boolean).join(' · ')}</span>
+        <span className="muted rec-meta">{[words(show.format), show.episodes && `${show.episodes} eps`, show.anilistScore && `${show.anilistScore}% score`].filter(Boolean).join(' · ')}</span>
         <span className="rec-why">{show.sequelTo ? `Continues ${show.sequelTo}` : [show.studio, ...show.genres.slice(0, 2)].filter(Boolean).join(' · ')}</span>
         <div className="actions"><Actions show={show} mine={mine} saved={saved} onAdd={onAdd} onLater={onLater} /></div>
       </div>
@@ -131,12 +132,12 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
           <dl className="season-stats">{stats.map(([label, n]) => <div key={label}><dd>{n}{label === 'shows' && result.more ? '+' : ''}</dd><dt>{label}</dt></div>)}</dl>
         )}
         <div className="row season-nav">
-          <button onClick={() => go(shiftSeason(at, -1))}>← Previous</button>
+          <button onClick={() => go(shiftSeason(at, -1))}><Icon name="left" /> Previous</button>
           <select value={at.season} onChange={(e) => go({ ...at, season: e.target.value })} aria-label="Season">{SEASONS.map((s) => <option key={s} value={s}>{words(s)}</option>)}</select>
           <select value={at.year} onChange={(e) => go({ ...at, year: Number(e.target.value) })} aria-label="Year">
             {Array.from({ length: Math.max(now.year + 2, at.year) - Math.min(1960, at.year) + 1 }, (_, i) => Math.max(now.year + 2, at.year) - i).map((y) => <option key={y}>{y}</option>)}
           </select>
-          <button onClick={() => go(shiftSeason(at, 1))}>Next →</button>
+          <button onClick={() => go(shiftSeason(at, 1))}>Next <Icon name="right" /></button>
           <button onClick={() => go(now)}>Current season</button>
           <button onClick={() => setRefresh((r) => r + 1)}>Refresh</button>
         </div>

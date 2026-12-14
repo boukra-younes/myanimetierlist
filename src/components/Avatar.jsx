@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
 
 export const Face = ({ user }) => (
   <span className="face" aria-hidden="true">
-    {user?.picture ? <img src={user.picture} alt="" referrerPolicy="no-referrer" /> : (user?.name?.[0]?.toUpperCase() ?? '☺')}
+    {user?.picture ? <img src={user.picture} alt="" referrerPolicy="no-referrer" /> : (user?.name?.[0]?.toUpperCase() ?? <Icon name="user" />)}
   </span>
 );
 

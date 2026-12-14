@@ -6,6 +6,7 @@ import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
+import Icon from './Icon.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -41,7 +42,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
 
   return (
     <Dialog title={title} onClose={onClose} className="full">
-      {trail.length > 1 && <button onClick={() => setTrail((t) => t.slice(0, -1))}>← Back</button>}
+      {trail.length > 1 && <button onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
       <div className="details">
         <div className="poster"><Cover item={{ ...show, title }} /></div>
         <div>
@@ -64,7 +65,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
           {!item && (
             <div className="row">
               <button className="primary" disabled={!data && !watchlist[id]} onClick={() => onLater({ ...show, id, title })}>
-                {watchlist[id] ? '✓ Saved for later' : 'Watch later'}
+                {watchlist[id] ? <><Icon name="check" /> Saved for later</> : 'Watch later'}
               </button>
             </div>
           )}

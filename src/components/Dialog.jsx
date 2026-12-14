@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import Icon from './Icon.jsx';
 
 // Native modal dialog: focus trap and Esc come for free; focus returns to the opener.
 export default function Dialog({ title, onClose, className, children }) {
@@ -11,7 +12,7 @@ export default function Dialog({ title, onClose, className, children }) {
   return (
     <dialog ref={ref} className={className} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={title}>
       <div className="dialog-body">
-        <header><h2>{title}</h2><button onClick={onClose} aria-label="Close">✕</button></header>
+        <header><h2>{title}</h2><button onClick={onClose} aria-label="Close"><Icon name="x" /></button></header>
         {children}
       </div>
     </dialog>
