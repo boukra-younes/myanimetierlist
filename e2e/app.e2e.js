@@ -312,6 +312,29 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   await expect(planned).toHaveCount(0);
 });
 
+test('adding from the details returns to them after the sequel question', async ({ page }) => {
+  const ws = workspace(12, { pooled: 0 });
+  ws.watchlist = { 9001: { id: '9001', title: 'Season One', at: 1, en: true } };
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const named = (id, title) => ({ ...media(id, { title: { romaji: title } }), relations: { edges: [] } });
+    if (query.includes('Media(idMal')) return r.fulfill({ json: { data: { Media: named(variables.id, 'Season One') } } });
+    const found = variables.ids?.includes(9001) ? [{ idMal: 9001, relations: { edges: [{ relationType: 'SEQUEL', node: named(9002, 'Season Two') }] } }] : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /^Plan to Watch/ }).click();
+  await page.locator('.library .entry').getByRole('button', { name: /Season One/ }).first().click();
+  const details = page.getByRole('dialog', { name: 'Season One' });
+  await details.getByLabel('Add to my tier list as').selectOption('completed');
+  const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
+  await expect(dialog).toContainText('Add the sequels and prequels to Plan to Watch?', { timeout: 15_000 });
+  await dialog.getByRole('button', { name: 'No thanks' }).click();
+  await expect(details).toContainText('Completed · Not scored');
+});
+
 test('sign-in screen: guests can continue, and can come back to it from Settings', async ({ page }) => {
   await page.goto('/#welcome');
   await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();

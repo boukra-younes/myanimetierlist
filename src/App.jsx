@@ -166,9 +166,13 @@ function Editor({ auth, onLogout, onSignIn }) {
 
   // Sequels and prequels are looked up after an add, then offered; nothing is added without a yes.
   const [looking, setLooking] = useState([]);
-  const offerRelatives = useCallback(async (root, listId, status, quiet = false) => {
+  // Questions opened from a show's details lead back there, so it can be scored.
+  const returnTo = useRef(new Set());
+  const goBack = (ticket, id) => { if (returnTo.current.delete(ticket)) setDetails(id); };
+  const offerRelatives = useCallback(async (root, listId, status, quiet = false, back = false) => {
     // The question opens at once and fills in; after a swipe it only appears if there is something to ask.
     const ticket = quiet ? null : newId();
+    if (back) returnTo.current.add(ticket);
     if (ticket) { setDetails(null); setRelated((q) => [...q, { ticket, listId, root, status, loading: true }]); }
     else setLooking((l) => [...l, root.title]);
     const settle = (row) => setRelated((q) => (ticket ? q.flatMap((r) => (r.ticket !== ticket ? [r] : row ? [{ ...r, ...row, loading: false }] : [])) : row ? [...q, { listId, root, status, ...row }] : q));
@@ -184,9 +188,10 @@ function Editor({ auth, onLogout, onSignIn }) {
       if (chain.length || choices.length) {
         if (!ticket) setDetails(null);
         settle({ chain, choices });
-      } else { settle(null); if (!quiet) notify(`No new sequels or prequels for “${root.title}”`); }
+      } else { settle(null); goBack(ticket, root.id); if (!quiet) notify(`No new sequels or prequels for “${root.title}”`); }
     } catch {
       settle(null);
+      goBack(ticket, root.id);
       notify(`Could not look up the sequels and prequels of “${root.title}”. Try again in a minute.`, true);
     }
     setLooking((l) => l.filter((t) => t !== root.title));
@@ -222,11 +227,11 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [user, malWriter, dispatch]);
 
   // Add to the board: only shows that were actually started.
-  const addShow = (item, status = 'completed') => {
+  const addShow = (item, status = 'completed', back = false) => {
     if (list.items[item.id]) return notify('Already in this list');
     addToBoard(list.id, [item], status, item.id);
     notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
-    offerRelatives(item, list.id, status);
+    offerRelatives(item, list.id, status, false, back);
   };
 
   const watchLater = useCallback((show, ask = true) => {
@@ -519,7 +524,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
@@ -537,7 +542,7 @@ function Editor({ auth, onLogout, onSignIn }) {
             if (seen.length) addToBoard(related[0].listId, seen.map(toItem), status);
             notify([later.length && `${later.length} added to Plan to Watch`, seen.length && `${seen.length} added to your list`].filter(Boolean).join(', '));
           }}
-          onClose={() => setRelated((q) => q.slice(1))} />
+          onClose={() => { setRelated((q) => q.slice(1)); goBack(related[0].ticket, related[0].root.id); }} />
       )}
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
