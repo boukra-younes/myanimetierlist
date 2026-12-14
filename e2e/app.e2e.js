@@ -344,8 +344,8 @@ test('discover: rankings, search and adding', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Movies' })).toBeVisible();
   await page.getByLabel('Search anime').fill('found');
   await expect(page.locator('.ranking')).toContainText('Found Show');
-  await page.getByRole('button', { name: 'Watch later' }).click();
-  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
+  await page.getByRole('button', { name: 'Watch later' }).first().click();
+  await expect(page.getByRole('button', { name: '✓ Saved' }).first()).toBeVisible();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

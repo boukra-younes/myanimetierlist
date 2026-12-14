@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mergeResults } from '../src/lib/searchRank.js';
 import { anime } from '../server/anime.js';
 
 const get = (query) => new Request(`https://x.test/api/anime?${query}`);
@@ -17,5 +18,15 @@ describe('discover', () => {
   it('refuses bad input', async () => {
     for (const q of ['ranking=nope', 'q=ab', 'ranking=all&offset=-1']) expect((await anime(get(q), env)).status).toBe(400);
     expect((await anime(get('ranking=all'), {})).status).toBe(503);
+  });
+});
+
+describe('search ranking', () => {
+  it('puts the exact name first, under any of its titles, and merges both sources', () => {
+    const mal = [{ id: '2', title: 'Steins;Gate: The Movie', members: 900 }, { id: '1', title: 'Steins;Gate', members: 500 }];
+    const other = [{ id: '1', title: 'Steins;Gate', altTitles: ['シュタインズ・ゲート'] }, { id: '3', title: 'K', alPopularity: 10 }];
+    expect(mergeResults('steins gate', mal, other).map((s) => s.id)).toEqual(['1', '2', '3']);
+    expect(mergeResults('k', [{ id: '4', title: 'K-On!', members: 9999 }], other)[0].id).toBe('3');
+    expect(mergeResults('Shingeki no Kyojin', [{ id: '5', title: 'Attack on Titan', altTitles: ['Shingeki no Kyojin'] }])[0].id).toBe('5');
   });
 });

@@ -111,3 +111,8 @@ export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',
     relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
   }));
 });
+
+export const searchAniList = (text) => cached(`search:${text.toLowerCase()}`, DAY, async () => {
+  const data = await anilist(`query($q:String){Page(perPage:50){media(search:$q,type:ANIME,isAdult:false,sort:SEARCH_MATCH){${CARD} description(asHtml:false)}}}`, { q: text });
+  return data.Page.media.map(toShow).filter(Boolean).map((s) => (s.anilistScore ? { ...s, mean: s.anilistScore / 10 } : s));
+});

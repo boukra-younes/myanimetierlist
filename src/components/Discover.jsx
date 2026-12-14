@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { toItem } from '../lib/anilist.js';
+import { searchAniList, toItem } from '../lib/anilist.js';
+import { mergeResults } from '../lib/searchRank.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
@@ -31,7 +32,7 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState({ shows: [], next: null, loading: true });
   const current = useRef(0);
-  const searching = query.length >= 3;
+  const searching = query.length >= 1;
 
   // Wait for a pause in typing before searching.
   useEffect(() => {
@@ -42,12 +43,28 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
   async function fetchPage(offset) {
     const turn = offset ? current.current : ++current.current;
     setResult((r) => ({ shows: offset ? r.shows : [], next: null, loading: true }));
-    try {
-      const page = await load(searching ? { q: query.slice(0, 64) } : { ranking }, offset);
-      if (turn === current.current) setResult((r) => ({ shows: [...r.shows, ...page.shows], next: page.next, loading: false }));
-    } catch (error) {
-      if (turn === current.current) setResult((r) => ({ ...r, loading: false, error: error.message }));
+    const show = (change) => { if (turn === current.current) setResult(change); };
+    if (!searching) {
+      try {
+        const page = await load({ ranking }, offset);
+        show((r) => ({ shows: [...r.shows, ...page.shows], next: page.next, loading: false }));
+      } catch (error) { show((r) => ({ ...r, loading: false, error: error.message })); }
+      return;
     }
+    // MyAnimeList needs 3 characters; AniList answers shorter titles and fills its gaps.
+    const mal = query.length >= 3 ? load({ q: query.slice(0, 64) }, offset) : Promise.resolve({ shows: [], next: null });
+    let first = [];
+    let failed;
+    try {
+      const page = await mal;
+      first = page.shows;
+      show((r) => ({ shows: offset ? mergeResults(query, r.shows, first) : mergeResults(query, first), next: page.next, loading: !offset }));
+    } catch (error) { failed = error.message; }
+    if (offset) { if (failed) show((r) => ({ ...r, loading: false, error: failed })); return; }
+    try {
+      const other = await searchAniList(query);
+      show((r) => ({ ...r, shows: mergeResults(query, r.shows, other), loading: false }));
+    } catch (error) { show((r) => ({ ...r, loading: false, error: failed ?? (r.shows.length ? undefined : error.message) })); }
   }
   useEffect(() => { fetchPage(0); }, [searching ? query : ranking, searching, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -59,7 +76,6 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
     <div className="discover">
       <h1>Discover</h1>
       <input type="search" className="discover-search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search any anime…" aria-label="Search anime" maxLength={64} />
-      {text.trim() && !searching && <p className="muted">Type at least 3 letters.</p>}
       {!searching && (
         <div className="row" role="group" aria-label="Ranking">
           {Object.entries(RANKINGS).map(([key, label]) => (

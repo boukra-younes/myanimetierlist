@@ -1,14 +1,14 @@
 import { json } from './http.js';
 
 const RANKINGS = ['all', 'airing', 'upcoming', 'tv', 'movie', 'ova', 'special', 'bypopularity', 'favorite'];
-const FIELDS = 'alternative_titles,mean,rank,popularity,num_list_users,media_type,num_episodes,start_season,start_date,genres,studios,synopsis,status';
+const FIELDS = 'alternative_titles,mean,rank,popularity,num_list_users,media_type,num_episodes,start_season,start_date,genres,studios,synopsis,status,nsfw';
 const FORMATS = { tv: 'TV', movie: 'MOVIE', ova: 'OVA', ona: 'ONA', special: 'SPECIAL', tv_special: 'SPECIAL', music: 'MUSIC' };
 const AIRING = { currently_airing: 'RELEASING', finished_airing: 'FINISHED', not_yet_aired: 'NOT_YET_RELEASED' };
 
 // MyAnimeList node -> the show shape the app uses.
 function toShow(n) {
   const en = n.alternative_titles?.en;
-  const show = { id: String(n.id), title: en || n.title, altTitles: en ? [n.title] : [], genres: (n.genres ?? []).map((g) => g.name) };
+  const show = { id: String(n.id), title: en || n.title, altTitles: [...new Set([en && n.title, n.alternative_titles?.ja, ...(n.alternative_titles?.synonyms ?? [])].filter(Boolean))], genres: (n.genres ?? []).map((g) => g.name) };
   const extra = {
     img: n.main_picture?.large ?? n.main_picture?.medium, mean: n.mean, rank: n.rank, members: n.num_list_users,
     format: FORMATS[n.media_type], episodes: n.num_episodes, airing: AIRING[n.status], studio: n.studios?.[0]?.name,
@@ -26,15 +26,17 @@ async function browse(params, env, fetchImpl) {
   if (!Number.isInteger(offset) || offset < 0 || offset > 5000) return json({ error: 'invalid offset' }, 400);
   if (ranking ? !RANKINGS.includes(ranking) : q.length < 3 || q.length > 64) return json({ error: ranking ? 'unknown ranking' : 'type 3 to 64 characters' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
-  const query = new URLSearchParams({ ...(ranking ? { ranking_type: ranking } : { q }), limit: 50, offset, fields: FIELDS });
+  const size = ranking ? 50 : 100;
+  const query = new URLSearchParams({ ...(ranking ? { ranking_type: ranking } : { q }), limit: size, offset, fields: FIELDS, ...(q && !ranking && { nsfw: 'true' }) });
   try {
     const res = await fetchImpl(`https://api.myanimelist.net/v2/anime${ranking ? '/ranking' : ''}?${query}`, {
       headers: { 'x-mal-client-id': env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return json({ error: `MyAnimeList error ${res.status}` }, 502);
     const body = await res.json();
-    const shows = body.data.map(({ node, ranking: place }) => ({ ...toShow(node), ...(place && { position: place.rank }) }));
-    return json({ shows, next: body.paging?.next ? offset + 50 : null });
+    // nsfw=true also brings back ordinary shows MAL marks as borderline; explicit ones are dropped.
+    const shows = body.data.filter(({ node }) => node.nsfw !== 'black').map(({ node, ranking: place }) => ({ ...toShow(node), ...(place && { position: place.rank }) }));
+    return json({ shows, next: body.paging?.next ? offset + size : null });
   } catch {
     return json({ error: 'could not reach MyAnimeList' }, 502);
   }
