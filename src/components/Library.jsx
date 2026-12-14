@@ -64,11 +64,19 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
   const last = useRef(null);
 
   // Plan to Watch lives outside the boards; the Library shows it alongside.
+  // Saved shows carry only a title and cover, so their details are fetched here for sorting and filtering.
+  const [extra, setExtra] = useState({});
+  const bare = Object.keys(watchlist).filter((id) => !board.items[id] && !extra[id]);
+  useEffect(() => {
+    if (!bare.length) return;
+    fetchDetails(bare, (found) => setExtra((e) => ({ ...e, ...found }))).catch(() => {}); // they still sort by title and date
+  }, [bare.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const list = useMemo(() => {
     const planned = Object.values(watchlist).filter((w) => !board.items[w.id])
-      .map((w) => ({ ...w, status: 'plan_to_watch', score: 0, planned: true }));
+      .map((w) => ({ ...extra[w.id], ...w, addedAt: w.at, status: 'plan_to_watch', score: 0, planned: true }));
     return { ...board, items: { ...board.items, ...Object.fromEntries(planned.map((p) => [p.id, p])) }, pool: [...board.pool, ...planned.map((p) => p.id)] };
-  }, [board, watchlist]);
+  }, [board, watchlist, extra]);
   const all = Object.values(list.items);
   const shown = filterItems(list, query, filters, sort, reverse);
   const tierOf = tierOfMap(list);

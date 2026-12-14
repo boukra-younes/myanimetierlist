@@ -34,9 +34,16 @@ export function filterItems(list, query, filters, sort, reverse = false) {
   const count = (k) => all.filter((i) => i[k]).length;
   const popular = count('members') >= count('alPopularity') ? 'members' : 'alPopularity';
   const key = { score: 'score', year: 'year', added: 'addedAt', ranked: 'rankedAt', popularity: popular }[sort];
+  const dir = reverse ? -1 : 1;
   const byTitle = (a, b) => a.title.localeCompare(b.title);
-  const sorted = all.filter(matches).sort(key ? (a, b) => (b[key] ?? 0) - (a[key] ?? 0) || byTitle(a, b) : byTitle);
-  return reverse ? sorted.reverse() : sorted;
+  if (!key) return all.filter(matches).sort((a, b) => dir * byTitle(a, b));
+  // Shows without a value (unscored, unknown year) stay at the end in both directions.
+  return all.filter(matches).sort((a, b) => {
+    const x = a[key] || 0;
+    const y = b[key] || 0;
+    if (!x || !y) return (!x - !y) || dir * byTitle(a, b);
+    return dir * (y - x) || byTitle(a, b);
+  });
 }
 
 export function facets(list) {
