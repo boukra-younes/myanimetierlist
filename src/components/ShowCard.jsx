@@ -9,10 +9,12 @@ export default function ShowCard({ show, inList, watched, onDetails, onAdd, onWa
       <div className="poster small"><Cover item={show} /></div>
       <div className="show-body">
         <h3>{show.title}</h3>
-        <p className="muted">
-          {[words(show.format), show.episodes && `${show.episodes} eps`, show.studio, show.anilistScore && `AniList ${show.anilistScore}%`].filter(Boolean).join(' · ')}
+        <p className="badges">
+          {[words(show.format), show.year, show.episodes && `${show.episodes} eps`, show.anilistScore && `★ AniList ${show.anilistScore}%`].filter(Boolean).map((b) => <span key={b} className="tag">{b}</span>)}
+          {AIRING[show.airing] && <span className="tag">{AIRING[show.airing]}</span>}
+          {inList && <span className="pill">✓ In your list</span>}
         </p>
-        {AIRING[show.airing] && <span className="tag">{AIRING[show.airing]}</span>} {inList && <span className="pill">✓ In your list</span>}
+        {show.studio && <p className="muted">{show.studio}</p>}
         {show.synopsis && <p className="clamp">{show.synopsis}</p>}
         {children}
         <div className="row">

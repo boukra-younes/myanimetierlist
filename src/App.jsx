@@ -3,11 +3,15 @@ import { DENSITIES, emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, ne
 import BoardTools from './components/BoardTools.jsx';
 import Details from './components/Details.jsx';
 import Dialog, { Confirm } from './components/Dialog.jsx';
+import Icon from './components/Icon.jsx';
 import Importer from './components/Importer.jsx';
 import Library from './components/Library.jsx';
 import ListsView from './components/ListsView.jsx';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
+import logoDark from './logos/MyAnimeTierList-Midnight-Neon.svg';
+import logoLight from './logos/MyAnimeTierList-Classic-Violet.svg';
+import logoIcon from './logos/MyAnimeTierList-Classic-Violet-icon.svg';
 import * as api from './lib/account.js';
 import { download } from './lib/download.js';
 import { createMalWriter } from './lib/malWrite.js';
@@ -231,7 +235,7 @@ function Editor({ auth, onLogout }) {
   return (
     <div className="app">
       <header className="top">
-        <strong className="brand">Anime Tier List</strong>
+        <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <label><input type="checkbox" checked={settings.titles} onChange={(e) => setting({ titles: e.target.checked })} /> Show titles</label>
         <label><input type="checkbox" checked={settings.scores} onChange={(e) => setting({ scores: e.target.checked })} /> Show my MAL score</label>
@@ -245,15 +249,19 @@ function Editor({ auth, onLogout }) {
       </header>
 
       <nav aria-label="Sections">
-        <button aria-current={view === 'editor' ? 'page' : undefined} onClick={() => setView('editor')}><b aria-hidden="true">▤</b>Editor</button>
-        <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><b aria-hidden="true">▦</b>Library</button>
-        <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><b aria-hidden="true">◔</b>Statistics</button>
-        <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><b aria-hidden="true">✦</b>For you</button>
-        <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><b aria-hidden="true">❀</b>Seasonal</button>
-        <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><b aria-hidden="true">▶</b>Play</button>
-        <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><b aria-hidden="true">☰</b>My Lists</button>
+        <picture className="brand">
+          <source srcSet={logoLight} media="(prefers-color-scheme: light)" />
+          <img src={logoDark} alt="MyAnimeTierList" />
+        </picture>
+        <button aria-current={view === 'editor' ? 'page' : undefined} onClick={() => setView('editor')}><Icon name="editor" />Editor</button>
+        <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><Icon name="library" />Library</button>
+        <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
+        <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><Icon name="foryou" />For you</button>
+        <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
+        <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
+        <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><Icon name="lists" />My Lists</button>
         <button className="chip" onClick={() => setView('lists')} title="Active list">{list.title}</button>
-        <button className="keys-button" onClick={() => setHelp(true)}><b aria-hidden="true">?</b>Shortcuts</button>
+        <button className="keys-button" onClick={() => setHelp(true)}><Icon name="keys" />Shortcuts</button>
       </nav>
 
       <main>
