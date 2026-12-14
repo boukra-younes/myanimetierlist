@@ -10,7 +10,7 @@ import Icon from './Icon.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
-export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onEdit, onClose }) {
+export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onRelatives, onEdit, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -67,6 +67,11 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
               <button className="primary" disabled={!data && !watchlist[id]} onClick={() => onLater({ ...show, id, title })}>
                 {watchlist[id] ? <><Icon name="check" /> Saved for later</> : 'Watch later'}
               </button>
+            </div>
+          )}
+          {(item || watchlist[id]) && (
+            <div className="row">
+              <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
             </div>
           )}
           <p>

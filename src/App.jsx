@@ -524,7 +524,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (

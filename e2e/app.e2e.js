@@ -333,6 +333,12 @@ test('adding from the details returns to them after the sequel question', async 
   await expect(dialog).toContainText('Add the sequels and prequels to Plan to Watch?', { timeout: 15_000 });
   await dialog.getByRole('button', { name: 'No thanks' }).click();
   await expect(details).toContainText('Completed · Not scored');
+  await details.getByRole('button', { name: 'Find sequels and prequels' }).click();
+  await expect(dialog.getByRole('checkbox', { name: /Season Two/ })).toBeChecked();
+  await dialog.getByRole('button', { name: 'Add 1 selected' }).click();
+  await details.getByRole('button', { name: 'Find sequels and prequels' }).click();
+  await expect(page.getByText('No new sequels or prequels for “Season One”')).toBeVisible();
+  await expect(details).toBeVisible();
 });
 
 test('sign-in screen: guests can continue, and can come back to it from Settings', async ({ page }) => {
