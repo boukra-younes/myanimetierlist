@@ -197,3 +197,40 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await page.getByRole('button', { name: 'Load now' }).click();
   await expect(page.getByText('60 anime')).toBeVisible();
 });
+
+test('library: quick ranking, shift-select, copy, filters, rows and CSV', async ({ page }) => {
+  await seed(page, workspace(300));
+  await page.goto('/');
+  await nav(page, 'My Lists');
+  await page.getByLabel('New list name').fill('Second');
+  await page.getByRole('button', { name: 'Create list' }).click();
+  await page.getByLabel('Active list').selectOption({ label: 'Test list' });
+  await nav(page, 'Library');
+  await expect(page.locator('.library .entry')).toHaveCount(120);
+  await page.locator('.load-more').scrollIntoViewIfNeeded();
+  await expect.poll(() => page.locator('.library .entry').count()).toBeGreaterThan(120);
+
+  const first = page.locator('.library .entry').first();
+  await first.getByRole('combobox', { name: /^Tier of/ }).selectOption({ label: 'F' });
+  await expect(first.getByRole('combobox', { name: /^Tier of/ }).locator('option:checked')).toHaveText('F');
+
+  await page.locator('.library .pick').nth(0).click();
+  await page.locator('.library .pick').nth(3).click({ modifiers: ['Shift'] });
+  await expect(page.getByText('4 selected')).toBeVisible();
+  await page.getByLabel('Copy selected to list').selectOption({ label: 'Second' });
+  await expect(page.getByText('Copied 4 anime to “Second”')).toBeVisible();
+  await page.getByRole('button', { name: 'Deselect all' }).click();
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Score', { exact: true }).selectOption('10');
+  await expect(page.getByText('27 of 300 anime match · average score 10.0')).toBeVisible();
+  await page.getByRole('button', { name: 'Rows' }).click();
+  await page.getByLabel('Group by').selectOption('tier');
+  await expect(page.locator('.group-name').first()).toContainText('S');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
+  expect(file.suggestedFilename()).toBe('Test_list.csv');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

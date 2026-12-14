@@ -350,7 +350,7 @@ function Editor({ auth, onLogout }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{listPicker}{undoRedo}</div>
-            <Library key={list.id} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+            <Library key={list.id} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">

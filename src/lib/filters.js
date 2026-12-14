@@ -7,7 +7,7 @@ export const SORTS = { title: 'Title A–Z', score: 'Score', year: 'Year', added
 
 export const tierOfMap = (list) => new Map(list.tiers.flatMap((t) => t.items.map((id) => [id, t])));
 
-export function filterItems(list, query, filters, sort) {
+export function filterItems(list, query, filters, sort, reverse = false) {
   const tierOf = tierOfMap(list);
   const q = query.trim().toLowerCase();
   const matches = (it) => {
@@ -35,7 +35,8 @@ export function filterItems(list, query, filters, sort) {
   const popular = count('members') >= count('alPopularity') ? 'members' : 'alPopularity';
   const key = { score: 'score', year: 'year', added: 'addedAt', ranked: 'rankedAt', popularity: popular }[sort];
   const byTitle = (a, b) => a.title.localeCompare(b.title);
-  return all.filter(matches).sort(key ? (a, b) => (b[key] ?? 0) - (a[key] ?? 0) || byTitle(a, b) : byTitle);
+  const sorted = all.filter(matches).sort(key ? (a, b) => (b[key] ?? 0) - (a[key] ?? 0) || byTitle(a, b) : byTitle);
+  return reverse ? sorted.reverse() : sorted;
 }
 
 export function facets(list) {
@@ -43,6 +44,8 @@ export function facets(list) {
   return {
     genres: [...new Set(all.flatMap((i) => i.genres ?? []))].sort(),
     years: [...new Set(all.map((i) => i.year).filter(Boolean))].sort((a, b) => b - a),
+    formats: [...new Set(all.map((i) => i.format).filter(Boolean))].sort(),
+    studios: [...new Set(all.map((i) => i.studio).filter(Boolean))].sort(),
   };
 }
 
@@ -53,4 +56,15 @@ export function filterLabel(key, value, list) {
   if (key === 'tier') return value === 'pool' ? 'Unranked' : `Tier ${list.tiers.find((t) => t.id === value)?.name ?? '?'}`;
   if (key === 'ranked') return value === 'yes' ? 'Ranked' : 'Not ranked';
   return value;
+}
+
+/** Spreadsheet export. Cells that could be read as formulas are quoted as text. */
+export function toCSV(list, items) {
+  const tierOf = tierOfMap(list);
+  const cell = (v) => {
+    const text = String(v ?? '');
+    return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  };
+  const rows = items.map((i) => [i.id, i.title, STATUS_LABELS[i.status], i.score || '', tierOf.get(i.id)?.name ?? 'Unranked', i.year, i.format, i.studio, (i.genres ?? []).join('; ')]);
+  return [['MAL id', 'Title', 'Status', 'Score', 'Tier', 'Year', 'Format', 'Studio', 'Genres'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
 }

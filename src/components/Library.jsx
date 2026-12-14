@@ -1,93 +1,180 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../../shared/schema.js';
-import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap } from '../lib/filters.js';
+import { download } from '../lib/download.js';
+import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap, toCSV } from '../lib/filters.js';
 import { fetchDetails } from '../lib/mal.js';
+import { pref } from '../lib/storage.js';
+import { words } from './Details.jsx';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 
-const Entry = memo(function Entry({ item, checked, tierName, tierColor, onToggle, onDetails, onEdit }) {
+const PAGE = 120;
+const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
+const fetching = new Set(); // lists whose details are being loaded
+
+const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit }) {
+  const locked = tiers.find((t) => t.id === tierId)?.locked;
   return (
-    <li className={`entry${checked ? ' selected' : ''}`}>
-      <label>
-        <input type="checkbox" checked={checked} onChange={() => onToggle(item.id)} />
-        <span className="thumb"><Cover item={item} /></span>
-        <span className="name">{item.title}</span>
-      </label>
-      <div className="row">
-        <span className="tag" style={tierColor ? { background: tierColor, color: '#14152a' } : undefined}>{tierName}</span>
-        {onEdit ? <MalControls item={item} onEdit={onEdit} /> : item.score > 0 && <span>★ {item.score}</span>}
-        <button onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>Details</button>
+    <li className={`entry${checked ? ' selected' : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
+      <button className="cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
+        <Cover item={item} />
+        {item.score > 0 && <span className="score">★ {item.score}</span>}
+      </button>
+      <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
+      <div className="info">
+        <strong className="name" title={item.title}>{item.title}</strong>
+        <span className="muted meta">{[item.year, words(item.format), item.studio].filter(Boolean).join(' · ') || STATUS_LABELS[item.status]}</span>
+        <div className="controls">
+          <select className="tier-pick" value={tierId} disabled={locked} aria-label={`Tier of ${item.title}`} onChange={(e) => onMove(item.id, e.target.value)}>
+            {tiers.map((t) => <option key={t.id} value={t.id} disabled={t.locked}>{t.name}</option>)}
+          </select>
+          {onEdit ? <MalControls item={item} onEdit={onEdit} /> : <span className="tag">{STATUS_LABELS[item.status]}</span>}
+        </div>
       </div>
     </li>
   );
 });
 
-export default function Library({ list, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ lists, list, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
-  const [sort, setSort] = useState('title');
+  const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
+  const [reverse, setReverse] = useState(false);
+  const [view, setView] = useState(() => pref.get('lib-view') ?? 'grid');
+  const [group, setGroup] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
   const [checked, setChecked] = useState(() => new Set());
   const [removing, setRemoving] = useState(false);
+  const [malBulk, setMalBulk] = useState(null);
   const [progress, setProgress] = useState('');
+  const more = useRef(null);
+  const last = useRef(null);
 
-  const shown = filterItems(list, query, filters, sort);
+  const all = Object.values(list.items);
+  const shown = filterItems(list, query, filters, sort, reverse);
   const tierOf = tierOfMap(list);
-  const { genres, years } = facets(list);
-  const total = Object.keys(list.items).length;
+  const { genres, years, formats, studios } = facets(list);
   const selected = [...checked].filter((id) => list.items[id]);
   const hidden = selected.length - shown.filter((i) => checked.has(i.id)).length;
-  const missing = Object.values(list.items).filter((i) => !i.genres).map((i) => i.id);
+  const missing = all.filter((i) => !i.genres).map((i) => i.id);
   const open = list.tiers.filter((t) => !t.locked);
   const lockedSelected = selected.filter((id) => tierOf.get(id)?.locked).length;
+  const scored = shown.filter((i) => i.score);
+  const active = Object.entries(filters).filter(([, v]) => v);
+  const otherLists = lists.filter((l) => l.id !== list.id);
 
+  // Stable across moves, so only the moved entry renders again.
+  const tierKey = JSON.stringify(list.tiers.map((t) => [t.id, t.name, !!t.locked]));
+  const tiers = useMemo(() => [...JSON.parse(tierKey).map(([id, name, locked]) => ({ id, name, locked })), { id: 'pool', name: 'Unranked' }], [tierKey]);
+
+  const groupOf = {
+    tier: (i) => tierOf.get(i.id)?.name ?? 'Unranked',
+    status: (i) => STATUS_LABELS[i.status],
+    year: (i) => (i.year ? String(i.year) : 'Year unknown'),
+  }[group];
+  const order = {
+    tier: [...list.tiers.map((t) => t.name), 'Unranked'],
+    status: STATUSES.map((s) => STATUS_LABELS[s]),
+    year: [...years.map(String), 'Year unknown'],
+  }[group];
+  const arranged = groupOf ? [...shown].sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b))) : shown;
+  const visible = arranged.slice(0, limit);
+  const sections = [];
+  for (const item of visible) {
+    const name = groupOf ? groupOf(item) : '';
+    if (sections.at(-1)?.name !== name) sections.push({ name, items: [] });
+    sections.at(-1).items.push(item);
+  }
+
+  useEffect(() => { setLimit(PAGE); }, [query, filters, sort, reverse, group]);
+  useEffect(() => {
+    if (!more.current) return undefined;
+    const watcher = new IntersectionObserver(([e]) => e.isIntersecting && setLimit((n) => n + PAGE), { rootMargin: '600px' });
+    watcher.observe(more.current);
+    return () => watcher.disconnect();
+  }, [limit, shown.length]);
   // Drop ids that no longer exist (removed, or undone).
   useEffect(() => { setChecked((c) => ([...c].every((id) => list.items[id]) ? c : new Set([...c].filter((id) => list.items[id])))); }, [list.items]);
 
-  const [toggle] = useState(() => (id) => setChecked((c) => {
-    const next = new Set(c);
-    if (!next.delete(id)) next.add(id);
-    return next;
+  async function loadDetails() {
+    if (fetching.has(list.id) || !missing.length) return;
+    fetching.add(list.id);
+    setProgress(`Loading details 0 of ${missing.length}…`);
+    try {
+      await fetchDetails(missing, (metaById, done) => {
+        dispatch({ type: 'meta', listId: list.id, metaById });
+        setProgress(`Loading details ${done} of ${missing.length}…`);
+      });
+      setProgress('');
+    } catch (error) { setProgress(''); notify(error.message, true); }
+    fetching.delete(list.id);
+  }
+  // Genres, years and studios load by themselves; the button remains for retrying.
+  useEffect(() => { loadDetails(); }, [missing.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stable handlers that always see the latest render, so entries can stay memoised.
+  const latest = useRef({});
+  latest.current = { visible, act, onDetails };
+  const [handlers] = useState(() => ({
+    toggle(id, shift) {
+      const ids = latest.current.visible.map((i) => i.id);
+      const from = ids.indexOf(last.current);
+      const to = ids.indexOf(id);
+      const range = shift && from >= 0 ? ids.slice(Math.min(from, to), Math.max(from, to) + 1) : [id];
+      last.current = id;
+      setChecked((c) => {
+        const next = new Set(c);
+        const on = !c.has(id);
+        for (const x of range) if (on) next.add(x); else next.delete(x);
+        return next;
+      });
+    },
+    move: (id, to) => latest.current.act({ type: 'move', ids: [id], to }),
+    details: (id) => latest.current.onDetails(id),
   }));
+
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
   const select = (key, label, options) => (
     <label>{label}{' '}
-      <select value={filters[key]} onChange={set(key)}>
+      <select aria-label={label} value={filters[key]} onChange={set(key)}>
         <option value="">Any</option>
         {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
       </select>
     </label>
   );
+  const statusCount = (s) => all.filter((i) => i.status === s).length;
 
-  async function loadDetails() {
-    setProgress(`Fetching 0 of ${missing.length}…`);
-    try {
-      await fetchDetails(missing, (metaById, done) => {
-        dispatch({ type: 'meta', listId: list.id, metaById });
-        setProgress(`Fetching ${done} of ${missing.length}…`);
-      });
-      notify('Details updated');
-    } catch (error) { notify(error.message, true); }
-    setProgress('');
-  }
-
-  const active = Object.entries(filters).filter(([, v]) => v);
   return (
     <>
       <h1>Library</h1>
-      <div className="row">
-        <input ref={searchRef} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
-        <label>Sort{' '}<select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-        {missing.length > 0 && <button onClick={loadDetails} disabled={!!progress}>{progress || `Fetch missing details (${missing.length})`}</button>}
+      <div className="row status-tabs" role="group" aria-label="Status">
+        {[['', 'All', all.length], ...STATUSES.map((s) => [s, STATUS_LABELS[s], statusCount(s)])].filter(([s, , n]) => !s || n).map(([s, label, n]) => (
+          <button key={s} aria-pressed={filters.status === s} className={filters.status === s ? 'primary' : ''} onClick={() => setFilters((f) => ({ ...f, status: s }))}>{label} <span className="n">{n}</span></button>
+        ))}
       </div>
       <div className="row">
-        {select('score', 'Score', [...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])])}
-        {select('status', 'Status', STATUSES.map((s) => [s, STATUS_LABELS[s]]))}
-        {select('genre', 'Genre', genres.map((g) => [g, g]))}
-        {select('year', 'Year', years.map((y) => [String(y), String(y)]))}
-        {select('tier', 'Tier', [...list.tiers.map((t) => [t.id, t.name]), ['pool', 'Unranked']])}
-        {select('ranked', 'Ranked', [['yes', 'Ranked'], ['no', 'Not ranked']])}
+        <input ref={searchRef} type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
+        <button aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters{active.length ? ` (${active.length})` : ''}</button>
+        <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
+        <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order">⇅</button>
+        <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
+        <span className="segmented" role="group" aria-label="Layout">
+          {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
+        </span>
       </div>
+      {showFilters && (
+        <div className="row panel filter-panel">
+          {select('score', 'Score', [...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])])}
+          {select('genre', 'Genre', genres.map((g) => [g, g]))}
+          {select('year', 'Year', years.map((y) => [String(y), String(y)]))}
+          {select('format', 'Format', formats.map((f) => [f, words(f)]))}
+          {select('studio', 'Studio', studios.map((s) => [s, s]))}
+          {select('tier', 'Tier', tiers.map((t) => [t.id, t.name]))}
+          {select('ranked', 'Ranked', [['yes', 'Ranked'], ['no', 'Not ranked']])}
+        </div>
+      )}
       {active.length > 0 && (
         <div className="row">
           {active.map(([k, v]) => <button key={k} className="pill" onClick={() => setFilters((f) => ({ ...f, [k]: '' }))} aria-label={`Remove filter ${filterLabel(k, v, list)}`}>{filterLabel(k, v, list)} ✕</button>)}
@@ -95,36 +182,72 @@ export default function Library({ list, preset, searchRef, act, dispatch, onDeta
         </div>
       )}
 
-      <div className="bulk panel">
-        <div className="row">
+      <div className="row summary">
+        <span className="muted" role="status">{shown.length} of {all.length} anime match{scored.length > 0 && ` · average score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
+        {progress ? <span className="muted" role="status">{progress}</span> : missing.length > 0 && <button onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
+        <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all</button>
+        <button disabled={!shown.length} onClick={() => onDetails(shown[Math.floor(Math.random() * shown.length)].id)}>Surprise me</button>
+        <button disabled={!shown.length} onClick={() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown))}>Export CSV</button>
+      </div>
+      {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
+
+      {sections.map((s) => (
+        <section key={s.name || 'all'}>
+          {s.name && <h2 className="group-name">{s.name} <span className="muted">{arranged.filter((i) => groupOf(i) === s.name).length}</span></h2>}
+          <ul className={`library ${view}`}>
+            {s.items.map((item) => {
+              const tier = tierOf.get(item.id);
+              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} />;
+            })}
+          </ul>
+        </section>
+      ))}
+      {shown.length > limit && <button ref={more} className="load-more" onClick={() => setLimit((n) => n + PAGE)}>Show more ({shown.length - limit} left)</button>}
+
+      {selected.length > 0 && (
+        <div className="bulk" role="group" aria-label="Selected anime">
           <strong role="status">{selected.length} selected{hidden > 0 ? ` (${hidden} hidden by filters)` : ''}</strong>
-          <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all visible</button>
-          <button disabled={!shown.length} onClick={() => setChecked((c) => {
-            const next = new Set(c);
-            for (const { id } of shown) if (!next.delete(id)) next.add(id);
-            return next;
-          })}>Invert selection</button>
-          <button disabled={!selected.length} onClick={() => setChecked(new Set())}>Deselect all</button>
-        </div>
-        <div className="row">
-          <select value="" disabled={!selected.length} aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: selected, to: e.target.value })}>
+          <select value="" aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: selected, to: e.target.value })}>
             <option value="" disabled>Move to tier…</option>
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            <option value="pool">Unranked</option>
           </select>
-          <button disabled={!selected.length} onClick={() => act({ type: 'move', ids: selected, to: 'pool' })}>Return to unranked</button>
-          <button className="danger" disabled={selected.length === lockedSelected} onClick={() => setRemoving(true)}>Remove from list</button>
-          {lockedSelected > 0 && <span className="muted">{lockedSelected} in locked tiers will not change</span>}
+          {otherLists.length > 0 && (
+            <select value="" aria-label="Copy selected to list" onChange={(e) => {
+              dispatch({ type: 'board', listId: e.target.value, action: { type: 'addItems', items: selected.map((id) => ({ ...list.items[id], addedAt: undefined, rankedAt: undefined })) } });
+              notify(`Copied ${selected.length} anime to “${otherLists.find((l) => l.id === e.target.value).title}”`);
+            }}>
+              <option value="" disabled>Copy to list…</option>
+              {otherLists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
+            </select>
+          )}
+          {onEdit && (
+            <>
+              <select value="" aria-label="Set MAL status of selected" onChange={(e) => setMalBulk({ status: e.target.value })}>
+                <option value="" disabled>Set status…</option>
+                {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
+              </select>
+              <select value="" aria-label="Set MAL score of selected" onChange={(e) => setMalBulk({ score: Number(e.target.value) })}>
+                <option value="" disabled>Set score…</option>
+                {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map((n) => <option key={n} value={n}>{n || 'No score'}</option>)}
+              </select>
+            </>
+          )}
+          <button className="danger" disabled={selected.length === lockedSelected} onClick={() => setRemoving(true)}>Remove</button>
+          <button onClick={() => setChecked(new Set())}>Deselect all</button>
+          {lockedSelected > 0 && <span className="muted">{lockedSelected} in locked tiers will not move or be removed</span>}
         </div>
-      </div>
+      )}
 
-      <p className="muted" role="status">{shown.length} of {total} anime match</p>
-      {!shown.length && <p>{total ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
-      <ul className="library">
-        {shown.map((item) => (
-          <Entry key={item.id} item={item} checked={checked.has(item.id)} tierName={tierOf.get(item.id)?.name ?? 'Unranked'} tierColor={tierOf.get(item.id)?.color} onToggle={toggle} onDetails={onDetails} onEdit={onEdit} />
-        ))}
-      </ul>
-
+      {malBulk && (
+        <Dialog title={`Change ${selected.length} anime on MyAnimeList?`} onClose={() => setMalBulk(null)}>
+          <p>{malBulk.status ? `Status becomes “${STATUS_LABELS[malBulk.status]}”.` : `Score becomes ${malBulk.score || 'empty'}.`} This edits your real list and Undo does not reverse it.</p>
+          <div className="row end">
+            <button onClick={() => setMalBulk(null)}>Cancel</button>
+            <button className="primary" onClick={() => { selected.forEach((id) => onEdit(id, malBulk)); setMalBulk(null); }}>Change them</button>
+          </div>
+        </Dialog>
+      )}
       {removing && (
         <Dialog title={`Remove ${selected.length - lockedSelected} anime?`} onClose={() => setRemoving(false)}>
           <ul className="scroll">{selected.filter((id) => !tierOf.get(id)?.locked).map((id) => <li key={id}>{list.items[id].title}</li>)}</ul>
