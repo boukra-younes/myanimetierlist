@@ -17,7 +17,7 @@ export function createMalWriter({ post, current, apply, notify }) {
       entry.pending.shift();
       const later = Object.assign({}, ...entry.pending);
       if (res.status === 200) {
-        const saved = { status: res.body.status ?? patch.status, score: res.body.score ?? patch.score };
+        const saved = { status: res.body.status ?? patch.status, score: res.body.score ?? patch.score, progress: res.body.progress ?? patch.progress };
         for (const k of Object.keys(saved)) if (saved[k] === undefined) delete saved[k];
         entry.good = spread({ ...current(id), ...entry.good }, saved);
         if (res.body.existing) apply(id, spread(current(id), { ...saved, ...later }));

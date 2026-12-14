@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
+import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
+import { episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
+import { episodes } from '../server/episodes.js';
+import { sanitizeItem } from '../shared/schema.js';
+import { initState, storeReducer } from '../src/lib/store.js';
+import { emptyWorkspace } from '../shared/schema.js';
+
+describe('milestones', () => {
+  it('uses quarters for a season and hundreds for a long show', () => {
+    expect(milestones(28).map((m) => [m.at, m.label])).toEqual([[7, 'Quarter'], [14, 'Halfway'], [21, 'Three quarters'], [28, 'Finale']]);
+    expect(milestones(1122, 487).slice(0, 3).map((m) => m.at)).toEqual([100, 200, 300]);
+    expect(milestones(1122, 487).at(-1)).toEqual({ at: 1122, label: 'Finale' });
+    expect(nextMilestone(1122, 487)).toEqual({ at: 500, label: '500 episodes' });
+    // Still airing with no count: the next hundred.
+    expect(nextMilestone(0, 1130)).toEqual({ at: 1200, label: '1200 episodes' });
+    expect(milestones(2).map((m) => m.at)).toEqual([1, 2]);
+  });
+
+  it('dates milestones passed now, and leaves the date unknown for ones passed before tracking', () => {
+    const now = 1000;
+    expect(stamp({}, { episodes: 12, progress: 7 }, now)).toEqual({ 3: 0, 6: 0 });
+    expect(stamp({ progress: 5, marks: { 3: 0 } }, { episodes: 12, progress: 6 }, now)).toEqual({ 3: 0, 6: 1000 });
+    expect(stamp({ progress: 6, marks: { 3: 0, 6: 1000 } }, { episodes: 12, progress: 4 }, now)).toEqual({ 3: 0 });
+  });
+
+  it('keeps progress and its dates through the store and saving', () => {
+    const ws = emptyWorkspace();
+    const list = Object.values(ws.lists)[0];
+    list.items['5'] = { id: '5', title: 'A', status: 'watching', score: 0, progress: 5, episodes: 12 };
+    list.pool.push('5');
+    const s = storeReducer(initState(ws), { type: 'malEntry', id: '5', byList: { [list.id]: { progress: 6 } } });
+    const item = s.ws.lists[list.id].items['5'];
+    expect(item.progress).toBe(6);
+    expect(item.marks['6']).toBeGreaterThan(0);
+    expect(sanitizeItem(item, '5')).toMatchObject({ progress: 6, episodes: 12, marks: item.marks });
+  });
+});
+
+describe('spoilers', () => {
+  const seasons = bySeason([[1, 1, 8, 10, 'a', 't1'], [1, 2, 8.5, 10, 'b', 't2'], [2, 1, 9, 10, 'c', 't3'], [2, 2, null, 0, 'd', 't4']]);
+  it('counts watched episodes from the season MAL links to', () => {
+    const seen = seenTest(seasons, { status: 'watching', progress: 1 }, 2);
+    expect([seen(1, 2), seen(2, 1), seen(2, 2)]).toEqual([true, true, false]);
+    expect(hereOf(seasons, { status: 'watching' }, seen)).toMatchObject({ season: 2, n: 1 });
+  });
+  it('counts from the start when MAL has the whole series as one entry', () => {
+    const seen = seenTest(seasons, { status: 'watching', progress: 3 }, null);
+    expect([seen(1, 1), seen(2, 1), seen(2, 2)]).toEqual([true, true, false]);
+  });
+  it('shows a finished season and hides everything for a show not started', () => {
+    expect(seenTest(seasons, { status: 'completed' }, 1)(2, 1)).toBe(false);
+    expect(seenTest(seasons, { status: 'completed' }, 1)(1, 2)).toBe(true);
+    expect(seenTest(seasons, null, 1)(1, 1)).toBe(false);
+  });
+});
+
+describe('IMDb sync', () => {
+  it('reads the MAL to IMDb list, with seasons', () => {
+    expect(mappingRows([
+      { mal_id: 40852, imdb_id: ['tt9679542'], season: { tvdb: 2, tmdb: 2 } },
+      { mal_id: 21, imdb_id: ['tt0388629'] },
+      { mal_id: 1, imdb_id: 'bad' }, { imdb_id: ['tt1'] },
+    ])).toEqual([{ mal_id: 40852, imdb: 'tt9679542', season: 2 }, { mal_id: 21, imdb: 'tt0388629', season: null }]);
+  });
+  it('keeps only episodes of known series, numbered', () => {
+    const parents = new Set(['tt9']);
+    expect(episodeLine('tt1\ttt9\t2\t5', parents)).toEqual({ imdb: 'tt1', parent: 'tt9', season: 2, episode: 5 });
+    expect(episodeLine('tt1\ttt8\t2\t5', parents)).toBeNull();
+    expect(episodeLine('tt1\ttt9\t\\N\t\\N', parents)).toBeNull();
+  });
+  it('keeps one row per episode number, the most voted', () => {
+    const rows = unique([{ parent: 'p', season: 1, episode: 1, votes: 3, imdb: 'a' }, { parent: 'p', season: 1, episode: 1, votes: 9, imdb: 'b' }]);
+    expect(rows.map((r) => r.imdb)).toEqual(['b']);
+  });
+});
+
+describe('/api/episodes', () => {
+  const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+  const fake = (tables) => async (url) => {
+    const table = new URL(url).pathname.split('/').pop();
+    return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
+  };
+  it('returns the series with its episodes', async () => {
+    const res = await episodes(new Request('https://x/api/episodes?id=40852'), env, fake({
+      mal_imdb: [{ imdb: 'tt9679542', season: 2 }],
+      imdb_series: [{ title: 'Dr. Stone', updated_at: '2026-12-14T00:00:00Z' }],
+      imdb_episodes: [{ season: 0, episode: 1, rating: 7 }, { season: 1, episode: 1, imdb: 'tt1', title: 'Stone World', rating: 8.4, votes: 900 }],
+    }));
+    expect(await res.json()).toMatchObject({ found: true, season: 2, title: 'Dr. Stone', episodes: [[1, 1, 8.4, 900, 'Stone World', 'tt1']] });
+  });
+  it('says when a show is not linked, and refuses a bad id', async () => {
+    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, fake({}))).json()).toEqual({ found: false });
+    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, fake({}))).status).toBe(400);
+    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, fake({}))).status).toBe(503);
+  });
+});

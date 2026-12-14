@@ -261,3 +261,24 @@ export async function getSeriesRecords(ids, onProgress = () => {}) {
   }
   return new Map(seriesMemo);
 }
+
+/** For shows being watched: episode count and the next episode to air. { id: { episodes, next: { episode, at } } } */
+export const getAiring = (ids) => cached(`airing1:${[...ids].sort().join(',')}`, 3 * 3600 * 1000, async () => {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 50) {
+    const data = await anilist('query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal episodes nextAiringEpisode{airingAt episode}}}}', { ids: ids.slice(i, i + 50).map(Number) });
+    for (const m of data.Page.media) {
+      if (!m.idMal) continue;
+      const next = m.nextAiringEpisode;
+      out[String(m.idMal)] = { episodes: m.episodes ?? null, next: next ? { episode: next.episode, at: next.airingAt * 1000 } : null };
+    }
+  }
+  return out;
+});
+
+/** IMDb episode ratings, from this app's server. */
+export const getEpisodeRatings = (id) => cached(`imdb1:${id}`, 12 * 3600 * 1000, async () => {
+  const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
+  return res.json();
+});

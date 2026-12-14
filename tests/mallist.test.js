@@ -27,11 +27,18 @@ describe('/api/mallist', () => {
   it('writes the change with the user token', async () => {
     const f = vi.fn(async () => reply({ status: 'completed', score: 9 }));
     const res = await mallist(req({ id: '5', status: 'completed', score: 9 }), env, f);
-    expect(await res.json()).toEqual({ status: 'completed', score: 9 });
+    expect(await res.json()).toEqual({ status: 'completed', score: 9, progress: 0 });
     const [url, init] = f.mock.calls[0];
     expect(url).toBe('https://api.myanimelist.net/v2/anime/5/my_list_status');
     expect([init.method, init.headers.authorization, String(init.body)]).toEqual(['PATCH', 'Bearer a1', 'status=completed&score=9']);
     expect(res.headers.get('set-cookie')).toBeNull();
+  });
+  it('sends the episode count, and refuses a bad one', async () => {
+    const f = vi.fn(async () => reply({ status: 'watching', score: 0, num_episodes_watched: 8 }));
+    const res = await mallist(req({ id: '5', progress: 8 }), env, f);
+    expect(await res.json()).toEqual({ status: 'watching', score: 0, progress: 8 });
+    expect(String(f.mock.calls[0][1].body)).toBe('num_watched_episodes=8');
+    expect((await mallist(req({ id: '5', progress: -1 }), env, f)).status).toBe(400);
   });
   it('refreshes once on 401 and keeps the new tokens even if the change fails', async () => {
     const f = vi.fn(async (url, init) => {

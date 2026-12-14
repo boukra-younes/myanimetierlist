@@ -52,6 +52,12 @@ export function sanitizeItem(raw, key) {
   if (Array.isArray(raw.altTitles)) item.altTitles = raw.altTitles.filter((g) => typeof g === 'string').slice(0, 10).map((g) => g.slice(0, LIMITS.itemTitle));
   for (const k of ['format', 'studio']) if (typeof raw[k] === 'string') item[k] = raw[k].slice(0, 80);
   for (const k of ['year', 'members', 'alPopularity', 'addedAt', 'rankedAt']) if (Number.isFinite(raw[k])) item[k] = raw[k];
+  // Episodes watched, the episode count, and when each milestone was passed (0 = before it was tracked).
+  for (const k of ['progress', 'episodes']) if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= 5000) item[k] = raw[k];
+  if (isObj(raw.marks)) {
+    const marks = Object.entries(raw.marks).filter(([k, t]) => /^\d{1,4}$/.test(k) && Number.isFinite(t)).slice(0, 60);
+    if (marks.length) item.marks = Object.fromEntries(marks);
+  }
   if (raw.en === true) item.en = true; // the title has been checked for an English name
   return item;
 }

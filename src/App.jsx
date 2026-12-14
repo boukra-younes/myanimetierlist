@@ -12,6 +12,7 @@ import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
+import Watching from './components/Watching.jsx';
 import { moveSeries, seriesBoard } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
@@ -91,6 +92,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   // One card per series: on the board it is a list setting, in the Library a preference of this device.
   const [libSeries, setLibSeries] = useState(() => pref.get('lib-series') === '1');
   const [seriesOpen, setSeriesOpen] = useState(null); // an id of the series to show
+  const [finished, setFinished] = useState(null); // a show whose last episode was just counted
   const grouped = !!list.settings.series;
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
   const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen);
@@ -152,7 +154,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   wsRef.current = ws;
   const [malWriter] = useState(() => createMalWriter({
     post: api.writeMal,
-    current: (id) => Object.fromEntries(Object.values(wsRef.current.lists).filter((l) => l.items[id]).map((l) => [l.id, { status: l.items[id].status, score: l.items[id].score }])),
+    current: (id) => Object.fromEntries(Object.values(wsRef.current.lists).filter((l) => l.items[id]).map((l) => [l.id, { status: l.items[id].status, score: l.items[id].score, progress: l.items[id].progress }])),
     apply: (id, byList) => {
       const action = { type: 'malEntry', id, byList };
       wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, action).ws; // visible before the next render
@@ -489,6 +491,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               </p>
             )}
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
+            <Watching list={list} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
             <div className="row toolbar">
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
@@ -550,6 +553,15 @@ function Editor({ auth, onLogout, onSignIn }) {
       </main>
 
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {finished && (
+        <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
+          <p>Mark it Completed on MyAnimeList? You can score it next.</p>
+          <div className="row end">
+            <button onClick={() => setFinished(null)}>Not yet</button>
+            <button className="primary" onClick={() => { editMal(finished.id, { status: 'completed' }); setDetails(finished.id); setFinished(null); }}>Mark Completed</button>
+          </div>
+        </Dialog>
+      )}
       {seriesOpen && (() => {
         const group = series?.groupOf.get(seriesOpen) ?? seriesOpen;
         const infoOf = (id) => list.items[id] ?? { ...ws.watchlist[id], status: 'plan_to_watch', score: 0, planned: true };

@@ -1,6 +1,15 @@
 // Workspace reducer: the tier list, its undo/redo, and the shelves.
 import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch, combineLists } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
+import { stamp } from './milestones.js';
+
+// Applies a MAL patch, dating any episode milestone it passes.
+const patched = (item, patch, now) => {
+  const next = { ...item, ...patch };
+  const marks = stamp(item, next, now);
+  if (marks) next.marks = marks; else delete next.marks;
+  return next;
+};
 
 // The previous name stays searchable.
 const retitle = (item, title) => ({ title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].filter((t) => t !== title).slice(0, 10) });
@@ -85,7 +94,7 @@ export function storeReducer(state, action, now = Date.now()) {
         const l = lists[listId];
         const item = l?.items[action.id];
         if (!item || !Object.entries(patch).some(([k, v]) => item[k] !== v)) continue;
-        lists[listId] = { ...l, items: { ...l.items, [action.id]: { ...item, ...patch } }, updatedAt: now };
+        lists[listId] = { ...l, items: { ...l.items, [action.id]: patched(item, patch, now) }, updatedAt: now };
         changed = true;
       }
       return changed ? { ws: { ...ws, lists }, history } : state;
@@ -102,8 +111,9 @@ export function storeReducer(state, action, now = Date.now()) {
         for (const [id, it] of Object.entries(items)) {
           const mal = incoming.get(id);
           if (!mal || skip.has(id)) continue;
-          const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }), ...(mal.en && it.title !== mal.title && retitle(it, mal.title)) };
-          if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) { items[id] = { ...it, ...patch }; touched = true; }
+          const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }), ...(mal.en && it.title !== mal.title && retitle(it, mal.title)),
+            ...(mal.progress !== undefined && { progress: mal.progress }), ...(mal.episodes && { episodes: mal.episodes }) };
+          if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) { items[id] = patched(it, patch, now); touched = true; }
         }
         const statuses = action.targets[l.id];
         const added = [];
@@ -113,7 +123,8 @@ export function storeReducer(state, action, now = Date.now()) {
           for (const [id, mal] of incoming) {
             if (room <= 0) break;
             if (items[id] || excluded.has(id) || mal.status === 'plan_to_watch' || !statuses.includes(mal.status)) continue;
-            items[id] = { ...mal, addedAt: now };
+            items[id] = patched({ ...mal, progress: undefined }, { progress: mal.progress }, now);
+            items[id].addedAt = now;
             added.push(id);
             room -= 1;
           }

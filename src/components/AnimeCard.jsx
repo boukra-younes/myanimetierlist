@@ -20,6 +20,7 @@ function AnimeCard({ item, selected, showTitle, showScore }) {
       {showScore && item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
       {item.parts > 1 && <span className="parts" title={`${item.parts} parts`}><Icon name="cards" /> {item.parts}</span>}
       {showTitle && item.img && <span className="title">{item.title}</span>}
+      {item.status === 'watching' && item.episodes > 0 && <span className="card-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, ((item.progress ?? 0) / item.episodes) * 100)}%` }} /></span>}
       {selected && <span className="tick" aria-hidden="true"><Icon name="check" /></span>}
     </button>
   );

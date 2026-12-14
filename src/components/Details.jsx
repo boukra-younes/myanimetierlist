@@ -7,6 +7,8 @@ import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
+import EpisodeRatings from './EpisodeRatings.jsx';
+import { Timeline } from './Watching.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -80,6 +82,8 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
           </p>
         </div>
       </div>
+      {item && item.status !== 'plan_to_watch' && <Timeline item={item} />}
+      {!['MOVIE', 'MUSIC'].includes(show.format) && <EpisodeRatings key={id} id={id} item={item} />}
       <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
       {info.status === 'loading' && <p role="status">Loading details…</p>}
       {info.status === 'error' && <p role="alert">{info.error} <button onClick={() => setAttempt((a) => a + 1)}>Retry</button></p>}

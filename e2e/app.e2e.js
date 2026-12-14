@@ -642,3 +642,53 @@ test('one card per series: movies join, the score counts only the main story, ea
   await page.getByRole('button', { name: 'See all parts' }).click();
   await expect(page.getByRole('dialog', { name: 'Show 1' })).toContainText('Movies and extras');
 });
+
+test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
+  const items = [
+    { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },
+    { id: '5001', title: 'Just Started', status: 'watching', score: 0, progress: 1, episodes: 3 },
+    { id: '5002', title: 'Finished Show', status: 'completed', score: 8 },
+  ];
+  const writes = [];
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { items, next: null } }));
+  await page.route('**/api/mallist', (r) => {
+    const body = r.request().postDataJSON();
+    writes.push(body);
+    return r.fulfill({ json: { status: body.status ?? 'watching', score: 0, progress: body.progress ?? 12 } });
+  });
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
+    found: true, imdb: 'tt1', season: 1, title: 'Just Started', updatedAt: '2026-12-14T06:00:00Z',
+    episodes: [[1, 1, 8.4, 900, 'Pilot', 'tt11'], [1, 2, 9.1, 800, 'Twist', 'tt12'], [1, 3, null, 0, null, 'tt13']],
+  } }));
+  await page.goto('/');
+  const strip = page.getByRole('region', { name: 'Currently watching' });
+  const done = strip.getByRole('article', { name: 'Almost Done' });
+  await expect(done).toContainText('Episode 11 of 12');
+  await expect(done).toContainText('Finale in 1');
+
+  await done.getByRole('button', { name: '+1 episode' }).click();
+  const finish = page.getByRole('dialog', { name: 'You finished “Almost Done”' });
+  await expect(finish).toBeVisible();
+  await expect(done).toContainText('Episode 12 of 12');
+  await finish.getByRole('button', { name: 'Mark Completed' }).click();
+  await expect(page.getByRole('dialog', { name: 'Almost Done' })).toBeVisible();
+  await expect.poll(() => writes).toEqual([{ id: '5000', progress: 12, onlyIfMissing: false }, { id: '5000', status: 'completed', onlyIfMissing: false }]);
+  await page.getByRole('dialog', { name: 'Almost Done' }).getByRole('button', { name: 'Close' }).click();
+  await expect(strip.getByRole('article', { name: 'Almost Done' })).toHaveCount(0);
+
+  await strip.getByRole('article', { name: 'Just Started' }).getByRole('button', { name: 'Details', exact: true }).click();
+  const details = page.getByRole('dialog', { name: 'Just Started' });
+  const ratings = details.getByRole('region', { name: 'Episode ratings' });
+  await expect(details.getByRole('region', { name: 'Milestones' })).toContainText('1 of 3 episodes');
+  await expect(ratings.getByLabel('Season 1 episode 1, 8.4 from 900 votes')).toHaveText('8.4');
+  await expect(ratings.getByLabel('Season 1 episode 2, hidden')).toHaveText('');
+  await expect(ratings).toContainText('2 episodes you have not watched are hidden.');
+  await ratings.getByRole('button', { name: 'Show all' }).click();
+  await expect(ratings.getByLabel('Season 1 episode 2, 9.1 from 800 votes')).toHaveText('9.1');
+  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on IMDb yet')).toHaveText('–');
+  await ratings.getByRole('button', { name: 'Line' }).click();
+  await expect(ratings.getByRole('img', { name: 'Episode ratings across the series' })).toBeVisible();
+  await expect(ratings).toContainText('Information courtesy of IMDb');
+});

@@ -1,5 +1,5 @@
 // Changes the logged-in person's own MyAnimeList entry (status / score).
-// POST /api/mallist { id, status?, score?, onlyIfMissing? }
+// POST /api/mallist { id, status?, score?, progress?, onlyIfMissing? }
 import { STATUSES } from '../shared/schema.js';
 import { json, sameSite } from './http.js';
 import { EXPIRED, malSession } from './maltoken.js';
@@ -17,11 +17,12 @@ export async function mallist(request, env, fetchImpl = fetch) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON' }, 400); }
-  const { id, status, score, onlyIfMissing, remove } = body ?? {};
+  const { id, status, score, progress, onlyIfMissing, remove } = body ?? {};
   if (typeof id !== 'string' || !/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
   if (status !== undefined && !STATUSES.includes(status)) return json({ error: 'bad status' }, 400);
   if (score !== undefined && !(Number.isInteger(score) && score >= 0 && score <= 10)) return json({ error: 'bad score' }, 400);
-  if (!remove && status === undefined && score === undefined) return json({ error: 'nothing to change' }, 400);
+  if (progress !== undefined && !(Number.isInteger(progress) && progress >= 0 && progress <= 5000)) return json({ error: 'bad episode count' }, 400);
+  if (!remove && status === undefined && score === undefined && progress === undefined) return json({ error: 'nothing to change' }, 400);
 
   const { call, reply } = mal;
 
@@ -52,11 +53,12 @@ export async function mallist(request, env, fetchImpl = fetch) {
     const form = new URLSearchParams();
     if (status !== undefined) form.set('status', status);
     if (score !== undefined) form.set('score', String(score));
+    if (progress !== undefined) form.set('num_watched_episodes', String(progress));
     const res = await call(`${API}/${id}/my_list_status`, { method: 'PATCH', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form });
     if (res.status === 401) return reply({ error: EXPIRED }, 401);
     if (!res.ok) return reply({ error: `MyAnimeList refused the change (${res.status})` }, 502);
     const saved = await res.json();
-    return reply({ status: saved.status, score: saved.score ?? 0 });
+    return reply({ status: saved.status, score: saved.score ?? 0, progress: saved.num_episodes_watched ?? 0 });
   } catch {
     return reply({ error: 'could not reach MyAnimeList' }, 502);
   }

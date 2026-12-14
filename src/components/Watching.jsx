@@ -1,0 +1,113 @@
+import { useEffect, useState } from 'react';
+import { getAiring } from '../lib/anilist.js';
+import { milestones, nextMilestone } from '../lib/milestones.js';
+import { Cover } from './AnimeCard.jsx';
+import Icon from './Icon.jsx';
+
+const inDays = (at) => {
+  const hours = Math.max(0, Math.round((at - Date.now()) / 3600000));
+  return hours < 24 ? (hours <= 1 ? 'within the hour' : `in ${hours} hours`) : `in ${Math.round(hours / 24)} days`;
+};
+
+/** Where a watched show stands: progress, episode count (MAL, else AniList) and what airs next. */
+export function standing(item, airing) {
+  const episodes = item.episodes || airing?.episodes || 0;
+  const progress = item.progress ?? 0;
+  const next = airing?.next;
+  const caughtUp = !!next && progress >= next.episode - 1;
+  const done = !!episodes && progress >= episodes;
+  return { episodes, progress, next, caughtUp, done };
+}
+
+function WatchCard({ item, airing, onEdit, onDetails, onFinished }) {
+  const { episodes, progress, next, caughtUp, done } = standing(item, airing);
+  const marks = milestones(episodes, progress).filter((m) => m.at !== episodes);
+  const reached = marks.filter((m) => m.at <= progress).slice(-2);
+  const ahead = nextMilestone(episodes, progress);
+  const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
+  return (
+    <article className="watch" aria-label={item.title}>
+      <button className="watch-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}><Cover item={item} /></button>
+      <div className="watch-body">
+        <strong className="watch-title" title={item.title}>{item.title}</strong>
+        <span className="muted watch-count">Episode {progress}{episodes ? ` of ${episodes}` : ''}{next ? (caughtUp ? ' · caught up' : ' · airing') : ''}</span>
+        {episodes > 0 && (
+          <div className="watch-bar" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label={`${item.title} progress`}>
+            <i style={{ width: `${share}%` }} />
+            {episodes <= 100 && marks.map((m) => <b key={m.at} style={{ left: `${(m.at / episodes) * 100}%` }} />)}
+          </div>
+        )}
+        <div className="watch-chips">
+          {reached.map((m) => <span key={m.at} className="chip got"><Icon name="check" /> {m.label}</span>)}
+          {ahead && !done && <span className="chip">{ahead.label === 'Finale' ? 'Finale' : ahead.label} in {ahead.at - progress}</span>}
+          {caughtUp && next && <span className="chip"><Icon name="seasonal" /> Episode {next.episode} {inDays(next.at)}</span>}
+        </div>
+        <div className="row watch-actions">
+          {onEdit && (
+            <button className="primary" disabled={caughtUp || done} title={caughtUp ? 'The next episode has not aired yet' : undefined}
+              onClick={() => { onEdit(item.id, { progress: progress + 1 }); if (episodes && progress + 1 >= episodes) onFinished(item); }}>
+              +1 episode
+            </button>
+          )}
+          <button onClick={() => onDetails(item.id)}>Details</button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Shows being watched, with their progress and milestones. */
+export default function Watching({ list, onEdit, onDetails, onFinished }) {
+  const shows = Object.values(list.items).filter((i) => i.status === 'watching')
+    .sort((a, b) => (b.progress ?? 0) / (b.episodes || 1e4) - (a.progress ?? 0) / (a.episodes || 1e4) || a.title.localeCompare(b.title));
+  const ids = shows.map((s) => s.id);
+  const [airing, setAiring] = useState({});
+  useEffect(() => {
+    if (!ids.length) return undefined;
+    let live = true;
+    getAiring(ids).then((a) => live && setAiring(a), () => {}); // without AniList the MAL counts still show
+    return () => { live = false; };
+  }, [ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!shows.length) return null;
+  return (
+    <section className="panel watching" aria-label="Currently watching">
+      <h2>Currently watching <span className="muted">{shows.length}</span></h2>
+      {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
+      <div className="watch-strip">
+        {shows.map((item) => <WatchCard key={item.id} item={item} airing={airing[item.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />)}
+      </div>
+    </section>
+  );
+}
+
+const day = (t) => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** The milestones of one show, in its details: passed ones with the date they were reached. */
+export function Timeline({ item }) {
+  const episodes = item.episodes || 0;
+  const progress = item.progress ?? 0;
+  if (!Number.isInteger(item.progress) || (!episodes && !progress)) return null;
+  let marks = milestones(episodes, progress);
+  // Long shows: the last two passed and the next two, not every hundred.
+  if (marks.length > 6) {
+    const i = marks.findIndex((m) => m.at > progress);
+    const from = Math.max(0, (i < 0 ? marks.length : i) - 2);
+    marks = [...marks.slice(from, from + 4), ...(episodes && marks.at(-1).at === episodes && from + 4 < marks.length ? [marks.at(-1)] : [])];
+  }
+  const stops = [{ at: 0, label: 'Started', date: item.addedAt }, ...marks.map((m) => ({ ...m, date: item.marks?.[m.at] }))];
+  const done = stops.filter((s) => s.at <= progress).length;
+  return (
+    <section className="timeline-wrap" aria-label="Milestones">
+      <h3>Milestones <span className="muted">{progress}{episodes ? ` of ${episodes}` : ''} episodes</span></h3>
+      <ol className="timeline" style={{ '--stops': stops.length, '--done': Math.max(0, done - 1) / Math.max(1, stops.length - 1) }}>
+        {stops.map((s) => (
+          <li key={s.at} className={s.at <= progress ? 'done' : ''}>
+            <span className="dot">{s.at <= progress && <Icon name="check" />}</span>
+            <span>{s.label}{s.at && s.label !== `${s.at} episodes` ? ` · ep ${s.at}` : ''}</span>
+            {s.at <= progress && <span className="muted">{s.date ? day(s.date) : 'Reached'}</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
