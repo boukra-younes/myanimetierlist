@@ -1,7 +1,6 @@
 import { expect, nav, overflow, pool, seed, test, tier, workspace } from './helpers.js';
 
 test('drag, tap, undo and persistence', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 1600 }); // a drag needs both ends on screen
   await seed(page, workspace(5, { pooled: 5 }));
   await page.goto('/');
   await pool(page).locator('.card').first().dragTo(tier(page, 'S'));
@@ -169,4 +168,32 @@ test('sync badge: saved, failed, offline and recovered', async ({ page, context 
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(badge).toHaveText('Saved to your account');
+});
+
+test('logged in: the list loads by itself, keeps removals, and drags from the docked tray without scrolling', async ({ page }) => {
+  const items = Array.from({ length: 60 }, (_, i) => ({ id: String(1000 + i), title: `Mal ${i}`, status: 'completed', score: 8 }));
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { items, next: null } }));
+  await page.goto('/');
+  await expect(page.getByText('60 anime')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load list' })).toHaveCount(0);
+
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await pool(page).locator('.card').first().dragTo(tier(page, 'S'));
+  await expect(tier(page, 'S').locator('.card')).toHaveCount(1);
+
+  await pool(page).locator('.card').first().click({ button: 'right' });
+  await page.getByRole('group', { name: 'Place the picked show' }).getByRole('button', { name: 'B', exact: true }).click();
+  await expect(tier(page, 'B').locator('.card')).toHaveCount(1);
+
+  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Clear list' }).first().click();
+  await page.getByRole('dialog', { name: 'Clear list?' }).getByRole('button', { name: 'Clear list' }).click();
+  await page.reload();
+  await expect(page.getByText('0 anime')).toBeVisible();
+  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Bring back 60 removed' }).click();
+  await page.getByRole('button', { name: 'Load now' }).click();
+  await expect(page.getByText('60 anime')).toBeVisible();
 });

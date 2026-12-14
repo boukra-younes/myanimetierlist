@@ -25,5 +25,6 @@ local and account backups, tier templates, board backgrounds, random pick, recen
 
 
 Known limits: PNG export of the board is not built, and there is no accessibility scan. Browser tests: `npm run test:e2e`
-(first run `npx playwright install chromium`). Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
+(first run `npx playwright install chromium`). When logged in, your MyAnimeList is loaded on page open (Settings controls which list and statuses).
+Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.

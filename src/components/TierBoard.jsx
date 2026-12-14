@@ -31,7 +31,9 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
             id={tier.id} ids={tier.items} items={list.items} settings={list.settings} locked={tier.locked}
             selected={selected} label={`Tier ${tier.name}`} empty="Drop shows here" onMove={onMove} onSelect={onSelect}
           />
-          <div className="tools">
+          <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+            <summary aria-label={`Options for tier ${tier.name}`} title="Tier options">⋯</summary>
+            <div className="tools">
             {!tier.locked && (
               <>
                 <button onClick={() => act({ type: 'moveTier', id: tier.id, by: -1 })} disabled={!i} aria-label="Move tier up">▲</button>
@@ -42,9 +44,11 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
               </>
             )}
             <button onClick={() => act({ type: 'toggleLock', id: tier.id })} aria-pressed={!!tier.locked}>{tier.locked ? 'Unlock' : 'Lock'}</button>
-          </div>
+            </div>
+          </details>
         </section>
       ))}
+      <button className="add-tier" onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
       {copying && (
         <Dialog title={`Duplicate tier ${copying.name}`} onClose={() => setCopying(null)}>
           <p>A show can only be in one place, so copying the contents moves them into the new tier.</p>

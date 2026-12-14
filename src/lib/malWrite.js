@@ -35,5 +35,5 @@ export function createMalWriter({ post, current, apply, notify }) {
     chain = run.catch(() => {});
     return run;
   }
-  return { write };
+  return { write, pending: () => [...state.keys()] };
 }

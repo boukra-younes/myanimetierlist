@@ -32,11 +32,12 @@ export async function readExportFile(file) {
   return parseMalXml(await new Response(stream).text());
 }
 
+/** username, or null for the logged-in person's own list. */
 export async function fetchMalList(username, onProgress) {
   const items = [];
   let offset = 0;
   while (offset !== null) {
-    const res = await fetch(`/api/mal?${new URLSearchParams({ username, offset })}`);
+    const res = await fetch(`/api/mal?${new URLSearchParams(username ? { username, offset } : { me: 1, offset })}`);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.items) throw new Error(body?.error ?? 'Username import needs the deployed site (the server function is not available here)');
     items.push(...body.items);

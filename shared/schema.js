@@ -99,6 +99,8 @@ export function sanitizeList(raw, now = Date.now()) {
     density: DENSITIES.includes(s.density) ? s.density : s.compact ? 'compact' : s.comfy ? 'comfy' : 'normal',
   };
   if (typeof s.background === 'string' && s.background.length <= 20) settings.background = s.background;
+  if (typeof s.sync === 'boolean') settings.sync = s.sync; // keep this list filled from MyAnimeList
+  if (Array.isArray(s.statuses)) settings.statuses = s.statuses.filter((x) => STATUSES.includes(x));
   return {
     version: 2,
     id: typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : newId(),
@@ -107,6 +109,8 @@ export function sanitizeList(raw, now = Date.now()) {
     visibility: 'private',
     createdAt: num(raw.createdAt, now), updatedAt: num(raw.updatedAt, now),
     settings, items, pool, tiers,
+    // Shows the person removed, so loading from MyAnimeList does not bring them back.
+    excluded: (Array.isArray(raw.excluded) ? raw.excluded : []).map(String).filter((id) => ID.test(id) && !items[id]).slice(-LIMITS.items),
     activity: (Array.isArray(raw.activity) ? raw.activity : [])
       .filter((e) => isObj(e) && Number.isFinite(e.t) && (e.k === 'r' || e.k === 'u') && ID.test(String(e.id)))
       .slice(-LIMITS.activity),

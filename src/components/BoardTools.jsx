@@ -5,7 +5,7 @@ import { Confirm } from './Dialog.jsx';
 
 export const BACKGROUNDS = { '': 'Theme default', midnight: 'Midnight', forest: 'Forest', dusk: 'Dusk', paper: 'Paper' };
 
-function Templates({ list, templates, dispatch, act }) {
+export function Templates({ list, templates, dispatch, act }) {
   const [name, setName] = useState('');
   const [deleting, setDeleting] = useState(null);
   const all = Object.values(templates);
@@ -35,7 +35,7 @@ function Templates({ list, templates, dispatch, act }) {
   );
 }
 
-function RandomPick({ list, onJump }) {
+export function RandomPick({ list, onJump }) {
   const [scope, setScope] = useState('pool');
   const [picked, setPicked] = useState(null);
   const ids = scope === 'pool' ? list.pool : Object.keys(list.items);
@@ -65,7 +65,7 @@ function RandomPick({ list, onJump }) {
   );
 }
 
-function Recent({ list, onOpen }) {
+export function Recent({ list, onOpen }) {
   const latest = (key) => Object.values(list.items).filter((i) => i[key]).sort((a, b) => b[key] - a[key]).slice(0, 6);
   return (
     <section>
@@ -83,28 +83,3 @@ function Recent({ list, onOpen }) {
   );
 }
 
-export default function BoardTools({ list, templates, dispatch, act, setting, onJump, onOpen }) {
-  const bg = list.settings.background ?? '';
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="panel" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>Board tools</summary>
-      {open && (
-        <div className="tool-grid">
-          <Templates list={list} templates={templates} dispatch={dispatch} act={act} />
-          <section>
-            <h3>Background</h3>
-            <div className="row">
-              {Object.entries(BACKGROUNDS).map(([value, label]) => (
-                <button key={value} className={bg === value ? 'primary' : ''} aria-pressed={bg === value} onClick={() => setting({ background: value })}>{label}</button>
-              ))}
-              <label>Custom <input type="color" value={bg.startsWith('#') ? bg : '#20233a'} onChange={(e) => setting({ background: e.target.value })} /></label>
-            </div>
-          </section>
-          <RandomPick key={list.id} list={list} onJump={onJump} />
-          <Recent list={list} onOpen={onOpen} />
-        </div>
-      )}
-    </details>
-  );
-}

@@ -1,10 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { DENSITIES, emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId } from '../shared/schema.js';
-import BoardTools from './components/BoardTools.jsx';
+import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId } from '../shared/schema.js';
 import Details from './components/Details.jsx';
-import Dialog, { Confirm } from './components/Dialog.jsx';
+import Dialog from './components/Dialog.jsx';
 import Icon from './components/Icon.jsx';
 import Importer from './components/Importer.jsx';
+import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import ListsView from './components/ListsView.jsx';
 import TierBoard from './components/TierBoard.jsx';
@@ -16,7 +16,8 @@ import * as api from './lib/account.js';
 import { download } from './lib/download.js';
 import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
-import { fetchCovers } from './lib/mal.js';
+import { syncTargets } from './lib/malSync.js';
+import { fetchCovers, fetchMalList } from './lib/mal.js';
 import { recoverable, saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
@@ -65,9 +66,13 @@ function Editor({ auth, onLogout }) {
   const [wanted, setWanted] = useState(() => pref.get('active'));
   const list = ws.lists[wanted] ?? Object.values(ws.lists)[0];
   const [selected, setSelected] = useState(null);
+  const [options, setOptions] = useState(false);
+  const [poolSort, setPoolSort] = useState('added');
+  const [tall, setTall] = useState(false);
+  const [mal, setMal] = useState({ busy: '' });
+  const [accountReady, setAccountReady] = useState(!auth.user);
   const [details, setDetails] = useState(null);
   const [help, setHelp] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState(null);
   const [sync, setSync] = useState({ status: 'local' });
@@ -101,7 +106,8 @@ function Editor({ auth, onLogout }) {
       onStatus: (status, detail) => setSync({ status, detail }),
     });
     engine.current = e;
-    e.start();
+    // Load from MyAnimeList only after the account copy has arrived, so the two don't fight.
+    e.start().then(() => setAccountReady(true));
     window.addEventListener('online', e.online);
     return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); };
   }, [user]);
@@ -149,6 +155,41 @@ function Editor({ auth, onLogout }) {
       malWriter.write(added.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
     }
   };
+
+  const loading = useRef(false);
+  const loadMal = useCallback(async () => {
+    const username = user ? null : pref.get('username');
+    if ((!user && !username) || loading.current || !Object.keys(syncTargets(wsRef.current)).length) return;
+    loading.current = true;
+    setMal({ busy: 'Loading your MyAnimeList…' });
+    try {
+      const items = await fetchMalList(username, (busy) => setMal({ busy }));
+      const action = { type: 'malSync', items, targets: syncTargets(wsRef.current), skip: malWriter.pending() };
+      const before = wsRef.current;
+      const added = Object.keys(action.targets).reduce((n, id) => {
+        const after = storeReducer({ ws: before, history: {} }, action).ws.lists[id];
+        return n + (after ? Object.keys(after.items).length - Object.keys(before.lists[id].items).length : 0);
+      }, 0);
+      dispatch(action);
+      setMal({ busy: '' });
+      if (added) notify(`Loaded ${added} new anime from MyAnimeList`);
+    } catch (error) {
+      setMal({ busy: '', error: error.message });
+    }
+    loading.current = false;
+  }, [user, malWriter, dispatch, notify]);
+  useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal]);
+
+  // While a card is being dragged, scroll the page when it nears the top, or just above the unranked tray.
+  useEffect(() => {
+    function onDragOver(e) {
+      const tray = document.querySelector('.pool')?.getBoundingClientRect();
+      if (e.clientY < 90) window.scrollBy(0, -16);
+      else if (tray && e.clientY < tray.top && e.clientY > tray.top - 60) window.scrollBy(0, 16);
+    }
+    document.addEventListener('dragover', onDragOver);
+    return () => document.removeEventListener('dragover', onDragOver);
+  }, []);
 
   async function importItems(items) {
     const listId = list.id;
@@ -208,7 +249,12 @@ function Editor({ auth, onLogout }) {
   const total = Object.keys(list.items).length;
   const ranked = rankedCount(list);
   const q = search.trim().toLowerCase();
-  const pool = q ? list.pool.filter((id) => list.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : list.pool;
+  const found = q ? list.pool.filter((id) => list.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : list.pool;
+  const POOL_SORTS = {
+    title: (a, b) => list.items[a].title.localeCompare(list.items[b].title),
+    score: (a, b) => list.items[b].score - list.items[a].score,
+  };
+  const pool = POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
   const history = state.history[list.id];
   const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
 
@@ -237,8 +283,6 @@ function Editor({ auth, onLogout }) {
       <header className="top">
         <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
-        <label><input type="checkbox" checked={settings.titles} onChange={(e) => setting({ titles: e.target.checked })} /> Show titles</label>
-        <label><input type="checkbox" checked={settings.scores} onChange={(e) => setting({ scores: e.target.checked })} /> Show my MAL score</label>
         {user
           ? <span className="row">Logged in as {user.name} <button onClick={onLogout}>Log out</button></span>
           : <button onClick={() => {
@@ -309,48 +353,57 @@ function Editor({ auth, onLogout }) {
             <Library key={list.id} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
-          <div ref={boardRef}>
-            <Importer key={list.id} open={!total} onImport={importItems} notify={notify} />
-            <div className="row">
+          <div ref={boardRef} className="editor">
+            {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
+            <div className="row toolbar">
               {listPicker}
-              <button onClick={() => setView('lists')}>Manage lists</button>
               {undoRedo}
-            </div>
-            <div className="row">
-              <button onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
-              <button className="primary" onClick={() => act({ type: 'autoFill' })}>Auto-fill from my scores</button>
-              <button onClick={() => act({ type: 'unrankAll' })}>Unrank all</button>
-              <button className="danger" disabled={!total} onClick={() => setClearing(true)}>Clear list</button>
-            </div>
-            <BoardTools list={list} templates={ws.templates} dispatch={dispatch} act={act} setting={setting} onJump={jump} onOpen={setDetails} />
-            <p className="muted">Drag covers between tiers, or tap one and choose its place. Keyboard: press ? for shortcuts.</p>
-            <div className="row">
-              <span>{total} anime · {ranked} ranked · {total - ranked} unranked</span>
-              <span className="segmented" role="group" aria-label="Card density">
-                {DENSITIES.map((d) => <button key={d} aria-pressed={settings.density === d} onClick={() => setting({ density: d })}>{d[0].toUpperCase() + d.slice(1)}</button>)}
-              </span>
+              <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
+              <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
+              {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
+              {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
+              {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}>⟳ Refresh</button>}
               <button onClick={() => {
                 const el = boardRef.current;
                 if (document.fullscreenElement) document.exitFullscreen();
                 else if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.toggle('overlay'));
                 else el.classList.toggle('overlay');
-              }}>Fullscreen</button>
+              }}>⛶ Fullscreen</button>
+              <button onClick={() => setOptions(true)}>⚙ Settings</button>
             </div>
-            {selected && <p className="warning">Choose a spot for {list.items[selected]?.title}: tap a tier or a card. <button onClick={() => setSelected(null)}>Cancel</button></p>}
             <div
               className={`board-area density-${settings.density}`}
               data-bg={settings.background || undefined}
               style={settings.background?.startsWith('#') ? { background: settings.background } : undefined}
+              onContextMenu={(e) => {
+                // Right click or long press picks a card up, then one tap on a tier button places it.
+                const card = e.target.closest('.card');
+                if (card) { e.preventDefault(); setSelected(card.dataset.id); }
+              }}
             >
               <TierBoard list={list} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
-              <section className="pool panel" aria-label="Unranked">
+              <section className={`pool panel${tall ? ' tall' : ''}`} aria-label="Unranked">
+                {selected && list.items[selected] && (
+                  <div className="row placing" role="group" aria-label="Place the picked show">
+                    <strong>{list.items[selected].title}</strong>
+                    {[...list.tiers.filter((t) => !t.locked), { id: 'pool', name: 'Unranked' }].map((t) => (
+                      <button key={t.id} style={t.color ? { background: t.color, color: '#14152a' } : undefined} onClick={() => onMove([selected], t.id)}>{t.name}</button>
+                    ))}
+                    <button onClick={() => setDetails(selected)}>Details</button>
+                    <button onClick={() => setSelected(null)}>Cancel</button>
+                  </div>
+                )}
                 <div className="row">
                   <h2>Unranked ({list.pool.length})</h2>
                   <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
-                  <button disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
+                  <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
+                    <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
+                  </select>
+                  <button className="random" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
+                  <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
                 <Zone id="pool" ids={pool} items={list.items} settings={settings} selected={selected} label="Unranked"
-                  empty={q ? 'No matches' : total ? 'Everything is ranked' : 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
+                  empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>
             </div>
           </div>
@@ -358,7 +411,7 @@ function Editor({ auth, onLogout }) {
       </main>
 
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
-      {clearing && <Confirm title="Clear list?" message="Removes every anime that is not in a locked tier. You can undo this." action="Clear list" onClose={() => setClearing(false)} onConfirm={() => act({ type: 'clear' })} />}
+      {options && <Settings ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <dl className="keys">

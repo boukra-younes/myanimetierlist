@@ -34,7 +34,20 @@ function move(list, { ids, to, before }, now) {
   return next;
 }
 
-export function tierReducer(list, action, now = Date.now()) {
+// Remember what was removed; forget it again when the person adds it back.
+function withExcluded(list, next) {
+  if (next === list) return next;
+  const excluded = new Set(list.excluded ?? []);
+  for (const id of Object.keys(list.items)) if (!next.items[id]) excluded.add(id);
+  for (const id of Object.keys(next.items)) excluded.delete(id);
+  return { ...next, excluded: [...excluded] };
+}
+
+export function tierReducer(list, action, now) {
+  return withExcluded(list, reduce(list, action, now));
+}
+
+function reduce(list, action, now = Date.now()) {
   switch (action.type) {
     case 'move': return move(list, action, now);
     case 'renameTier': {

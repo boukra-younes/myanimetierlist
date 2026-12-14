@@ -253,3 +253,46 @@ dialog[open] { animation: rise 180ms ease; }
 }
 @media (prefers-reduced-motion: reduce) { *, dialog[open], .toast { animation: none !important; } }
 @media (max-width: 860px) { dialog.full { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }
+/* Editor: compact toolbar, one-button tier options, unranked tray docked at the bottom. */
+.toolbar .counts { color: var(--muted); font-size: .85rem; margin-left: auto; }
+.toolbar progress { width: 90px; height: 8px; }
+.warn-text { color: var(--danger); font-size: .85rem; }
+.tier { grid-template-columns: 88px minmax(0, 1fr) 48px; overflow: visible; }
+.label { border-radius: var(--radius) 0 0 var(--radius); }
+.more { position: relative; align-self: center; justify-self: center; }
+.more > summary { list-style: none; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 8px 10px; border-radius: var(--pill); color: var(--muted); }
+.more > summary::-webkit-details-marker { display: none; }
+.more .tools { position: absolute; right: 0; top: 100%; z-index: 3; width: max-content; max-width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px; }
+.add-tier { display: block; margin: 0 auto 10px; }
+.pool { position: sticky; bottom: 8px; z-index: 2; margin-bottom: 0; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow); }
+.pool > .row { margin: 0 0 8px; }
+.pool .zone { max-height: calc(var(--card) * 1.42 + 20px); overflow-y: auto; }
+.pool.tall .zone { max-height: 55vh; }
+.pool .zone .slot { content-visibility: auto; }
+.pool .placing { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+dialog.settings { width: min(680px, calc(100vw - 24px)); }
+.settings section { padding: 14px 0; border-top: 1px solid var(--line); }
+.settings .panel { margin: 8px 0 0; }
+@media (max-width: 860px) {
+  .tier { grid-template-columns: 56px minmax(0, 1fr) 40px; }
+  .more .tools { grid-column: auto; border-top: 1px solid var(--line); }
+  .pool { bottom: calc(76px + env(safe-area-inset-bottom)); padding: 10px; }
+  .pool h2 { width: 100%; }
+  .pool input[type='search'] { flex: 1; min-width: 100px; }
+  .toolbar .counts { margin-left: 0; width: 100%; }
+  .toolbar progress { display: none; }
+  dialog.settings.full { width: 100%; }
+}
+.settings .dialog-body label, .settings label { display: inline-flex; align-items: center; gap: 6px; margin: 0 10px 4px 0; }
+.settings .dialog-body label input, .settings label input { display: inline-block; width: auto; margin: 0; }
+.settings .dialog-body label.file input { position: absolute; width: 1px; }
+.pool .random { order: 1; }
+@media (max-width: 860px) {
+  .pool h2 { width: auto; font-size: .95rem; margin-right: auto; }
+  .pool input[type='search'] { order: 2; }
+  .pool select { order: 3; max-width: 130px; }
+  .pool .random { display: none; }
+  .pool > .row { gap: 6px; }
+  .pool > .row button, .pool > .row select, .pool > .row input { font-size: .8rem; padding: 4px 10px; }
+  .pool .zone { padding: 2px; }
+}

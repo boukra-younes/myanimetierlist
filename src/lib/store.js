@@ -1,11 +1,11 @@
 // Workspace reducer: many lists, per-list undo/redo.
-import { LIMITS, newId, newList, sanitizeWatch } from '../../shared/schema.js';
+import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
 
 export const HISTORY = 100;
 export const initState = (ws) => ({ ws, history: {} });
 
-const snap = (l) => ({ items: l.items, pool: l.pool, tiers: l.tiers });
+const snap = (l) => ({ items: l.items, pool: l.pool, tiers: l.tiers, excluded: l.excluded });
 
 function commit(list, next, now) {
   const events = activityDiff(list, next, now);
@@ -15,7 +15,7 @@ function commit(list, next, now) {
 // Restore placement from a snapshot, but keep metadata fetched since (covers, genres).
 function restore(list, s) {
   const items = Object.fromEntries(Object.entries(s.items).map(([id, it]) => [id, { ...it, ...pickMeta(list.items[id]) }]));
-  return { ...list, items, pool: s.pool, tiers: s.tiers };
+  return { ...list, items, pool: s.pool, tiers: s.tiers, excluded: s.excluded };
 }
 const META = ['status', 'score', 'img', 'genres', 'year', 'format', 'studio', 'altTitles', 'members', 'alPopularity'];
 const pickMeta = (it = {}) => Object.fromEntries(META.filter((k) => it[k] !== undefined).map((k) => [k, it[k]]));
@@ -63,6 +63,48 @@ export function storeReducer(state, action, now = Date.now()) {
       }
       return changed ? { ws: { ...ws, lists }, history } : state;
     }
+    case 'malSync': { // the MyAnimeList list as loaded from MAL: not undoable, never moves a ranked show
+      const incoming = new Map(action.items.map((i) => [i.id, sanitizeItem(i, i.id)]).filter(([, v]) => v));
+      const skip = new Set(action.skip);
+      const lists = { ...ws.lists };
+      let nextHistory = history;
+      let changed = false;
+      for (const l of Object.values(ws.lists)) {
+        const items = { ...l.items };
+        let touched = false;
+        for (const [id, it] of Object.entries(items)) {
+          const mal = incoming.get(id);
+          if (!mal || skip.has(id)) continue;
+          const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }) };
+          if (Object.entries(patch).some(([k, v]) => it[k] !== v)) { items[id] = { ...it, ...patch }; touched = true; }
+        }
+        const statuses = action.targets[l.id];
+        const added = [];
+        if (statuses) {
+          const excluded = new Set(l.excluded);
+          let room = LIMITS.items - Object.keys(items).length;
+          for (const [id, mal] of incoming) {
+            if (room <= 0) break;
+            if (items[id] || excluded.has(id) || !statuses.includes(mal.status)) continue;
+            items[id] = { ...mal, addedAt: now };
+            added.push(id);
+            room -= 1;
+          }
+        }
+        if (!touched && !added.length) continue;
+        lists[l.id] = { ...l, items, pool: [...l.pool, ...added], updatedAt: now };
+        changed = true;
+        if (added.length && history[l.id]) {
+          // Undoing an earlier move must not throw the newly loaded shows away.
+          const fresh = Object.fromEntries(added.map((id) => [id, items[id]]));
+          const grow = (s) => ({ ...s, items: { ...s.items, ...fresh }, pool: [...s.pool, ...added.filter((id) => !s.items[id])] });
+          nextHistory = { ...nextHistory, [l.id]: { past: history[l.id].past.map(grow), future: history[l.id].future.map(grow) } };
+        }
+      }
+      return changed ? { ws: { ...ws, lists }, history: nextHistory } : state;
+    }
+    case 'restoreRemoved': // the next load from MyAnimeList adds them again
+      return list?.excluded?.length ? { ws: putList(ws, { ...list, excluded: [], updatedAt: now }), history } : state;
     case 'settings':
       return list ? { ws: putList(ws, { ...list, settings: { ...list.settings, ...action.patch }, updatedAt: now }), history } : state;
     case 'editList': {
