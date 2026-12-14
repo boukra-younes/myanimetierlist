@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kindOf } from '../src/lib/anilist.js';
+import { kindOf, versionsOf } from '../src/lib/anilist.js';
 import { emptyWorkspace } from '../shared/schema.js';
 import { NO_PICK_FILTERS, filterPicks, shelves, taste } from '../src/lib/shelves.js';
 import { initState, storeReducer } from '../src/lib/store.js';
@@ -53,5 +53,15 @@ describe('story or side', () => {
     const rows = shelves(picks, [], []);
     expect(rows.map((r) => r.key)).toEqual(['top', 'side']);
     expect(rows[1].items.map((p) => p.show.id)).toEqual(['4', '5', '6']);
+  });
+});
+
+describe('other versions', () => {
+  const edge = (relationType, format) => ({ relationType, node: { type: 'ANIME', format, idMal: 7 } });
+  it('links a movie and a season that tell the same story, and nothing else', () => {
+    expect(versionsOf({ format: 'MOVIE', relations: { edges: [edge('ALTERNATIVE', 'TV')] } })).toEqual(['7']);
+    expect(versionsOf({ format: 'TV', relations: { edges: [edge('SUMMARY', 'MOVIE')] } })).toEqual(['7']);
+    expect(versionsOf({ format: 'TV', relations: { edges: [edge('ALTERNATIVE', 'TV')] } })).toEqual([]);
+    expect(versionsOf({ format: 'MOVIE', relations: { edges: [edge('SEQUEL', 'TV')] } })).toEqual([]);
   });
 });

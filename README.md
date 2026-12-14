@@ -34,7 +34,8 @@ The Library includes Plan to Watch; removing a show from it also removes a Plan 
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page (MyAnimeList statistics, collection summary, achievements, data download).
 Discover shows MyAnimeList rankings and searches any anime.
-Removing a show asks which of its sequels and prequels to remove too.
+Removing a show asks which of its sequels and prequels to take off Plan to Watch.
+If you have watched a season or its movie version, the other one is not suggested.
 For you labels story movies, standalone films and side stories; side material has its own row.
 Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.

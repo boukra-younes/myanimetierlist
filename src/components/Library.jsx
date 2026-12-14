@@ -275,10 +275,12 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
           <p>{plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You can undo this.'}</p>
           <div className="row end">
             <button onClick={() => setRemoving(false)}>Cancel</button>
-            <button className="danger" onClick={() => { const one = selected.length === 1; // for several at once the person has already chosen
+            <button className="danger" onClick={() => {
+              // One question for everything removed, whether it was watched or only saved.
+              const gone = selected.filter((id) => !tierOf.get(id)?.locked).map((id) => list.items[id]);
               act({ type: 'remove', ids: onBoard });
-              plannedSelected.forEach((id) => onLater(list.items[id], one));
-              if (one && onBoard.length && !tierOf.get(onBoard[0])?.locked) onRemoved(list.items[onBoard[0]]);
+              plannedSelected.forEach((id) => onLater(list.items[id], false));
+              if (gone.length) onRemoved(gone);
               setRemoving(false); }}>Remove from list</button>
           </div>
         </Dialog>

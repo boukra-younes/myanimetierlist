@@ -174,9 +174,12 @@ function Editor({ auth, onLogout, onSignIn }) {
     try {
       const found = await franchise(root.id, getRelations);
       const have = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(wsRef.current.watchlist), ...malIds]);
-      const chain = [...found.main, ...found.upcoming].filter((s) => !have.has(s.id));
+      // The other version of something watched (season or movie) is never offered.
+      const watched = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...(status ? [root.id] : [])]);
+      const fresh = (s) => !have.has(s.id) && !s.versionOf?.some((id) => watched.has(id));
+      const chain = [...found.main, ...found.upcoming].filter(fresh);
       // Side material is only asked about for a show that was watched.
-      const choices = status ? found.extras.filter((c) => !have.has(c.show.id)) : [];
+      const choices = status ? found.extras.filter((c) => fresh(c.show)) : [];
       if (chain.length || choices.length) {
         setDetails(null);
         setRelated((q) => [...q, { listId, root, status, chain, choices }]);
@@ -187,25 +190,28 @@ function Editor({ auth, onLogout, onSignIn }) {
     setLooking((l) => l.filter((t) => t !== root.title));
   }, [malIds, notify]);
 
-  // After a removal, offers the sequels and prequels that are still saved or on this list.
-  const offerRemoval = useCallback(async (root, listId) => {
-    setLooking((l) => [...l, root.title]);
+  // After a removal, offers the sequels and prequels that are still on Plan to Watch.
+  const offerRemoval = useCallback(async (roots) => {
+    const label = roots.length === 1 ? roots[0].title : `${roots.length} removed shows`;
+    setLooking((l) => [...l, label]);
     try {
-      const found = await franchise(root.id, getRelations);
-      const { watchlist, lists } = wsRef.current;
-      const rows = [...found.main, ...found.upcoming, ...found.extras.map((c) => c.show)].flatMap((show) => {
-        const planned = !!watchlist[show.id];
-        const mine = lists[listId]?.items[show.id];
-        return planned || mine ? [{ show: { ...show, title: (mine ?? watchlist[show.id]).title }, planned, kind: planned ? 'Plan to Watch' : 'On your list' }] : [];
-      });
-      if (rows.length) {
-        setDetails(null);
-        setRelated((q) => [...q, { mode: 'remove', listId, root, rows }]);
+      const rows = new Map();
+      for (const root of roots.slice(0, 15)) {
+        const found = await franchise(root.id, getRelations);
+        const chain = [...found.main, ...found.upcoming, ...found.extras.filter((c) => c.kind === 'Sequel' || c.kind === 'Prequel').map((c) => c.show)];
+        for (const show of chain) {
+          const saved = wsRef.current.watchlist[show.id];
+          if (saved && !roots.some((r) => r.id === show.id)) rows.set(show.id, { show: { ...show, title: saved.title } });
+        }
       }
+      if (rows.size) {
+        setDetails(null);
+        setRelated((q) => [...q, { mode: 'remove', root: { id: roots[0].id, title: label }, rows: [...rows.values()] }]);
+      } else notify(`Removed. No sequels or prequels of ${label} are on Plan to Watch.`);
     } catch {
-      notify(`Removed “${root.title}”. Could not look up its sequels and prequels.`, true);
+      notify(`Removed. Could not look up the sequels and prequels of ${label}.`, true);
     }
-    setLooking((l) => l.filter((t) => t !== root.title));
+    setLooking((l) => l.filter((t) => t !== label));
   }, [notify]);
 
   const unsave = useCallback((id) => {
@@ -225,7 +231,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     if (wsRef.current.watchlist[show.id]) {
       unsave(show.id);
       notify(user ? `Removed “${show.title}” from Plan to Watch and MyAnimeList` : `Removed “${show.title}” from Plan to Watch`);
-      if (ask) offerRemoval(show, list.id);
+      if (ask) offerRemoval([show]);
       return;
     }
     saveLater(show);
@@ -451,7 +457,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{listPicker}{undoRedo}</div>
-            <Library key={list.id} onRemoved={(item) => offerRemoval(item, list.id)} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+            <Library key={list.id} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">
@@ -526,10 +532,8 @@ function Editor({ auth, onLogout, onSignIn }) {
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}
           onConfirm={(rows) => {
-            rows.filter((r) => r.planned).forEach((r) => unsave(r.show.id));
-            const ids = rows.filter((r) => !r.planned).map((r) => r.show.id);
-            if (ids.length) dispatch({ type: 'board', listId: related[0].listId, action: { type: 'remove', ids } });
-            notify(`Removed ${rows.length} more`);
+            rows.forEach((r) => unsave(r.show.id));
+            notify(`Removed ${rows.length} more from Plan to Watch`);
           }}
           onClose={() => setRelated((q) => q.slice(1))} />
       )}

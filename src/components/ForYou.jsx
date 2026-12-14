@@ -83,7 +83,10 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
   const inLists = Object.values(ws.lists).flatMap((l) => Object.keys(l.items));
   // Anything already listed, saved, dismissed or on MyAnimeList is not news.
   const excluded = new Set([...inLists, ...malIds, ...Object.keys(ws.watchlist), ...Object.keys(ws.dismissed), ...hidden]);
-  const picks = result.status === 'ok' || result.links.length ? recommend(frozen, result.links, excluded, 200, result.extra) : [];
+  // Watched as a season or as a movie: the other version is not news.
+  const watched = new Set([...inLists, ...malIds]);
+  const seenOtherVersion = (show) => show.versionOf?.some((id) => watched.has(id));
+  const picks = result.status === 'ok' || result.links.length ? recommend(frozen, result.links, excluded, 200, result.extra).filter((p) => !seenOtherVersion(p.show)) : [];
   const best = picks[0]?.score ?? 0;
   const filtering = Object.values(filters).some(Boolean);
   // Side material comes last, and is never the spotlight unless asked for.
@@ -177,7 +180,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
 
       {similar && (
         <Shelf className="similar" title={`More like ${similar.show.title}`} about={similar.status === 'loading' ? 'Looking…' : similar.error ?? `${similar.found.length} related or also liked.`}>
-          {similar.found.filter((s) => !excluded.has(s.id)).map((show) => card({ show, why: [], likedBy: [], score: 0 }))}
+          {similar.found.filter((s) => !excluded.has(s.id) && !seenOtherVersion(s)).map((show) => card({ show, why: [], likedBy: [], score: 0 }))}
           <li className="rec close"><button onClick={() => setSimilar(null)}>Close</button></li>
         </Shelf>
       )}

@@ -61,13 +61,12 @@ export default function Related({ found, onConfirm, onClose }) {
 
 export function RemoveRelated({ found, onConfirm, onClose }) {
   const { root, rows } = found;
-  // Plan to Watch is ticked; anything already watched has to be chosen on purpose.
-  const [picked, setPicked] = useState(() => new Set(rows.filter((r) => r.planned).map((r) => r.show.id)));
+  const [picked, setPicked] = useState(() => new Set(rows.map((r) => r.show.id)));
   return (
     <Dialog title={`Also remove from “${root.title}”?`} onClose={onClose}>
-      <p>You removed it. Remove these sequels and prequels too?</p>
+      <p>Remove these sequels and prequels from Plan to Watch too?</p>
       <Picks rows={rows} picked={picked} onChange={setPicked} />
-      <p className="muted">Plan to Watch shows are also removed from MyAnimeList. Watched shows only leave this tier list.</p>
+      <p className="muted">They are also removed from your MyAnimeList.</p>
       <div className="row end">
         <button onClick={onClose}>Keep them</button>
         <button className="danger" disabled={!picked.size} onClick={() => { onConfirm(rows.filter((r) => picked.has(r.show.id))); onClose(); }}>Remove {picked.size || ''} selected</button>

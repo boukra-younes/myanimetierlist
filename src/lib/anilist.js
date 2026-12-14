@@ -43,7 +43,7 @@ export function anilist(query, variables, urgent = false) {
 const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity bannerImage trailer{id site} studios(isMain:true){nodes{name}}';
 
 // Enough of a show's relations to tell a story movie from a side one.
-const LINKS = 'relations{edges{relationType node{type format}}}';
+const LINKS = 'relations{edges{relationType node{type format idMal}}}';
 const SERIES = ['TV', 'TV_SHORT', 'ONA'];
 
 /** For movies, OVAs and specials: 'story' (part of a series' sequel chain), 'film' (stands alone) or 'side'. */
@@ -54,6 +54,16 @@ export function kindOf(m) {
   if (series(['PREQUEL', 'SEQUEL'])) return 'story';
   if (edges.some((e) => e.relationType === 'PARENT') || series(['ALTERNATIVE', 'SPIN_OFF', 'SUMMARY', 'SIDE_STORY'])) return 'side';
   return m.format === 'MOVIE' ? 'film' : 'side';
+}
+
+/** The same story in the other medium: the movie cut of a season, or the series version of a movie. */
+export function versionsOf(m) {
+  const movie = m.format === 'MOVIE';
+  if (!movie && !SERIES.includes(m.format)) return [];
+  return (m.relations?.edges ?? [])
+    .filter((e) => ['ALTERNATIVE', 'SUMMARY', 'COMPILATION', 'CONTAINS'].includes(e.relationType)
+      && e.node?.idMal && (movie ? SERIES.includes(e.node.format) : e.node.format === 'MOVIE'))
+    .map((e) => String(e.node.idMal));
 }
 
 export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
@@ -80,6 +90,8 @@ export function toShow(m) {
   if (m.trailer?.site === 'youtube' && /^[\w-]{5,20}$/.test(m.trailer.id)) show.trailer = m.trailer.id;
   set('format', m.format);
   set('story', kindOf(m));
+  const versions = versionsOf(m);
+  if (versions.length) show.versionOf = versions;
   set('episodes', m.episodes);
   set('airing', m.status);
   set('season', m.season);
@@ -145,7 +157,7 @@ export const getDiscover = ({ genre, year, format }, page) => cached(`discover:$
 });
 
 export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',')}`, DAY, async () => {
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD}}}}}}}`, { ids: ids.map(Number) }, true);
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD} ${LINKS}}}}}}}`, { ids: ids.map(Number) }, true);
   return data.Page.media.map((m) => ({
     id: String(m.idMal),
     relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
