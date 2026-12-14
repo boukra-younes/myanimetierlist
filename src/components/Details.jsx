@@ -12,6 +12,30 @@ import { Timeline } from './Watching.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
+const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
+const LONG = 520; // characters of synopsis shown before "Read more"
+
+function Stat({ label, value, icon, note }) {
+  return (
+    <div className="d-stat">
+      <span className="d-stat-value">{icon && <Icon name={icon} />}{value}</span>
+      <span className="d-stat-label">{label}{note && <span className="muted"> · {note}</span>}</span>
+    </div>
+  );
+}
+
+function Synopsis({ text }) {
+  const [open, setOpen] = useState(false);
+  if (!text) return <p className="muted">No synopsis available.</p>;
+  const long = text.length > LONG;
+  return (
+    <>
+      <p className={`d-synopsis${long && !open ? ' clamped' : ''}`}>{text}</p>
+      {long && <button className="link d-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : 'Read more'}</button>}
+    </>
+  );
+}
+
 export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onRelatives, onEdit, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
@@ -33,35 +57,61 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
   const show = { ...data, ...item, img: item?.img ?? data?.img };
   const title = item?.title ?? data?.title ?? watchlist[id]?.title ?? trailTitle ?? `#${id}`;
   const here = item && locationOf(list, id);
-  const malValue = (v) => (mal?.unavailable ? 'unavailable' : mal ? v ?? 'unknown' : '…');
+  const malValue = (v) => (mal?.unavailable ? '–' : mal ? v ?? '–' : '…');
+  const kicker = [words(show.format), [words(data?.season), show.year].filter(Boolean).join(' '), data?.episodes && `${data.episodes} episodes`, show.studio].filter(Boolean);
   const facts = [
-    ['Format', words(show.format)], ['Episodes', data?.episodes], ['Airing', words(data?.airing)],
+    ['Format', words(show.format)], ['Episodes', data?.episodes], ['Status', words(data?.airing)],
     ['Season', [words(data?.season), show.year].filter(Boolean).join(' ')], ['Studio', show.studio],
-    ['Source', words(data?.source)], ['Duration', data?.duration && `${data.duration} min per episode`],
-    ['MAL score', malValue(mal?.mean)], ['MAL rank', malValue(mal?.rank && `#${mal.rank}`)], ['MAL members', malValue(mal?.members?.toLocaleString())],
-    ['AniList score', data?.anilistScore && `${data.anilistScore}%`],
+    ['Source', words(data?.source)], ['Length', data?.duration && `${data.duration} min per episode`],
   ].filter(([, v]) => v);
+  const tags = data ? [...data.genres, ...data.themes.filter((t) => !data.genres.includes(t))] : show.genres ?? [];
+  const backdrop = data?.banner ?? show.img;
+  const onList = item || watchlist[id];
 
   return (
-    <Dialog title={title} onClose={onClose} className="full">
-      {trail.length > 1 && <button onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
-      <div className="details">
-        <div className="poster"><Cover item={{ ...show, title }} /></div>
-        <div>
-          {data?.altTitles?.length > 0 && <p className="muted">{data.altTitles.slice(0, 3).join(' · ')}</p>}
-          <p>{item ? `${STATUS_LABELS[item.status]} · ${item.score ? `Your score ${item.score}/10` : 'Not scored'}` : 'Not in this list'}</p>
+    <Dialog title={title} onClose={onClose} className="full details-dialog">
+      <div className={`d-hero${data?.banner ? ' has-banner' : ''}`}>
+        {backdrop && <img className="d-backdrop" src={backdrop} alt="" aria-hidden="true" />}
+        {trail.length > 1 && <button className="d-back" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
+        <div className="d-head">
+          <div className="d-poster"><Cover item={{ ...show, title }} /></div>
+          <div className="d-ident">
+            {kicker.length > 0 && <p className="d-kicker">{kicker.join(' · ')}</p>}
+            <p className="d-title" aria-hidden="true">{title}</p>
+            {data?.altTitles?.length > 0 && <p className="d-alt">{data.altTitles.slice(0, 3).join(' · ')}</p>}
+            <div className="d-stats">
+              <Stat label="MAL score" icon="star" value={malValue(mal?.mean)} />
+              <Stat label="MAL rank" value={malValue(mal?.rank && `#${mal.rank}`)} />
+              <Stat label="Members" value={malValue(mal?.members && compact(mal.members))} />
+              {data?.anilistScore && <Stat label="AniList" value={`${data.anilistScore}%`} />}
+              {item?.score > 0 && <Stat label="Your score" icon="star" value={item.score} />}
+            </div>
+            <p className="d-links">
+              {data?.trailer && <a className="d-link" href={`https://www.youtube.com/watch?v=${data.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
+              <a className="d-link" href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer"><Icon name="external" /> MyAnimeList</a>
+              <a className="d-link" href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer"><Icon name="discover" /> Search AniList</a>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="d-body">
+        <section className="d-mine d-card" aria-label="On your list">
+          <h3 className="d-label">{item ? 'On your list' : watchlist[id] ? 'Saved for later' : 'Not on your list'}</h3>
+          {item && <p className="d-status">{STATUS_LABELS[item.status]} · {item.score ? `Your score ${item.score}/10` : 'Not scored'}</p>}
           {item && (onEdit
             ? <div className="row"><MalControls item={item} onEdit={onEdit} /></div>
             : <p className="muted">Log in with MyAnimeList to change status or score.</p>)}
           {item ? (
             <>
-              <h3>Place in</h3>
-              <div className="row">
+              <h4 className="d-sub">Place in</h4>
+              <div className="d-tiers">
                 {[...list.tiers, { id: 'pool', name: 'Unranked' }].map((t) => (
-                  <button key={t.id} disabled={t.locked} aria-current={here === t.id} className={here === t.id ? 'primary' : ''} onClick={() => { onMove([id], t.id); onClose(); }}>{t.name}</button>
+                  <button key={t.id} disabled={t.locked} aria-current={here === t.id} className={here === t.id ? 'primary' : ''}
+                    style={t.color && here !== t.id ? { '--tier': t.color } : undefined} onClick={() => { onMove([id], t.id); onClose(); }}>{t.name}</button>
                 ))}
-                <button onClick={() => { onPick(id); onClose(); }}>Choose a spot</button>
               </div>
+              <button onClick={() => { onPick(id); onClose(); }}>Choose a spot</button>
             </>
           ) : <div className="row"><SeenIt disabled={!data} onPick={(status) => onAdd(toItem(data), status)} /></div>}
           {!item && (
@@ -71,38 +121,54 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
               </button>
             </div>
           )}
-          {(item || watchlist[id]) && (
-            <div className="row">
-              <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
-            </div>
+          {onList && (
+            <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
           )}
-          <p>
-            <a href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer">MyAnimeList</a>{' · '}
-            <a href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer">Search AniList</a>
-          </p>
+        </section>
+
+        <div className="d-main">
+          <section className="d-section" aria-label="Synopsis">
+            <h3 className="d-label">Story</h3>
+            {info.status === 'loading' && <p className="muted" role="status">Loading details…</p>}
+            {info.status === 'error' && <p role="alert">{info.error} <button onClick={() => setAttempt((a) => a + 1)}>Retry</button></p>}
+            {data && <Synopsis key={id} text={data.synopsis} />}
+          </section>
+          {item && item.status !== 'plan_to_watch' && <div className="d-section"><Timeline item={item} /></div>}
+          {!['MOVIE', 'MUSIC'].includes(show.format) && <div className="d-section"><EpisodeRatings key={id} id={id} item={item} /></div>}
         </div>
-      </div>
-      {item && item.status !== 'plan_to_watch' && <Timeline item={item} />}
-      {!['MOVIE', 'MUSIC'].includes(show.format) && <EpisodeRatings key={id} id={id} item={item} />}
-      <dl className="facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {info.status === 'loading' && <p role="status">Loading details…</p>}
-      {info.status === 'error' && <p role="alert">{info.error} <button onClick={() => setAttempt((a) => a + 1)}>Retry</button></p>}
-      {data && (
-        <>
-          <div className="row">{[...data.genres, ...data.themes].map((g) => <span key={g} className="tag">{g}</span>)}</div>
-          <h3>Synopsis</h3>
-          <p className="synopsis">{data.synopsis ?? 'No synopsis available.'}</p>
-          {data.relations.length > 0 && (
-            <>
-              <h3>Related</h3>
-              <ul className="plain">
-                {data.relations.map((r) => <li key={r.id}>{words(r.type)}: <button className="link" onClick={() => setTrail((t) => [...t, { id: r.id, title: r.title }])}>{r.title}</button></li>)}
-              </ul>
-            </>
+
+        <aside className="d-info">
+          {facts.length > 0 && (
+            <section className="d-card" aria-label="Facts">
+              <h3 className="d-label">Details</h3>
+              <dl className="d-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            </section>
           )}
-          <p className="muted">Details from AniList; MAL figures from MyAnimeList.</p>
-        </>
-      )}
+          {tags.length > 0 && (
+            <section className="d-card" aria-label="Genres and themes">
+              <h3 className="d-label">Genres and themes</h3>
+              <div className="d-tags">{tags.map((g, i) => <span key={g} className={`tag${data && i >= data.genres.length ? ' theme' : ''}`}>{g}</span>)}</div>
+            </section>
+          )}
+          {data?.relations.length > 0 && (
+            <section className="d-card" aria-label="Related">
+              <h3 className="d-label">Related</h3>
+              <ul className="plain d-related">
+                {data.relations.map((r) => (
+                  <li key={r.id}>
+                    <button className="d-rel" onClick={() => setTrail((t) => [...t, { id: r.id, title: r.title }])}>
+                      <span className="d-rel-type">{words(r.type)}</span>
+                      <span className="d-rel-title">{r.title}</span>
+                      <Icon name="right" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {data && <p className="muted d-credit">Details from AniList; MAL figures from MyAnimeList.</p>}
+        </aside>
+      </div>
     </Dialog>
   );
 }
