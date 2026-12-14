@@ -1,0 +1,10 @@
+# Cloudflare Pages configuration (the Netlify setup in netlify.toml keeps working side by side)
+name = "anime-tier-list"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+# Tier lists and backups live in an R2 bucket. Create it once:  npx wrangler r2 bucket create anime-tier-list-data
+[[r2_buckets]]
+binding = "TIERLISTS"
+bucket_name = "anime-tier-list-data"

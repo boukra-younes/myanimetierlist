@@ -6,7 +6,7 @@
 //   POST /api/tierlist/backups       -> { ok }   ("Back up now": snapshots what the account holds)
 // Saves are conditional (ETag), so two devices saving at once can never silently overwrite each other.
 // Data saved by the earlier single-list version is migrated on read and snapshotted before the first overwrite.
-import { getStore } from "@netlify/blobs";
+import { getStore } from "../lib/storage.mjs";
 import { readSession, sameSite } from "../lib/session.mjs";
 import { LIMITS, SchemaError, itemCount, sanitizeWorkspace } from "../../shared/schema.js";
 import { accountKey, revOf, workspaceOf } from "../lib/data.mjs";
@@ -61,7 +61,7 @@ export default async (req) => {
   if (!s) return json({ error: "not logged in" }, 401);
 
   const url = new URL(req.url);
-  const store = getStore({ name: "tierlists", consistency: "strong" });
+  const store = await getStore({ name: "tierlists" });
   const key = accountKey(s.id);
 
   if (url.pathname.endsWith("/backups")) {
@@ -70,12 +70,12 @@ export default async (req) => {
       if (!sameSite(req)) return json({ error: "cross-site request refused" }, 403);
       const { data: cur } = (await store.getWithMetadata(key, { type: "json" })) || {};
       if (!cur) return json({ error: "nothing saved yet to back up" }, 404);
-      const bs = getStore({ name: "tierlist-backups", consistency: "strong" });
+      const bs = await getStore({ name: "tierlist-backups" });
       await maybeSnapshot(bs, s.id, cur, workspaceOf(cur), true);
       return json({ ok: true });
     }
     if (req.method !== "GET") return new Response("Method not allowed", { status: 405, headers: noStore });
-    return handleBackups(req, getStore({ name: "tierlist-backups", consistency: "strong" }), s.id);
+    return handleBackups(req, await getStore({ name: "tierlist-backups" }), s.id);
   }
 
   if (req.method === "GET") {
@@ -121,7 +121,7 @@ export default async (req) => {
       throw e;
     }
 
-    const lastSnapshotAt = await maybeSnapshot(getStore({ name: "tierlist-backups", consistency: "strong" }), s.id, current, ws);
+    const lastSnapshotAt = await maybeSnapshot(await getStore({ name: "tierlist-backups" }), s.id, current, ws);
     const rev = currentRev + 1;
     // Conditional write: if another device saved between our read and this write, the store refuses and we report a conflict
     const w = await store.setJSON(key, { version: 2, rev, savedAt: new Date().toISOString(), lastSnapshotAt, workspace: ws }, hit ? { onlyIfMatch: hit.etag } : { onlyIfNew: true });

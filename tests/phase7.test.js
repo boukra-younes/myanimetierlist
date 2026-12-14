@@ -134,3 +134,54 @@ describe("/api/tierlist hardening", () => {
     expect((await tierlist(req("/api/tierlist", { headers: { cookie: other } }))).status).toBe(404);
   });
 });
+
+// minimal in-memory R2 bucket with ETag preconditions
+function fakeBucket() {
+  const m = new Map(); let n = 0;
+  const obj = (k) => ({ key: k, etag: m.get(k).e, json: async () => JSON.parse(m.get(k).v) });
+  return {
+    get: async (k) => (m.has(k) ? obj(k) : null),
+    put: async (k, v, o = {}) => {
+      const c = o.onlyIf;
+      if (c?.etagDoesNotMatch === "*" && m.has(k)) return null;
+      if (c?.etagMatches !== undefined && m.get(k)?.e !== c.etagMatches) return null;
+      m.set(k, { v, e: `r${++n}` }); return obj(k);
+    },
+    delete: async (k) => { m.delete(k); },
+    list: async ({ prefix }) => ({ objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key })), truncated: false }),
+  };
+}
+
+describe("Cloudflare Pages adapter + R2 storage", () => {
+  it("r2Store honours conditional writes like Blobs", async () => {
+    const { r2Store } = await import("../netlify/lib/storage.mjs");
+    const s = r2Store(fakeBucket(), "tierlists");
+    expect(await s.get("a")).toBeNull();
+    expect((await s.setJSON("a", { x: 1 }, { onlyIfNew: true })).modified).toBe(true);
+    expect((await s.setJSON("a", { x: 2 }, { onlyIfNew: true })).modified).toBe(false);
+    const hit = await s.getWithMetadata("a");
+    expect(hit.data).toEqual({ x: 1 });
+    expect((await s.setJSON("a", { x: 3 }, { onlyIfMatch: "stale" })).modified).toBe(false);
+    expect((await s.setJSON("a", { x: 4 }, { onlyIfMatch: hit.etag })).modified).toBe(true);
+    expect((await s.list({ prefix: "" })).blobs.map((b) => b.key)).toEqual(["a"]);
+    await s.delete("a"); expect(await s.get("a")).toBeNull();
+  });
+  it("the Pages function saves and loads a workspace through R2, with settings from env", async () => {
+    const { wrap } = await import("../cf/adapter.mjs");
+    const { createWorkspace, createList } = await import("../shared/schema.js");
+    const bucket = fakeBucket();
+    const env = { TIERLISTS: bucket, SESSION_SECRET: "test-secret" };
+    const fn = wrap(tierlist, { needsBucket: true });
+    const w = createWorkspace(); w.lists.main = createList({ id: "main", now: 1000, createdAt: 0 });
+    const put = await fn({ env, request: req("/api/tierlist", { method: "PUT", headers: { cookie: sess, "content-type": "application/json" }, body: JSON.stringify({ baseRev: 0, workspace: w }) }) });
+    expect(put.status).toBe(200);
+    const got = await fn({ env, request: req("/api/tierlist", { headers: { cookie: sess } }) });
+    expect((await got.json()).rev).toBe(1);
+    expect([...await bucket.list({ prefix: "tierlists/" }).then((r) => r.objects)].length).toBe(1);
+  });
+  it("answers 503 instead of crashing when the R2 bucket isn't bound", async () => {
+    const { wrap } = await import("../cf/adapter.mjs");
+    const r = await wrap(tierlist, { needsBucket: true })({ env: {}, request: req("/api/tierlist") });
+    expect(r.status).toBe(503);
+  });
+});

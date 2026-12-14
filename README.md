@@ -153,3 +153,23 @@ npx netlify-cli deploy --prod --build   # deploy (or push to the linked branch)
 ```
 
 Security notes: cookies are `HttpOnly; Secure; SameSite=Lax`; state-changing endpoints refuse cross-site requests; images are relayed only from two allow-listed hosts; a Content-Security-Policy is set in `netlify.toml`. The MAL access/refresh tokens live in a signed (not encrypted) HttpOnly cookie, so the owner's own browser could read them, but page scripts cannot; logging out clears them.
+
+## Deploy on Cloudflare Pages
+
+The same app runs on Cloudflare Pages (Netlify keeps working too). `functions/api/*` are thin Pages Functions that call the same handlers; tier lists and backups are stored in an **R2 bucket** (conditional writes keep two devices from overwriting each other). Settings: `wrangler.toml`; security headers: `public/_headers`.
+
+One-time setup:
+```bash
+npx wrangler login
+npx wrangler r2 bucket create anime-tier-list-data          # must match wrangler.toml
+npx wrangler pages project create anime-tier-list --production-branch main
+npx wrangler pages secret put MAL_CLIENT_ID --project-name anime-tier-list
+npx wrangler pages secret put MAL_CLIENT_SECRET --project-name anime-tier-list
+npx wrangler pages secret put SESSION_SECRET --project-name anime-tier-list    # long random text
+```
+Then deploy, and set the MAL app's Redirect URL to `https://<your-project>.pages.dev/api/callback` (or your custom domain):
+```bash
+npm run cf:deploy        # = npm run build && wrangler pages deploy dist
+npm run cf:dev           # local preview with a simulated R2 bucket (secrets: add --binding NAME=value)
+```
+Alternatively connect the GitHub repo in the Cloudflare dashboard (Workers & Pages → Create → Pages → Connect to Git) with build command `npm run build` and output directory `dist`; add the three variables as encrypted secrets under Settings → Variables and Secrets. The R2 binding `TIERLISTS` comes from `wrangler.toml`. Without it `/api/tierlist` answers 503 and the app keeps working from this device.
