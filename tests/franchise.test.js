@@ -24,3 +24,20 @@ describe('franchise', () => {
     expect(found.main.map((s) => s.id)).toEqual(['2', '0', '4']);
   });
 });
+
+describe('story specials', () => {
+  it('counts a special that links two parts of the story, not one hanging off the end', async () => {
+    const show = (id, format, year) => ({ id, title: id, format, year, airing: 'FINISHED' });
+    const rel = (type, s) => ({ type, show: s });
+    const semi = show('2', 'SPECIAL', 2021), last = show('3', 'MOVIE', 2022), extra = show('4', 'OVA', 2023);
+    const table = {
+      1: [rel('SEQUEL', semi)],
+      2: [rel('PREQUEL', show('1', 'TV', 2018)), rel('SEQUEL', last)],
+      3: [rel('PREQUEL', semi), rel('SEQUEL', extra)],
+      4: [rel('PREQUEL', last)],
+    };
+    const found = await franchise('1', async (ids) => ids.map((id) => ({ id, relations: table[id] })));
+    expect(found.main.map((s) => s.id)).toEqual(['2', '3']);
+    expect(found.extras.map((c) => c.show.id)).toEqual(['4']);
+  });
+});

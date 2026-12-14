@@ -29,6 +29,15 @@ export async function franchise(rootId, fetchLevel) {
     }
     level = next;
   }
+  // A special or OVA with story on both sides of it is a chapter of the story, not an extra.
+  for (const [id, extra] of extras) {
+    if (extra.kind !== 'Sequel' && extra.kind !== 'Prequel') continue;
+    const types = new Set(known.get(id)?.relations.map((r) => r.type));
+    if (types.has('SEQUEL') && types.has('PREQUEL')) main.set(id, extra.show);
+  }
   for (const id of main.keys()) extras.delete(id);
-  return { main: [...main.values()], extras: [...extras.values()], upcoming: [...upcoming.values()] };
+  // In story order: by year, then the order the chain reaches them.
+  const step = [...seen];
+  const story = [...main.values()].sort((a, b) => (a.year || 9999) - (b.year || 9999) || step.indexOf(a.id) - step.indexOf(b.id));
+  return { main: story, extras: [...extras.values()], upcoming: [...upcoming.values()] };
 }

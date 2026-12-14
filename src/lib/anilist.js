@@ -172,21 +172,21 @@ export const getDiscover = ({ genre, year, format }, page, urgent) => cached(`di
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
 
-// Relations three steps deep in one request, which covers most series without asking again.
-const DEEP = [1, 2, 3].reduce((inner) => `relations{edges{relationType node{type ${CARD} ${inner}}}}`, LINKS);
+// AniList leaves relations empty from the third nesting level down, so only the asked shows and their
+// direct neighbours come back complete. Anything further is asked for again.
+const NEAR = `relations{edges{relationType node{type ${CARD} relations{edges{relationType node{type ${CARD}}}}}}}`;
 
-/** For each id, and every show found on the way, [{ id, relations: [{ type, show }] }]. */
-export const getRelations = (ids) => cached(`relations3:${[...ids].sort().join(',')}`, DAY, async () => {
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${DEEP}}}}`, { ids: ids.map(Number) }, true);
+/** For each id and its neighbours, [{ id, relations: [{ type, show }] }]. */
+export const getRelations = (ids) => cached(`relations4:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${NEAR}}}}`, { ids: ids.map(Number) }, true);
   const found = new Map();
-  const walk = (m, depth) => {
+  const record = (m) => {
     const edges = (m.relations?.edges ?? []).filter((e) => e.node?.type === 'ANIME');
     if (m.idMal && !found.has(String(m.idMal))) found.set(String(m.idMal), { id: String(m.idMal), relations: edges.map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show) });
-    if (depth < 2) for (const e of edges) walk(e.node, depth + 1);
   };
-  // Asked-for shows first, so they are never filled from a shallower copy.
-  for (const m of data.Page.media) walk(m, 2);
-  for (const m of data.Page.media) for (const e of m.relations.edges) if (e.node?.type === 'ANIME') walk(e.node, 1);
+  // Asked-for shows first: they are the complete ones.
+  for (const m of data.Page.media) record(m);
+  for (const m of data.Page.media) for (const e of m.relations.edges) if (e.node?.type === 'ANIME') record(e.node);
   return [...found.values()];
 });
 
@@ -210,18 +210,27 @@ export const getFollows = (ids) => cached(`follows2:${[...ids].sort().join(',')}
   return Object.fromEntries(data.Page.media.map((m) => [String(m.idMal), followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })), m.format)]));
 });
 
-/** Sequel and prequel links [idA, idB] around up to 50 shows, three steps out. Light: ids only. */
-export const getChains = (ids) => cached(`chains:${[...ids].sort().join(',')}`, DAY, async () => {
-  const deep = [1, 2, 3].reduce((inner) => `relations{edges{relationType node{type idMal ${inner}}}}`, '');
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${deep}}}}`, { ids: ids.map(Number) }, true);
+/** Sequel and prequel links [idA, idB] reaching from up to 50 shows, following chains. Light: ids only. */
+export const getChains = (ids) => cached(`chains2:${[...ids].sort().join(',')}`, DAY, async () => {
   const links = [];
-  const walk = (m) => {
-    for (const e of m.relations?.edges ?? []) {
-      if (e.node?.type !== 'ANIME' || !e.node.idMal || !['SEQUEL', 'PREQUEL'].includes(e.relationType)) continue;
-      if (m.idMal) links.push([String(m.idMal), String(e.node.idMal)]);
-      walk(e.node);
+  const asked = new Set(ids.map(String));
+  let level = [...asked];
+  // Two steps per round; the rounds are capped so one huge franchise cannot run on.
+  for (let round = 0; level.length && round < 4; round++) {
+    const beyond = new Set();
+    for (let i = 0; i < level.length; i += 50) {
+      const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type idMal relations{edges{relationType node{type idMal}}}}}}}}}`, { ids: level.slice(i, i + 50).map(Number) }, true);
+      const walk = (m, depth) => {
+        for (const e of m.relations?.edges ?? []) {
+          if (e.node?.type !== 'ANIME' || !e.node.idMal || !['SEQUEL', 'PREQUEL'].includes(e.relationType)) continue;
+          if (m.idMal) links.push([String(m.idMal), String(e.node.idMal)]);
+          if (depth) beyond.add(String(e.node.idMal)); else walk(e.node, 1);
+        }
+      };
+      data.Page.media.forEach((m) => walk(m, 0));
     }
-  };
-  data.Page.media.forEach(walk);
+    level = [...beyond].filter((id) => !asked.has(id));
+    level.forEach((id) => asked.add(id));
+  }
   return links;
 });
