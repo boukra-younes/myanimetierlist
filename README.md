@@ -24,5 +24,6 @@ Built: import (username, export file, example), tier board, multiple lists, undo
 local and account backups, tier templates, board backgrounds, random pick, recent activity, Library with filters and bulk actions, Statistics, details panel, For you, Seasonal, watchlist, Play modes (tournament, Wrapped, swipe), MAL login, conflict-safe sync.
 
 
-Known limits: PNG export of the board is not built. Browser tests: `npm run test:e2e` (first run `npx playwright install chromium`). No accessibility scan. Vercel caps a request
-body at 4.5 MB, below the app's 6 MB workspace cap, so a very large workspace would fail to sync (it stays on the device).
+Known limits: PNG export of the board is not built, and there is no accessibility scan. Browser tests: `npm run test:e2e`
+(first run `npx playwright install chromium`). Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
+restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.

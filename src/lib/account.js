@@ -16,8 +16,15 @@ export async function whoAmI() {
 }
 export const logout = () => call('/api/logout', { method: 'POST' });
 export const loadRemote = () => call('/api/tierlist');
-export const saveRemote = (baseRev, workspace) =>
-  call('/api/tierlist', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseRev, workspace }) });
+export async function saveRemote(baseRev, workspace) {
+  let body = JSON.stringify({ baseRev, workspace });
+  let type = 'application/json';
+  if (typeof CompressionStream === 'function') {
+    body = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+    type = 'application/gzip';
+  }
+  return call('/api/tierlist', { method: 'PUT', headers: { 'content-type': type }, body });
+}
 export const listBackups = () => call('/api/tierlist/backups');
 export const getBackup = (id) => call(`/api/tierlist/backups?id=${encodeURIComponent(id)}`);
 export const backupNow = () => call('/api/tierlist/backups', { method: 'POST' });
