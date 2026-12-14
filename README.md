@@ -20,7 +20,7 @@ MyAnimeList API app: type *web*, redirect URL `https://YOUR-DOMAIN/api/callback`
 `shared/` data model (browser + server) · `server/` handlers · `api/` Vercel entry points · `src/` interface · `tests/`
 
 ## Status
-Built: import (username, export file, example), tier board, multiple lists, undo/redo, JSON export/import,
+Built: import (username, export file, example), tier board, one list per person, undo/redo, JSON export/import,
 local and account backups, tier templates, board backgrounds, random pick, recent activity, Library with filters and bulk actions, Statistics, details panel, For you, Seasonal, watchlist, Play modes (knockout, double elimination and ranking-duel tournaments, optionally one title per series; Wrapped), swipe discovery as the first tab of Discover (decks, rank-as-you-swipe, undo, full screen), MAL login, conflict-safe sync.
 
 

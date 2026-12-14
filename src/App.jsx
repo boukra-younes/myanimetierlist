@@ -11,7 +11,6 @@ import Icon from './components/Icon.jsx';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
-import ListsView from './components/ListsView.jsx';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
 import logoDark from './logos/MyAnimeTierList-Midnight-Neon.svg';
@@ -72,8 +71,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const { ws } = state;
   const [view, setView] = useState('editor');
   const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
-  const [wanted, setWanted] = useState(() => pref.get('active'));
-  const list = ws.lists[wanted] ?? Object.values(ws.lists)[0];
+  const list = Object.values(ws.lists)[0];
   const [selected, setSelected] = useState(null);
   const [options, setOptions] = useState(false);
   const [poolSort, setPoolSort] = useState('added');
@@ -97,7 +95,6 @@ function Editor({ auth, onLogout, onSignIn }) {
   const saved = useRef(first.ws);
 
   const dispatch = useCallback((action) => rawDispatch(action), []);
-  const open = (id) => { setWanted(id); pref.set('active', id); setSelected(null); setView('editor'); };
 
   // Local copy first, then the account.
   useEffect(() => {
@@ -371,11 +368,6 @@ function Editor({ auth, onLogout, onSignIn }) {
       <button disabled={!history?.future.length} onClick={() => dispatch({ type: 'redo', listId: list.id })}>Redo</button>
     </>
   );
-  const listPicker = (
-    <select value={list.id} onChange={(e) => { setWanted(e.target.value); pref.set('active', e.target.value); setSelected(null); }} aria-label="Active list">
-      {Object.values(ws.lists).map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-    </select>
-  );
   const jump = (id) => {
     setSearch('');
     requestAnimationFrame(() => {
@@ -407,21 +399,19 @@ function Editor({ auth, onLogout, onSignIn }) {
         <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover{!pref.get('swiped') && <i className="new-dot" aria-hidden="true" />}</button>
         <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
         <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
-        <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><Icon name="lists" />My Lists</button>
-        <button className="chip" onClick={() => setView('lists')} title="Active list">{list.title}</button>
         <AvatarMenu className="in-nav" {...account} />
       </nav>
 
       <main>
         {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
         {lost && (
-          <p className="warning" role="alert">Your saved lists are missing, but this device has a snapshot from {new Date(lost.at).toLocaleString()} with {lost.items} anime.{' '}
+          <p className="warning" role="alert">Your saved list is missing, but this device has a snapshot from {new Date(lost.at).toLocaleString()} with {lost.items} anime.{' '}
             <button onClick={() => {
               const restored = migrateAny(lost.workspace);
               if (!restored) return notify('That snapshot could not be read', true);
-              dispatch({ type: 'addLists', lists: Object.values(restored.lists).filter((l) => Object.keys(l.items).length).map((l) => ({ ...l, id: newId() })) });
+              dispatch({ type: 'addShows', listId: list.id, lists: Object.values(restored.lists) });
               setLost(null);
-              notify('Restored as new lists. See My Lists.');
+              notify('Restored');
             }}>Restore it</button>{' '}
             <button onClick={() => setLost(null)}>Dismiss</button>
           </p>
@@ -429,7 +419,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         {first.unreadable && (
           <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
             <button onClick={() => download(`unreadable-${Date.now()}.json`, first.unreadable)}>Download it</button>{' '}
-            <button onClick={() => setView('lists')}>See backups</button>
+            <button onClick={() => setView('profile')}>See backups</button>
           </p>
         )}
 
@@ -439,33 +429,29 @@ function Editor({ auth, onLogout, onSignIn }) {
           </Suspense>
         ) : view === 'profile' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} onOpenList={open} notify={notify}
+            <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} dispatch={dispatch} notify={notify}
               onGo={(next) => { setView(next); window.scrollTo(0, 0); }}
               onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }}
               onSync={user ? loadMal : undefined} />
           </Suspense>
-        ) : view === 'lists' ? (
-          <ListsView ws={ws} activeId={list.id} user={user} dispatch={dispatch} onOpen={open} notify={notify} />
         ) : view === 'stats' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Stats ws={ws} activeId={list.id} onDrill={(id, filters) => { setWanted(id); pref.set('active', id); setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+            <Stats list={list} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
           </Suspense>
         ) : view === 'foryou' || view === 'seasonal' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <div className="row">{listPicker}</div>
             {view === 'foryou'
               ? <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
               : <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />}
           </Suspense>
         ) : view === 'play' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <div className="row">{listPicker}</div>
             <Play key={list.id} list={list} act={act} notify={notify} />
           </Suspense>
         ) : view === 'library' ? (
           <>
-            <div className="row">{listPicker}{undoRedo}</div>
-            <Library key={list.id} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+            <div className="row">{undoRedo}</div>
+            <Library key={list.id} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">
@@ -480,7 +466,6 @@ function Editor({ auth, onLogout, onSignIn }) {
             )}
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
             <div className="row toolbar">
-              {listPicker}
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
               <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />

@@ -65,7 +65,7 @@ test('no section overflows at common widths', async ({ page }) => {
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/');
-    for (const name of ['Editor', 'Library', 'Statistics', 'For you', 'Seasonal', 'Play', 'My Lists']) {
+    for (const name of ['Editor', 'Library', 'Statistics', 'For you', 'Seasonal', 'Play']) {
       await nav(page, name);
       await expect(page.locator('main')).not.toContainText('Loading…');
       expect(await overflow(page), `${name} at ${width}px`).toBeLessThanOrEqual(0);
@@ -216,13 +216,9 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await expect(page.getByText('60 anime')).toBeVisible();
 });
 
-test('library: quick ranking, shift-select, copy, filters, rows and CSV', async ({ page }) => {
+test('library: quick ranking, shift-select, filters, rows and CSV', async ({ page }) => {
   await seed(page, workspace(300));
   await page.goto('/');
-  await nav(page, 'My Lists');
-  await page.getByLabel('New list name').fill('Second');
-  await page.getByRole('button', { name: 'Create list' }).click();
-  await page.getByLabel('Active list').selectOption({ label: 'Test list' });
   await nav(page, 'Library');
   await expect(page.locator('.library .entry')).toHaveCount(120);
   await page.locator('.load-more').scrollIntoViewIfNeeded();
@@ -235,8 +231,6 @@ test('library: quick ranking, shift-select, copy, filters, rows and CSV', async 
   await page.locator('.library .pick').nth(0).click();
   await page.locator('.library .pick').nth(3).click({ modifiers: ['Shift'] });
   await expect(page.getByText('4 selected')).toBeVisible();
-  await page.getByLabel('Copy selected to list').selectOption({ label: 'Second' });
-  await expect(page.getByText('Copied 4 anime to “Second”')).toBeVisible();
   await page.getByRole('button', { name: 'Deselect all' }).click();
 
   await page.getByRole('button', { name: /^Filters/ }).click();

@@ -60,8 +60,8 @@ describe('supabase store', () => {
 });
 
 describe('sync engine', () => {
-  const run = async (api) => {
-    let ws = emptyWorkspace();
+  const run = async (api, local = emptyWorkspace()) => {
+    let ws = local;
     const seen = [];
     const engine = createSync({ api, getWorkspace: () => ws, applyWorkspace: (n) => { ws = n; }, onStatus: (s) => seen.push(s) });
     await engine.start();
@@ -78,9 +78,16 @@ describe('sync engine', () => {
     expect(save).not.toHaveBeenCalled();
   });
   it('merges after a 409 and retries', async () => {
-    const other = mergeWorkspaces(emptyWorkspace(), emptyWorkspace());
+    const holding = (id) => {
+      const ws = emptyWorkspace();
+      const [list] = Object.values(ws.lists);
+      list.items = { [id]: { id, title: id, status: 'completed', score: 0 } };
+      list.pool = [id];
+      return ws;
+    };
+    const other = holding('2');
     let calls = 0;
-    const seen = await run({ load: async () => ({ status: 404 }), save: async () => (++calls === 1 ? { status: 409, body: { rev: 3, workspace: other } } : { status: 200, body: { rev: 4 } }) });
+    const seen = await run({ load: async () => ({ status: 404 }), save: async () => (++calls === 1 ? { status: 409, body: { rev: 3, workspace: other } } : { status: 200, body: { rev: 4 } }) }, holding('1'));
     expect(seen.at(-1)).toBe('saved');
     expect(calls).toBe(2);
   });

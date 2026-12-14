@@ -1,5 +1,5 @@
-// Workspace reducer: many lists, per-list undo/redo.
-import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch } from '../../shared/schema.js';
+// Workspace reducer: the tier list, its undo/redo, and the shelves.
+import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch, combineLists } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
 
 // The previous name stays searchable.
@@ -141,23 +141,9 @@ export function storeReducer(state, action, now = Date.now()) {
       return list?.excluded?.length ? { ws: putList(ws, { ...list, excluded: [], updatedAt: now }), history } : state;
     case 'settings':
       return list ? { ws: putList(ws, { ...list, settings: { ...list.settings, ...action.patch }, updatedAt: now }), history } : state;
-    case 'editList': {
-      if (!list) return state;
-      const title = action.title.trim().slice(0, LIMITS.title) || list.title;
-      return { ws: putList(ws, { ...list, title, description: action.description.slice(0, LIMITS.description), updatedAt: now }), history };
-    }
-    case 'addLists': { // new, duplicated, imported or restored lists
-      const room = LIMITS.lists - Object.keys(ws.lists).length;
-      const added = action.lists.slice(0, Math.max(0, room));
-      if (!added.length) return state;
-      return { ws: { ...ws, lists: { ...ws.lists, ...Object.fromEntries(added.map((l) => [l.id, { ...l, updatedAt: now }])) } }, history };
-    }
-    case 'deleteList': {
-      if (!list) return state;
-      const lists = { ...ws.lists };
-      delete lists[list.id];
-      if (!Object.keys(lists).length) { const l = newList(undefined, now); lists[l.id] = l; }
-      return { ws: { ...ws, lists, deleted: { ...ws.deleted, [list.id]: now } }, history };
+    case 'addShows': { // imported or restored data joins the one list
+      if (!list || !action.lists.length) return state;
+      return { ws: putList(ws, { ...combineLists(list, action.lists), updatedAt: now }), history: { ...history, [list.id]: undefined } };
     }
     case 'saveTemplate': {
       const name = action.name.trim().slice(0, LIMITS.tierName);
@@ -198,5 +184,3 @@ export function storeReducer(state, action, now = Date.now()) {
     default: return state;
   }
 }
-
-export const duplicateList = (l, now = Date.now()) => ({ ...l, id: newId(), title: `${l.title} (copy)`.slice(0, LIMITS.title), createdAt: now, updatedAt: now });

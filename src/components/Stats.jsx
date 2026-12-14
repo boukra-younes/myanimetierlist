@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { MIN_RANKED, MIN_TIERS, collection, insights, ranking, uniqueItems } from '../lib/stats.js';
+import { MIN_RANKED, MIN_TIERS, collection, insights, ranking } from '../lib/stats.js';
 
 const SHOWN = 10;
 const fixed = (v) => (v === null ? '—' : v.toFixed(1));
@@ -124,34 +123,20 @@ function Insights({ list }) {
   );
 }
 
-export default function Stats({ ws, activeId, onDrill }) {
-  const [scope, setScope] = useState('one');
-  const [listId, setListId] = useState(activeId);
-  const lists = Object.values(ws.lists);
-  const list = ws.lists[listId] ?? ws.lists[activeId];
-  const one = scope === 'one';
-  const items = one ? Object.values(list.items) : uniqueItems(lists);
-  const data = collection(items);
-  const rank = one ? ranking(list) : null;
-  const drill = one ? (filters) => onDrill(list.id, filters) : null;
+export default function Stats({ list, onDrill: drill }) {
+  const data = collection(Object.values(list.items));
+  const rank = ranking(list);
   const metadata = `${data.withMetadata} of ${data.total} shows have details. “Fetch missing details” in the Library fills the rest.`;
   const tiles = [
     ['Total anime', data.total],
-    ...(one ? [['Ranked', `${rank.ranked} (${percent(rank.ranked, data.total)})`], ['Unranked', data.total - rank.ranked]] : []),
+    ['Ranked', `${rank.ranked} (${percent(rank.ranked, data.total)})`], ['Unranked', data.total - rank.ranked],
     ['Average MAL score', fixed(data.average), `${data.scored} of ${data.total} scored`],
   ];
 
   return (
     <>
       <h1>Statistics</h1>
-      <div className="row">
-        <span className="segmented" role="group" aria-label="Scope">
-          <button aria-pressed={one} onClick={() => setScope('one')}>This tier list</button>
-          <button aria-pressed={!one} onClick={() => setScope('all')}>All my lists ({lists.length})</button>
-        </span>
-        {one && <select value={list.id} onChange={(e) => setListId(e.target.value)} aria-label="List">{lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}</select>}
-      </div>
-      <p className="muted">{one ? 'Click a bar, tier, genre or status to see those shows in the Library.' : 'Each show is counted once. Tiers differ between lists, so ranking figures are left out.'}</p>
+      <p className="muted">Click a bar, tier, genre or status to see those shows in the Library.</p>
 
       {!data.total ? <p className="panel">Nothing to count yet. Import anime in the Editor.</p> : (
         <>
@@ -162,27 +147,23 @@ export default function Stats({ ws, activeId, onDrill }) {
             <Panel title="Watching status" about="Your MyAnimeList status for each show.">
               <Donut statuses={data.statuses} total={data.total} drill={drill} />
             </Panel>
-            {one && (
-              <>
-                <Panel title="Anime per tier" about="Count and share of ranked shows in each tier.">
-                  <Bars rows={rank.tiers.map((t) => ({ key: t.id, label: t.name, value: t.count, color: t.color, text: `${t.count} (${percent(t.count, rank.ranked)})` }))} onPick={(id) => drill({ tier: id })} />
-                  {rank.ranked > 0 && <p>Most shows: {rank.most.join(', ')}{rank.most.length > 1 && ' (tie)'}. Fewest: {rank.least.join(', ')}{rank.least.length > 1 && ' (tie)'}.</p>}
-                </Panel>
-                <Panel title="Average score per tier" about="Mean of your MAL scores; unscored shows are ignored.">
-                  <Bars rows={rank.tiers.map((t) => ({ key: t.id, label: t.name, value: t.average ?? 0, color: t.color, text: t.average === null ? 'no scores' : `${fixed(t.average)} (${t.scored})` }))} onPick={(id) => drill({ tier: id })} />
-                </Panel>
-                <Panel title="Score distribution" about="How often you gave each score.">
-                  <Histogram data={data.histogram} drill={drill} />
-                </Panel>
-              </>
-            )}
+            <Panel title="Anime per tier" about="Count and share of ranked shows in each tier.">
+              <Bars rows={rank.tiers.map((t) => ({ key: t.id, label: t.name, value: t.count, color: t.color, text: `${t.count} (${percent(t.count, rank.ranked)})` }))} onPick={(id) => drill({ tier: id })} />
+              {rank.ranked > 0 && <p>Most shows: {rank.most.join(', ')}{rank.most.length > 1 && ' (tie)'}. Fewest: {rank.least.join(', ')}{rank.least.length > 1 && ' (tie)'}.</p>}
+            </Panel>
+            <Panel title="Average score per tier" about="Mean of your MAL scores; unscored shows are ignored.">
+              <Bars rows={rank.tiers.map((t) => ({ key: t.id, label: t.name, value: t.average ?? 0, color: t.color, text: t.average === null ? 'no scores' : `${fixed(t.average)} (${t.scored})` }))} onPick={(id) => drill({ tier: id })} />
+            </Panel>
+            <Panel title="Score distribution" about="How often you gave each score.">
+              <Histogram data={data.histogram} drill={drill} />
+            </Panel>
             <Panel title="Genres" about={metadata}><Counted data={data.genres} filter="genre" drill={drill} /></Panel>
             <Panel title="Formats" about="TV, movie, OVA and so on."><Counted data={data.formats} filter="format" drill={drill} /></Panel>
             <Panel title="Decades" about="By release year."><Counted data={data.decades} label={(d) => `${d}s`} filter="decade" drill={drill} /></Panel>
             <Panel title="Years" about="Most common release years."><Counted data={data.years} filter="year" drill={drill} /></Panel>
             <Panel title="Studios" about={metadata}><Counted data={data.studios} filter="studio" drill={drill} /></Panel>
           </div>
-          {one && <Insights list={list} />}
+          <Insights list={list} />
         </>
       )}
     </>

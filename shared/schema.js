@@ -129,6 +129,34 @@ export function pruneTombstones(deleted, now = Date.now()) {
   );
 }
 
+/** Everything from `others` added to `main`. Where both place a show, `main` wins. */
+export function combineLists(main, others) {
+  const items = { ...main.items };
+  const tiers = main.tiers.map((t) => ({ ...t, items: [...t.items] }));
+  const ranked = new Set(tiers.flatMap((t) => t.items));
+  const pool = new Set(main.pool);
+  for (const other of others) {
+    for (const [id, item] of Object.entries(other.items)) items[id] ??= item;
+    for (const theirs of other.tiers) {
+      const tier = tiers.find((t) => t.name.toLowerCase() === theirs.name.toLowerCase());
+      for (const id of theirs.items) {
+        if (!tier || ranked.has(id)) continue;
+        tier.items.push(id);
+        ranked.add(id);
+        pool.delete(id);
+      }
+    }
+  }
+  for (const id of Object.keys(items)) if (!ranked.has(id)) pool.add(id);
+  const all = [main, ...others];
+  return sanitizeList({
+    ...main, items, tiers, pool: [...pool],
+    excluded: all.flatMap((l) => l.excluded ?? []),
+    activity: all.flatMap((l) => l.activity ?? []).sort((a, b) => a.t - b.t),
+    updatedAt: Math.max(...all.map((l) => l.updatedAt)) + 1,
+  });
+}
+
 export function sanitizeWorkspace(raw, now = Date.now()) {
   const lists = {};
   for (const value of Object.values(isObj(raw?.lists) ? raw.lists : {}).slice(0, LIMITS.lists)) {
@@ -136,9 +164,15 @@ export function sanitizeWorkspace(raw, now = Date.now()) {
     if (list) lists[list.id] = list;
   }
   if (!Object.keys(lists).length) { const l = newList(DEFAULT_TITLE, now); lists[l.id] = l; }
+  // One list per person. Older data with several is combined into the fullest one.
+  const touched = Object.values(lists).filter((l) => !isPristine(l));
+  const [main, ...others] = (touched.length ? touched : Object.values(lists).slice(0, 1))
+    .sort((a, b) => Object.keys(b.items).length - Object.keys(a.items).length || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const absorbed = Object.fromEntries(others.map((l) => [l.id, Math.max(now, l.updatedAt)]));
+  const one = others.length ? combineLists(main, others) : main;
   return {
-    version: 2, lists,
-    deleted: pruneTombstones(raw?.deleted, now),
+    version: 2, lists: { [one.id]: one },
+    deleted: pruneTombstones({ ...(isObj(raw?.deleted) ? raw.deleted : {}), ...absorbed }, now),
     templates: Object.fromEntries(Object.entries(isObj(raw?.templates) ? raw.templates : {})
       .map(([k, v]) => [k, sanitizeTemplate(v, k)]).filter(([, v]) => v).slice(0, LIMITS.templates)),
     watchlist: Object.fromEntries(Object.entries(isObj(raw?.watchlist) ? raw.watchlist : {})

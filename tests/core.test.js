@@ -97,3 +97,24 @@ describe('schema', () => {
     expect(shouldSnapshot([{ at: Date.now() }], full, full)).toBe(false);
   });
 });
+
+describe('one list per person', () => {
+  it('combines several lists without losing shows or ranks', async () => {
+    const { newList, sanitizeWorkspace, mergeWorkspaces, emptyWorkspace } = await import('../shared/schema.js');
+    const show = (id) => ({ id, title: `Show ${id}`, status: 'completed', score: 0 });
+    const a = newList('Main', 1);
+    const b = newList('Other', 2);
+    a.items = { 1: show('1'), 2: show('2') }; a.tiers[0].items = ['1']; a.pool = ['2'];
+    b.items = { 2: show('2'), 3: show('3') }; b.tiers[1].items = ['2']; b.pool = ['3'];
+    const out = sanitizeWorkspace({ ...emptyWorkspace(), lists: { [a.id]: a, [b.id]: b } }, 100);
+    const [list] = Object.values(out.lists);
+    expect(Object.keys(out.lists)).toEqual([a.id]);
+    expect(Object.keys(list.items).sort()).toEqual(['1', '2', '3']);
+    expect(list.tiers[0].items).toEqual(['1']);
+    expect(list.tiers[1].items).toEqual(['2']);
+    expect(list.pool).toEqual(['3']);
+    // An old copy of the absorbed list does not come back.
+    const again = mergeWorkspaces(out, { ...emptyWorkspace(), lists: { [b.id]: b } }, 200);
+    expect(Object.keys(again.lists)).toEqual([a.id]);
+  });
+});

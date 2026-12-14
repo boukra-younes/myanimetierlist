@@ -48,7 +48,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
   );
 });
 
-export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ onRemoved, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -91,7 +91,6 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
   const lockedSelected = selected.filter((id) => tierOf.get(id)?.locked).length;
   const scored = shown.filter((i) => i.score);
   const active = Object.entries(filters).filter(([, v]) => v);
-  const otherLists = lists.filter((l) => l.id !== list.id);
 
   // Stable across moves, so only the moved entry renders again.
   const tierKey = JSON.stringify(list.tiers.map((t) => [t.id, t.name, !!t.locked]));
@@ -242,15 +241,6 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, l
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             <option value="pool">Unranked</option>
           </select>
-          {otherLists.length > 0 && (
-            <select value="" aria-label="Copy selected to list" onChange={(e) => {
-              dispatch({ type: 'board', listId: e.target.value, action: { type: 'addItems', items: onBoard.map((id) => ({ ...list.items[id], addedAt: undefined, rankedAt: undefined })) } });
-              notify(`Copied ${onBoard.length} anime to “${otherLists.find((l) => l.id === e.target.value).title}”`);
-            }}>
-              <option value="" disabled>Copy to list…</option>
-              {otherLists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
-            </select>
-          )}
           {onEdit && (
             <>
               <select value="" aria-label="Set MAL status of selected" onChange={(e) => setMalBulk({ status: e.target.value })}>

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { download } from '../lib/download.js';
 import { collection, uniqueItems } from '../lib/stats.js';
 import { Cover } from './AnimeCard.jsx';
 import { Face } from './Avatar.jsx';
 import Icon from './Icon.jsx';
+import YourData from './YourData.jsx';
 
 const TITLES = [[500, 'Living legend'], [250, 'Connoisseur'], [100, 'Veteran'], [50, 'Regular'], [10, 'Explorer'], [0, 'Newcomer']];
 
@@ -42,7 +42,7 @@ function Posters({ items, onDetails }) {
   );
 }
 
-export default function Profile({ ws, list, user, badge, notify, onDetails, onOpenList, onShortcuts, onLogout, onSignIn, onGo, onDrill, onSync }) {
+export default function Profile({ ws, list, user, badge, notify, onDetails, dispatch, onShortcuts, onLogout, onSignIn, onGo, onDrill, onSync }) {
   const [mal, setMal] = useState(null);
   useEffect(() => {
     if (!user) return undefined;
@@ -72,7 +72,6 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, onOp
     ['All-rounder', 'Watch 12 genres', stats.genres.length, 12],
     ['Time traveller', 'Watch 4 decades', stats.decades.length, 4],
     ['Planner', 'Save 10 for later', later.length, 10],
-    ['Curator', 'Make 3 tier lists', lists.length, 3],
   ];
   const s = mal?.statistics;
   // A third value makes the tile a way in.
@@ -111,7 +110,6 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, onOp
           {user && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
           {onSync && <button onClick={onSync}><Icon name="refresh" /> Sync now</button>}
           <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my summary</button>
-          <button onClick={() => download('anime-tier-list-backup.json', JSON.stringify(ws))}>Download my data</button>
           <button onClick={onShortcuts}>Keyboard shortcuts</button>
           {user ? <button onClick={onLogout}>Log out</button> : <button className="primary" onClick={onSignIn}>Log in</button>}
         </div>
@@ -140,7 +138,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, onOp
         <h2>Your collection here</h2>
         {tiles([
           ['Anime', items.length, () => onDrill({})], ['Ranked', ranked.size, () => onDrill({ ranked: 'yes' })],
-          ['Average score', stats.average?.toFixed(1) ?? '–'], ['Tier lists', lists.length, () => onGo('lists')],
+          ['Average score', stats.average?.toFixed(1) ?? '–'],
           ['Saved for later', later.length, () => onDrill({ status: 'plan_to_watch' })],
         ])}
         <p className="muted">Choose a number or a bar to see those shows in “{list.title}”.</p>
@@ -171,12 +169,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, onOp
         </ul>
       </section>
 
-      <section aria-label="Your lists">
-        <h2>Your lists</h2>
-        <ul className="plain">
-          {lists.map((l) => <li key={l.id} className="row"><strong>{l.title}</strong> <span className="muted">{Object.keys(l.items).length} anime</span> <button onClick={() => onOpenList(l.id)}>Open</button></li>)}
-        </ul>
-      </section>
+      <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
     </div>
   );
 }
