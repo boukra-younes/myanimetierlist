@@ -32,6 +32,7 @@ import { locationOf } from './lib/tierState.js';
 const Stats = lazy(() => import('./components/Stats.jsx'));
 const ForYou = lazy(() => import('./components/ForYou.jsx'));
 const Seasonal = lazy(() => import('./components/Seasonal.jsx'));
+const Discover = lazy(() => import('./components/Discover.jsx'));
 const Profile = lazy(() => import('./components/Profile.jsx'));
 const Play = lazy(() => import('./components/Play.jsx'));
 
@@ -349,6 +350,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><Icon name="library" />Library</button>
         <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
         <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><Icon name="foryou" />For you</button>
+        <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover</button>
         <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
         <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
         <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><Icon name="lists" />My Lists</button>
@@ -377,7 +379,11 @@ function Editor({ auth, onLogout, onSignIn }) {
           </p>
         )}
 
-        {view === 'profile' ? (
+        {view === 'discover' ? (
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <Discover ws={ws} list={list} malIds={malIds} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
+          </Suspense>
+        ) : view === 'profile' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
             <Profile {...account} ws={ws} badge={badge} onDetails={setDetails} onOpenList={open} />
           </Suspense>

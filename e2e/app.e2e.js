@@ -328,3 +328,26 @@ test('profile: avatar menu opens the profile and log out works', async ({ page }
   await page.locator('.avatar-menu').getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
 });
+
+test('discover: rankings, search and adding', async ({ page }) => {
+  await seed(page, workspace(12, { pooled: 0 }));
+  const entry = (id, title) => ({ id: String(id), title, altTitles: [], genres: ['Action'], mean: 9.1, rank: 1, position: 1, members: 5000, year: 2024, format: 'TV', synopsis: 'A story. '.repeat(20) });
+  await page.route('**/api/anime?**', (r) => {
+    const url = new URL(r.request().url());
+    return r.fulfill({ json: { shows: [url.searchParams.has('q') ? entry(801, 'Found Show') : entry(800, 'Number One'), entry(1, 'Show 1')], next: null } });
+  });
+  await page.goto('/');
+  await nav(page, 'Discover');
+  await expect(page.locator('.ranking')).toContainText('Number One');
+  await expect(page.locator('.ranking')).toContainText('In your list');
+  await page.getByRole('button', { name: 'Movies' }).click();
+  await expect(page.getByRole('heading', { name: 'Movies' })).toBeVisible();
+  await page.getByLabel('Search anime').fill('found');
+  await expect(page.locator('.ranking')).toContainText('Found Show');
+  await page.getByRole('button', { name: 'Watch later' }).click();
+  await expect(page.getByRole('button', { name: '✓ Saved' })).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

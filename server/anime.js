@@ -1,7 +1,49 @@
 import { json } from './http.js';
 
+const RANKINGS = ['all', 'airing', 'upcoming', 'tv', 'movie', 'ova', 'special', 'bypopularity', 'favorite'];
+const FIELDS = 'alternative_titles,mean,rank,popularity,num_list_users,media_type,num_episodes,start_season,start_date,genres,studios,synopsis,status';
+const FORMATS = { tv: 'TV', movie: 'MOVIE', ova: 'OVA', ona: 'ONA', special: 'SPECIAL', tv_special: 'SPECIAL', music: 'MUSIC' };
+const AIRING = { currently_airing: 'RELEASING', finished_airing: 'FINISHED', not_yet_aired: 'NOT_YET_RELEASED' };
+
+// MyAnimeList node -> the show shape the app uses.
+function toShow(n) {
+  const en = n.alternative_titles?.en;
+  const show = { id: String(n.id), title: en || n.title, altTitles: en ? [n.title] : [], genres: (n.genres ?? []).map((g) => g.name) };
+  const extra = {
+    img: n.main_picture?.large ?? n.main_picture?.medium, mean: n.mean, rank: n.rank, members: n.num_list_users,
+    format: FORMATS[n.media_type], episodes: n.num_episodes, airing: AIRING[n.status], studio: n.studios?.[0]?.name,
+    year: n.start_season?.year ?? (Number(n.start_date?.slice(0, 4)) || undefined), synopsis: n.synopsis,
+  };
+  for (const [k, v] of Object.entries(extra)) if (v) show[k] = v;
+  return show;
+}
+
+// ?ranking=all&offset=0 or ?q=title&offset=0 (public data, no login needed).
+async function browse(params, env, fetchImpl) {
+  const q = (params.get('q') ?? '').trim();
+  const ranking = params.get('ranking');
+  const offset = Number(params.get('offset') ?? 0);
+  if (!Number.isInteger(offset) || offset < 0 || offset > 5000) return json({ error: 'invalid offset' }, 400);
+  if (ranking ? !RANKINGS.includes(ranking) : q.length < 3 || q.length > 64) return json({ error: ranking ? 'unknown ranking' : 'type 3 to 64 characters' }, 400);
+  if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
+  const query = new URLSearchParams({ ...(ranking ? { ranking_type: ranking } : { q }), limit: 50, offset, fields: FIELDS });
+  try {
+    const res = await fetchImpl(`https://api.myanimelist.net/v2/anime${ranking ? '/ranking' : ''}?${query}`, {
+      headers: { 'x-mal-client-id': env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return json({ error: `MyAnimeList error ${res.status}` }, 502);
+    const body = await res.json();
+    const shows = body.data.map(({ node, ranking: place }) => ({ ...toShow(node), ...(place && { position: place.rank }) }));
+    return json({ shows, next: body.paging?.next ? offset + 50 : null });
+  } catch {
+    return json({ error: 'could not reach MyAnimeList' }, 502);
+  }
+}
+
 export async function anime(request, env, fetchImpl = fetch) {
-  const id = new URL(request.url).searchParams.get('id') ?? '';
+  const params = new URL(request.url).searchParams;
+  if (params.has('ranking') || params.has('q')) return browse(params, env, fetchImpl);
+  const id = params.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'invalid id' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
   try {

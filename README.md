@@ -32,5 +32,6 @@ Titles are shown in English where MyAnimeList or AniList has one; the original n
 Adding a finished show also adds its sequels (the AniList sequel chain) and offers OVAs, specials and side stories to tick.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page (MyAnimeList statistics, collection summary, achievements, data download).
+Discover shows MyAnimeList rankings and searches any anime.
 Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.
