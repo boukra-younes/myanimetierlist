@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } 
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Details from './components/Details.jsx';
 import Login from './components/Login.jsx';
+import AvatarMenu from './components/Avatar.jsx';
 import Dialog from './components/Dialog.jsx';
 import Related from './components/Related.jsx';
 import { getRelations, toItem } from './lib/anilist.js';
@@ -31,6 +32,7 @@ import { locationOf } from './lib/tierState.js';
 const Stats = lazy(() => import('./components/Stats.jsx'));
 const ForYou = lazy(() => import('./components/ForYou.jsx'));
 const Seasonal = lazy(() => import('./components/Seasonal.jsx'));
+const Profile = lazy(() => import('./components/Profile.jsx'));
 const Play = lazy(() => import('./components/Play.jsx'));
 
 const BADGE = {
@@ -328,11 +330,14 @@ function Editor({ auth, onLogout, onSignIn }) {
     });
   };
 
+  const account = { user, onProfile: () => setView('profile'), onShortcuts: () => setHelp(true), onLogout, onSignIn };
+
   return (
     <div className="app">
       <header className="top">
         <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
+        <AvatarMenu className="in-header" {...account} />
       </header>
 
       <nav aria-label="Sections">
@@ -348,7 +353,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
         <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><Icon name="lists" />My Lists</button>
         <button className="chip" onClick={() => setView('lists')} title="Active list">{list.title}</button>
-        <button className="keys-button" onClick={() => setHelp(true)}><Icon name="keys" />Shortcuts</button>
+        <AvatarMenu className="in-nav" {...account} />
       </nav>
 
       <main>
@@ -372,7 +377,11 @@ function Editor({ auth, onLogout, onSignIn }) {
           </p>
         )}
 
-        {view === 'lists' ? (
+        {view === 'profile' ? (
+          <Suspense fallback={<p role="status">Loading…</p>}>
+            <Profile {...account} ws={ws} badge={badge} onDetails={setDetails} onOpenList={open} />
+          </Suspense>
+        ) : view === 'lists' ? (
           <ListsView ws={ws} activeId={list.id} user={user} dispatch={dispatch} onOpen={open} notify={notify} />
         ) : view === 'stats' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>

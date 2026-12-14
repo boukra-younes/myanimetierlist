@@ -98,7 +98,7 @@ describe('auth, import and image relay', () => {
     const set = good.headers.getSetCookie();
     expect(set.filter((c) => /HttpOnly; Secure; SameSite=Lax/.test(c))).toHaveLength(3);
     const session = set.find((c) => c.startsWith('session=')).split(';')[0];
-    expect(await me(req('GET', '/api/me', null, { cookie: session }), env).json()).toEqual({ id: 7, name: 'me' });
+    expect(await (await me(req('GET', '/api/me', null, { cookie: session }), env)).json()).toEqual({ id: 7, name: 'me' });
     expect(logout(req('POST', '/api/logout', null, { origin: 'https://evil.test' })).status).toBe(403);
     expect(logout(req('POST', '/api/logout')).headers.getSetCookie()).toHaveLength(2);
   });

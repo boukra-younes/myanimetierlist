@@ -17,15 +17,15 @@ describe('sessions', () => {
     const oauth = login(new Request('https://x.test/api/login'), env).headers.get('set-cookie').match(/oauth=([^;]+)/)[1];
     const tokens = sign({ access: 'a', refresh: 'r', exp: Date.now() + 1e6 }, 's');
     for (const forged of [oauth, tokens, user('7'), user(0)]) {
-      expect(me(as(forged), env).status).toBe(401);
+      expect((await me(as(forged), env)).status).toBe(401);
       expect((await tierlist(as(forged), env, stores())).status).toBe(401);
     }
-    expect(me(as(user(7)), env).status).toBe(200);
+    expect((await me(as(user(7)), env)).status).toBe(200);
   });
-  it('rejects a tampered session', () => {
+  it('rejects a tampered session', async () => {
     const [, mac] = user(7).split('.');
     const data = Buffer.from(JSON.stringify({ id: 8, exp: Date.now() + 1e6 })).toString('base64url');
-    expect(me(as(`${data}.${mac}`), env).status).toBe(401);
+    expect((await me(as(`${data}.${mac}`), env)).status).toBe(401);
   });
 });
 

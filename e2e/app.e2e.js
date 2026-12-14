@@ -306,3 +306,25 @@ test('sign-in screen: guests can continue, and can come back to it from Settings
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Continue without an account' })).toBeVisible();
 });
+
+test('profile: avatar menu opens the profile and log out works', async ({ page }) => {
+  await seed(page, workspace(60), 7);
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/me?profile=1', (r) => r.fulfill({ json: { id: 7, name: 'tester', joined: '2020-03-01T00:00:00+00:00', statistics: { days: 42.5, episodes: 900, meanScore: 7.8, items: 60, rewatched: 3, statuses: { completed: 60 } } } }));
+  await page.route('**/api/logout', (r) => r.fulfill({ json: { ok: true } }));
+  await page.goto('/');
+  await expect(page.getByRole('navigation').getByRole('button', { name: /Shortcuts/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Profile' }).click();
+  await expect(page.getByRole('region', { name: 'MyAnimeList' })).toContainText('42.5');
+  await expect(page.getByRole('region', { name: 'Hall of fame' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Achievements' })).toContainText('First steps');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.locator('.avatar-menu').getByRole('button', { name: 'Log out' }).click();
+  await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
+});
