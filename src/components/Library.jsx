@@ -21,6 +21,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
       <button className="cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
         {item.score > 0 && <span className="score">★ {item.score}</span>}
+        <span className={`tier-badge${tierColor ? '' : ' none'}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
       </button>
       <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
       <div className="info">
@@ -29,7 +30,6 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
         <div className="controls">
           {item.planned ? (
             <>
-              <span className="tag">{STATUS_LABELS.plan_to_watch}</span>
               <SeenIt onPick={(status) => onAdd({ id: item.id, title: item.title, img: item.img, format: item.format, year: item.year, en: true }, status)} />
               <button onClick={() => onLater(item)}>Remove</button>
             </>
