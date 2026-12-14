@@ -430,3 +430,10 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
 
 .rec-cover .story { position: absolute; left: 8px; bottom: 8px; border-radius: var(--pill); padding: 1px 10px; font-size: .7rem; font-weight: 700; background: rgb(0 0 0 / .78); color: #fff; }
 .rec-cover .story.side { background: #d28e05; color: #17171a; }
+.discover .row h1 { margin: 0 auto 0 0; }
+.discover-tools { gap: 10px; } .discover-tools .segmented { margin-left: auto; }
+.seen-meter { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: .85rem; }
+.seen-meter progress { width: 120px; }
+.ranking .what .tag { margin-left: 8px; font-size: .7rem; }
+.ranking .actions select { max-width: 100%; }
+.discover > .segmented { margin-top: 10px; }

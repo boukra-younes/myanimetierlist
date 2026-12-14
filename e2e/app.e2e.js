@@ -348,9 +348,9 @@ test('discover: rankings, search and adding', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Discover');
   await expect(page.locator('.ranking')).toContainText('Number One');
-  await expect(page.locator('.ranking')).toContainText('In your list');
-  await page.getByRole('button', { name: 'Movies' }).click();
-  await expect(page.getByRole('heading', { name: 'Movies' })).toBeVisible();
+  await expect(page.locator('.ranking').getByLabel('Tier of Show 1')).toBeVisible();
+  await page.getByRole('group', { name: 'Ranking' }).getByRole('button', { name: 'Movies' }).click();
+  await expect(page.getByRole('heading', { name: /^Movies/ })).toBeVisible();
   await page.getByLabel('Search anime').fill('found');
   await expect(page.locator('.ranking')).toContainText('Found Show');
   await page.getByRole('button', { name: 'Watch later' }).first().click();
@@ -422,4 +422,31 @@ test('removing a watched show from the Library asks about saved sequels', async 
   const dialog = page.getByRole('dialog', { name: 'Also remove from “2 removed shows”?' });
   await dialog.getByRole('button', { name: 'Remove 1 selected' }).click({ timeout: 15_000 });
   await expect(page.locator('.library .entry')).toHaveCount(0);
+});
+
+test('discover: genre browsing, filters, posters and ranking a show you have', async ({ page }) => {
+  await seed(page, workspace(12, { pooled: 0 }));
+  await page.route('**/api/anime?**', (r) => r.fulfill({ json: { shows: [{ id: '1', title: 'Show 1', altTitles: [], genres: [], mean: 9, position: 1 }, { id: '900', title: 'New One', altTitles: [], genres: [], mean: 6, position: 2 }], next: null } }));
+  await page.goto('/');
+  await nav(page, 'Discover');
+  const rows = page.locator('.ranking li');
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByText('You have 1 of these 2')).toBeVisible();
+  await rows.first().getByLabel('Tier of Show 1').selectOption({ label: 'F' });
+  await page.getByLabel('Score', { exact: true }).selectOption('8');
+  await expect(rows).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Posters' }).click();
+  await expect(page.locator('.discover .rec')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Genre & year' }).click();
+  await page.getByLabel('Genre', { exact: true }).selectOption('Comedy');
+  await expect(page.locator('.discover .rec')).toHaveCount(5);
+  await page.keyboard.press('Escape');
+  await page.locator('h1').click();
+  await page.keyboard.press('/');
+  await expect(page.getByLabel('Search anime')).toBeFocused();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });

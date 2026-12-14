@@ -304,7 +304,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => {
     function onKey(e) {
       const { list: l, selected: picked, details: d, help: h, view: v } = live.current;
-      if ((v !== 'editor' && v !== 'library') || d || h || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select')) return;
+      if ((v !== 'editor' && v !== 'library' && !(v === 'discover' && e.key === '/')) || d || h || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select')) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
         e.preventDefault();
@@ -430,7 +430,7 @@ function Editor({ auth, onLogout, onSignIn }) {
 
         {view === 'discover' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Discover ws={ws} list={list} malIds={malIds} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
+            <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
           </Suspense>
         ) : view === 'profile' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>

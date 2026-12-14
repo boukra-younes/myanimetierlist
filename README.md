@@ -33,7 +33,7 @@ Adding a show or saving it for later asks before putting its sequels and prequel
 The Library includes Plan to Watch; removing a show from it also removes a Plan to Watch entry from MyAnimeList.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page (MyAnimeList statistics, collection summary, achievements, data download).
-Discover shows MyAnimeList rankings and searches any anime.
+Discover has MyAnimeList rankings, browsing by genre and year, search, filters, sorting and a poster view.
 Removing a show asks which of its sequels and prequels to take off Plan to Watch.
 If you have watched a season or its movie version, the other one is not suggested.
 For you labels story movies, standalone films and side stories; side material has its own row.
