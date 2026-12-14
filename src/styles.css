@@ -365,3 +365,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
   .shelf > ul > li { flex-basis: 150px; }
   .shelf-head > button { display: none; }
 }
+.choices { max-height: 40vh; overflow: auto; }
+.dialog-body .choices label { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
+.dialog-body .choices label input { display: inline-block; width: auto; margin: 0; }

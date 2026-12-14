@@ -103,3 +103,11 @@ export const getDiscover = ({ genre, year, format }, page) => cached(`discover:$
     media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} description(asHtml:false)}}}`, vars);
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
+
+export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD}}}}}}}`, { ids: ids.map(Number) });
+  return data.Page.media.map((m) => ({
+    id: String(m.idMal),
+    relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
+  }));
+});

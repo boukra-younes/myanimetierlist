@@ -2,6 +2,9 @@ import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } 
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Details from './components/Details.jsx';
 import Dialog from './components/Dialog.jsx';
+import Related from './components/Related.jsx';
+import { getRelations, toItem } from './lib/anilist.js';
+import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
@@ -145,17 +148,44 @@ function Editor({ auth, onLogout }) {
   }));
   const editMal = useCallback((id, patch) => { malWriter.write(id, patch); }, [malWriter]);
 
-  // Add to the board: only shows that were actually started.
-  const addShow = (item, status = 'completed') => {
+  // Puts shows on a board. `main` is the one the person chose; the rest never overwrite their MAL entry.
+  const addToBoard = (listId, items, status, main) => {
+    const all = Object.values(wsRef.current.lists);
+    const added = items.map((item) => ({ ...item, status, score: all.find((l) => l.items[item.id])?.items[item.id].score ?? 0 }));
+    const action = { type: 'board', listId, action: { type: 'addItems', items: added } };
+    dispatch(action);
+    wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, action).ws;
+    for (const item of added) {
+      if (wsRef.current.watchlist[item.id]) dispatch({ type: 'watch', id: item.id, remove: true });
+      if (user) malWriter.write(item.id, { status }, { onlyIfMissing: item.id !== main });
+    }
+  };
+
+  // Add to the board: only shows that were actually started. Sequels follow a finished show.
+  const [related, setRelated] = useState([]);
+  const addShow = async (item, status = 'completed') => {
     if (list.items[item.id]) return notify('Already in this list');
-    const known = Object.values(ws.lists).find((l) => l.items[item.id])?.items[item.id];
-    const added = { ...item, status, score: known?.score ?? 0 };
-    act({ type: 'addItems', items: [added] });
-    if (ws.watchlist[item.id]) dispatch({ type: 'watch', id: item.id, remove: true });
-    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
-    if (user) {
-      wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, { type: 'board', listId: list.id, action: { type: 'addItems', items: [added] } }).ws;
-      malWriter.write(added.id, { status });
+    const listId = list.id;
+    addToBoard(listId, [item], status, item.id);
+    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}. Looking for sequels…`);
+    try {
+      const found = await franchise(item.id, getRelations);
+      const has = wsRef.current.lists[listId]?.items;
+      if (!has) return;
+      const fresh = (show) => !has[show.id];
+      const sequels = found.main.filter(fresh);
+      const added = status === 'completed' ? sequels : [];
+      if (added.length) addToBoard(listId, added.map(toItem), status);
+      // Not finished yet: the sequels are a choice, not an assumption.
+      const choices = [...(status === 'completed' ? [] : sequels.map((show) => ({ show, kind: 'Sequel' }))), ...found.extras.filter((c) => fresh(c.show))];
+      const upcoming = found.upcoming.filter(fresh);
+      if (added.length || choices.length || upcoming.length) {
+        setDetails(null);
+        setRelated((q) => [...q, { listId, root: item, status, added, choices, upcoming }]);
+      }
+      notify(added.length ? `Added ${added.length} sequel(s) of “${item.title}” too` : `Added “${item.title}” to Unranked`);
+    } catch {
+      notify(`Added “${item.title}”. Could not look up its sequels.`, true);
     }
   };
   // Watch later never touches a board. Logged in, it is also Plan to Watch on MAL (never overwriting an entry).
@@ -445,6 +475,11 @@ function Editor({ auth, onLogout }) {
 
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {related[0] && (
+        <Related key={related[0].root.id} found={related[0]} saved={ws.watchlist} onLater={watchLater}
+          onAdd={(shows, status) => { addToBoard(related[0].listId, shows.map(toItem), status); notify(`Added ${shows.length} more`); }}
+          onClose={() => setRelated((q) => q.slice(1))} />
+      )}
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>
           <dl className="keys">

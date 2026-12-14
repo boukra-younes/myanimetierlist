@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { franchise } from '../src/lib/franchise.js';
+
+const rel = (type, id, format = 'TV', airing = 'FINISHED') => ({ type, show: { id, format, airing } });
+const graph = {
+  1: [rel('SEQUEL', '2'), rel('SIDE_STORY', '10', 'OVA'), rel('PREQUEL', '0'), rel('CHARACTER', '99')],
+  2: [rel('PREQUEL', '1'), rel('SEQUEL', '3', 'OVA')],
+  3: [rel('SEQUEL', '4', 'MOVIE'), rel('SPIN_OFF', '11', 'TV')],
+  4: [rel('SEQUEL', '5', 'TV', 'NOT_YET_RELEASED')],
+};
+
+describe('franchise', () => {
+  it('follows the sequel chain and leaves side material as a choice', async () => {
+    const found = await franchise('1', async (ids) => ids.map((id) => ({ id, relations: graph[id] ?? [] })));
+    expect(found.main.map((s) => s.id)).toEqual(['2', '4']);
+    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['0', '10', '11', '3']);
+    expect(found.upcoming.map((s) => s.id)).toEqual(['5']);
+  });
+});

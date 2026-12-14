@@ -266,3 +266,27 @@ test('for you: spotlight, watch later stays off the board, seen it adds, mood fi
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('adding a show brings its sequels and offers the OVA', async ({ page }) => {
+  await seed(page, workspace(12, { pooled: 0 }));
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const named = (id, title, format = 'TV') => media(id, { title: { romaji: title }, format });
+    let found = [];
+    if (query.includes('idMal_in') && query.includes('relations') && !query.includes('recommendations')) {
+      if (variables.ids.includes(9001)) found = [{ idMal: 9001, relations: { edges: [{ relationType: 'SEQUEL', node: named(9002, 'Season Two') }, { relationType: 'SIDE_STORY', node: named(9003, 'Bonus OVA', 'OVA') }] } }];
+    } else if (query.includes('recommendations')) {
+      found = [{ ...media(1), relations: { edges: [] }, recommendations: { nodes: [{ mediaRecommendation: named(9001, 'Season One') }] } }];
+    }
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await nav(page, 'For you');
+  await page.getByRole('article', { name: 'Spotlight' }).getByLabel('Add to my tier list as').selectOption('completed');
+  const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
+  await expect(dialog).toContainText('Added 1 sequel(s) too', { timeout: 15_000 });
+  await dialog.getByRole('checkbox', { name: /Bonus OVA/ }).check();
+  await dialog.getByRole('button', { name: 'Add 1 selected' }).click();
+  await nav(page, 'Editor');
+  for (const title of ['Season One', 'Season Two', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
+});
