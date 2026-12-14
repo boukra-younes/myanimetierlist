@@ -1,6 +1,6 @@
 // Loading lists: username, MAL export file, example, AniList covers.
 import { STATUSES } from '../../shared/schema.js';
-import { anilist } from './anilist.js';
+import { anilist, englishName } from './anilist.js';
 
 const XML_STATUS = { Watching: 'watching', Completed: 'completed', 'On-Hold': 'on_hold', Dropped: 'dropped', 'Plan to Watch': 'plan_to_watch' };
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -89,6 +89,6 @@ export const EXAMPLE = [
 /** English names for one batch (up to 50) of saved shows; '' where AniList has none. */
 export async function fetchTitles(ids) {
   const found = {};
-  await aniList(ids, 'idMal title{english}', (media) => { for (const m of media) found[String(m.idMal)] = m.title?.english?.slice(0, 300) ?? ''; });
+  await aniList(ids, 'idMal title{english} synonyms', (media) => { for (const m of media) found[String(m.idMal)] = englishName(m)?.slice(0, 300) ?? ''; });
   return Object.fromEntries(ids.map((id) => [id, found[id] ?? '']));
 }

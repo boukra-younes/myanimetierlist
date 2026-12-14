@@ -260,6 +260,11 @@ function Editor({ auth, onLogout, onSignIn }) {
 
   // Shows saved under Japanese names get their English ones, a batch at a time.
   const titling = useRef(false);
+  useEffect(() => {
+    if (!accountReady || pref.get('titles') === '2') return;
+    pref.set('titles', '2');
+    dispatch({ type: 'recheckTitles' });
+  }, [accountReady, dispatch]);
   const untitled = [...new Set([...Object.values(ws.lists).flatMap((l) => Object.values(l.items)), ...Object.values(ws.watchlist)].filter((i) => !i.en).map((i) => i.id))];
   useEffect(() => {
     if (!accountReady || mal.busy || titling.current || !untitled.length) return;

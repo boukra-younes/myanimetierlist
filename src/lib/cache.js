@@ -2,7 +2,7 @@
 let opening;
 const open = () => (opening ??= new Promise((resolve) => {
   try {
-    const req = indexedDB.open('atl-cache-3', 1);
+    const req = indexedDB.open('atl-cache-4', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('kv');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => resolve(null);

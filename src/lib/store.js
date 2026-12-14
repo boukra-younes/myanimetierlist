@@ -47,6 +47,11 @@ export function storeReducer(state, action, now = Date.now()) {
         history: { ...history, [list.id]: { [from]: h[from].slice(0, -1), [to]: [...h[to], snap(list)] } },
       };
     }
+    case 'recheckTitles': { // once, when the way English names are found improves
+      const drop = ({ en, ...rest }) => rest;
+      const each = (map) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, drop(v)]));
+      return { ws: { ...ws, watchlist: each(ws.watchlist), lists: Object.fromEntries(Object.entries(ws.lists).map(([k, l]) => [k, { ...l, items: each(l.items) }])) }, history };
+    }
     case 'titles': { // English names looked up for saved shows ({ id: title or '' }): not undoable
       const lists = { ...ws.lists };
       const fix = (it) => ({ ...it, ...(action.byId[it.id] && action.byId[it.id] !== it.title && retitle(it, action.byId[it.id])), en: true });

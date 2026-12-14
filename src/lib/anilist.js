@@ -58,14 +58,19 @@ export function kindOf(m) {
 
 export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 
+// Unreleased and obscure shows often have no official English title, only an alternative name.
+// Plain Latin text with an English word in it, so French or Spanish names are not picked.
+export const englishName = (m) => m.title?.english
+  || (m.synonyms ?? []).find((s) => /^[\x20-\x7e]+$/.test(s) && /\b(the|of|where|with|and|my|your)\b/i.test(s));
+
 /** AniList media -> the shape the app uses. Unknown values are left out, never invented. */
 export function toShow(m) {
   if (!m?.idMal) return null;
   const year = m.seasonYear ?? m.startDate?.year;
   const show = {
     id: String(m.idMal),
-    title: (m.title?.english || m.title?.romaji || `#${m.idMal}`).slice(0, 300),
-    altTitles: [m.title?.english && m.title?.romaji, ...(m.synonyms ?? [])].filter(Boolean).slice(0, 10).map((t) => t.slice(0, 300)),
+    title: (englishName(m) || m.title?.romaji || `#${m.idMal}`).slice(0, 300),
+    altTitles: [englishName(m) && m.title?.romaji, ...(m.synonyms ?? [])].filter(Boolean).slice(0, 10).map((t) => t.slice(0, 300)),
     genres: (m.genres ?? []).slice(0, 20),
     themes: (m.tags ?? []).filter((t) => t.rank >= 60).map((t) => t.name).slice(0, 12),
   };
@@ -97,11 +102,11 @@ export const toItem = (s) => ({
 const DAY = 24 * 3600 * 1000;
 
 export const getDetails = (id) => cached(`details:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
-  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji english}}}}}}`, { id: Number(id) });
+  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji english} synonyms}}}}}`, { id: Number(id) });
   return {
     ...toShow(data.Media),
     relations: data.Media.relations.edges.filter((e) => e.node.type === 'ANIME' && e.node.idMal)
-      .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: e.node.title.english || e.node.title.romaji })),
+      .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: englishName(e.node) || e.node.title.romaji })),
   };
 });
 

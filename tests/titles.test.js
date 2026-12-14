@@ -8,6 +8,10 @@ describe('English titles', () => {
     const show = toShow({ idMal: 1, title: { romaji: 'Shingeki no Kyojin', english: 'Attack on Titan' } });
     expect([show.title, show.altTitles]).toEqual(['Attack on Titan', ['Shingeki no Kyojin']]);
   });
+  it('uses an English alternative name when there is no official one', () => {
+    const show = toShow({ idMal: 2, title: { romaji: 'Haikyuu!!: VS Chiisana Kyojin' }, synonyms: ['HAIKYU!! La Guerre des Poubelles', 'Haikyuu!! VS The Little Giant'] });
+    expect(show.title).toBe('Haikyuu!! VS The Little Giant');
+  });
   it('renames saved shows once, and MAL without an English name does not undo it', () => {
     let state = initState(emptyWorkspace());
     const id = Object.keys(state.ws.lists)[0];
