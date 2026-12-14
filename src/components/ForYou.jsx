@@ -20,19 +20,30 @@ function Actions({ show, saved, onLater, onAdd, onDetails, onHide, onSimilar }) 
   );
 }
 
-function Card({ pick, best, ...actions }) {
+function Card({ pick, best, saved, onLater, onAdd, onDetails, onHide, onSimilar }) {
   const { show, why } = pick;
   return (
     <li className="rec">
-      <button className="rec-cover" onClick={() => actions.onDetails(show.id)} aria-label={`Details of ${show.title}`}>
-        <Cover item={show} />
-        {best > 0 && <span className="match">{matchLabel(pick.score, best)}</span>}
-        {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
-      </button>
-      <strong className="rec-title" title={show.title}>{show.title}</strong>
-      <span className="muted rec-meta">{facts(show).join(' · ')}</span>
-      {why[0] && <span className="rec-why" title={why.join('\n')}>{why[0]}</span>}
-      <Actions show={show} {...actions} />
+      <div className="rec-top">
+        <button className="rec-cover" onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}>
+          <Cover item={show} />
+          {best > 0 && <span className="match">{matchLabel(pick.score, best)}</span>}
+          {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
+        </button>
+        <span className="rec-tools">
+          <button onClick={() => onSimilar(show)} aria-label={`More like ${show.title}`} title="More like this">≈</button>
+          <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested">✕</button>
+        </span>
+      </div>
+      <div className="rec-body">
+        <strong className="rec-title" title={show.title}>{show.title}</strong>
+        <span className="muted rec-meta">{facts(show).join(' · ')}</span>
+        {why[0] && <span className="rec-why" title={why.join('\n')}>{why[0]}</span>}
+        <div className="actions">
+          <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? '✓ Saved' : 'Watch later'}</button>
+          <SeenIt onPick={(status) => onAdd(toItem(show), status)} />
+        </div>
+      </div>
     </li>
   );
 }
@@ -202,10 +213,13 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
             return (
               <li key={w.id} className="rec">
                 <button className="rec-cover" onClick={() => onDetails(w.id)} aria-label={`Details of ${w.title}`}><Cover item={show} /></button>
-                <strong className="rec-title" title={w.title}>{w.title}</strong>
-                <div className="actions">
-                  <SeenIt onPick={(status) => onAdd({ id: w.id, title: w.title, img: w.img, format: w.format, year: w.year }, status)} />
-                  <button onClick={() => onLater(show)}>Remove</button>
+                <div className="rec-body">
+                  <strong className="rec-title" title={w.title}>{w.title}</strong>
+                  <span className="muted rec-meta">{[w.year, words(w.format)].filter(Boolean).join(' · ')}</span>
+                  <div className="actions">
+                    <SeenIt onPick={(status) => onAdd({ id: w.id, title: w.title, img: w.img, format: w.format, year: w.year }, status)} />
+                    <button onClick={() => onLater(show)}>Remove</button>
+                  </div>
                 </div>
               </li>
             );

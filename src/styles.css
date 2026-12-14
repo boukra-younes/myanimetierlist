@@ -437,3 +437,34 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
 .ranking .what .tag { margin-left: 8px; font-size: .7rem; }
 .ranking .actions select { max-width: 100%; }
 .discover > .segmented { margin-top: 10px; }
+
+/* One poster card everywhere: framed, cover on top, actions in an even grid that stacks when narrow. */
+.rec { container-type: inline-size; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px rgb(0 0 0 / .08); transition: transform var(--fast), box-shadow var(--fast); }
+.rec:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.rec-top { position: relative; }
+.rec > .rec-cover, .rec-top .rec-cover { border: 0; border-radius: 0; }
+.rec-body { display: flex; flex-direction: column; gap: 4px; flex: 1; padding: 10px 10px 12px; min-width: 0; }
+.rec .rec-title { font-size: .9rem; } .rec-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec .rec-why { min-height: 2.9em; }
+.rec .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: auto; padding-top: 4px; align-content: end; }
+.rec .actions > * { width: 100%; min-height: 32px; font-size: .75rem; padding: 4px 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec .actions > .tier-pick, .rec .actions > .tag, .rec .actions > :only-child { grid-column: 1 / -1; }
+.rec .actions > .tag { display: grid; place-items: center; }
+@container (max-width: 230px) { .rec .actions { grid-template-columns: 1fr; } }
+.rec-tools { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rec-tools button { width: 30px; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / .65); color: #fff; font-size: .9rem; line-height: 1; }
+.rec-tools button:hover { background: var(--accent); }
+.shelf > ul > li.rec { flex-basis: 200px; }
+.shelf > ul { padding-top: 14px; }
+.rec-grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 196px), 1fr)); gap: 14px; }
+.ranking li { transition: box-shadow var(--fast), border-color var(--fast); }
+.ranking li:hover { border-color: var(--accent); }
+.ranking .actions { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+.ranking .actions > * { width: 100%; min-height: 32px; text-align: center; }
+@media (max-width: 860px) {
+  .shelf > ul > li.rec { flex-basis: 164px; }
+  .ranking li { position: relative; }
+  .ranking .place, .ranking .place.podium { position: absolute; left: 6px; top: 6px; z-index: 1; grid-column: auto; min-width: 0; padding: 0 8px; border-radius: var(--pill); font-size: .8rem; background: rgb(0 0 0 / .75); color: #fff; }
+  .ranking .actions { flex-direction: row; }
+  .ranking .actions > * { flex: 1; min-width: 0; }
+}

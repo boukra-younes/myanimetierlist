@@ -246,8 +246,11 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
             </button>
             {view === 'grid' ? (
               <>
-                <strong className="rec-title" title={s.title}>{s.title}</strong>
-                <span className="muted rec-meta">{[s.year, words(s.format), scoreOf(s) > 0 && `★ ${scoreOf(s).toFixed(2)}`].filter(Boolean).join(' · ')}</span>
+                <div className="rec-body">
+                  <strong className="rec-title" title={s.title}>{s.title}</strong>
+                  <span className="muted rec-meta">{[s.year, words(s.format), scoreOf(s) > 0 && `★ ${scoreOf(s).toFixed(2)}`].filter(Boolean).join(' · ')}</span>
+                  <div className="actions">{actions(s)}</div>
+                </div>
               </>
             ) : (
               <>
@@ -264,7 +267,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
                 </div>
               </>
             )}
-            <div className="actions">{actions(s)}</div>
+            {view === 'rows' && <div className="actions">{actions(s)}</div>}
           </li>
         ))}
       </ol>
