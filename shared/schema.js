@@ -103,6 +103,7 @@ export function sanitizeList(raw, now = Date.now()) {
   if (typeof s.background === 'string' && s.background.length <= 20) settings.background = s.background;
   if (typeof s.sync === 'boolean') settings.sync = s.sync; // keep this list filled from MyAnimeList
   if (Array.isArray(s.statuses)) settings.statuses = s.statuses.filter((x) => STATUSES.includes(x));
+  if (s.series === true) settings.series = true; // one card per series on the board
   return {
     version: 2,
     id: typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : newId(),
@@ -111,12 +112,26 @@ export function sanitizeList(raw, now = Date.now()) {
     visibility: 'private',
     createdAt: num(raw.createdAt, now), updatedAt: num(raw.updatedAt, now),
     settings, items, pool, tiers,
+    ...(isObj(raw.seriesTiers) ? { seriesTiers: sanitizeSeriesTiers(raw.seriesTiers, tiers, items) } : {}),
     // Shows the person removed, so loading from MyAnimeList does not bring them back.
     excluded: (Array.isArray(raw.excluded) ? raw.excluded : []).map(String).filter((id) => ID.test(id) && !items[id]).slice(-LIMITS.items),
     activity: (Array.isArray(raw.activity) ? raw.activity : [])
       .filter((e) => isObj(e) && Number.isFinite(e.t) && (e.k === 'r' || e.k === 'u') && ID.test(String(e.id)))
       .slice(-LIMITS.activity),
   };
+}
+
+/** Where each series sits on the one-card-per-series board: { tierId or 'pool': [member ids] }. */
+export function sanitizeSeriesTiers(raw, tiers, items) {
+  const known = new Set([...tiers.map((t) => t.id), 'pool']);
+  const seen = new Set();
+  const out = {};
+  for (const [key, ids] of Object.entries(raw)) {
+    if (!known.has(key) || !Array.isArray(ids)) continue;
+    const kept = ids.map(String).filter((id) => items[id] && !seen.has(id) && seen.add(id));
+    if (kept.length) out[key] = kept;
+  }
+  return out;
 }
 
 const pickMap = (raw, max, keep) => Object.fromEntries(Object.entries(isObj(raw) ? raw : {}).filter(([k, v]) => k.length <= 45 && keep(v)).slice(0, max));
@@ -220,6 +235,7 @@ export function validateWorkspace(ws) {
     }
     l.pool.forEach(place);
     need(placed.size === items.length, 'item placement');
+    need(l.seriesTiers === undefined || (isObj(l.seriesTiers) && Object.values(l.seriesTiers).every((ids) => Array.isArray(ids) && ids.length <= LIMITS.items)), 'series layout');
     need(l.activity === undefined || (Array.isArray(l.activity) && l.activity.length <= LIMITS.activity), 'activity');
   }
   for (const [k, max] of [['deleted', LIMITS.tombstones], ['templates', LIMITS.templates], ['watchlist', LIMITS.watchlist], ['dismissed', LIMITS.dismissed]]) {

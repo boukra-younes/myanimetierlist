@@ -635,3 +635,22 @@ nav .ic svg { width: 17px; height: 17px; }
 /* The header only speaks up when something is wrong. The text stays for screen readers. */
 .sync.local, .sync.dirty, .sync.saved, .sync.loaded, .sync.saving { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .top .brand-mobile { margin-right: auto; }
+
+/* ---- series: one card per anime ---- */
+.card .parts { position: absolute; top: 3px; left: 3px; display: inline-flex; align-items: center; gap: 3px; font-size: .65rem; font-weight: 600; background: var(--brand); color: var(--on-brand); border-radius: var(--pill); padding: 0 6px; }
+.card .parts svg { width: .8em; height: .8em; }
+.card:has(.parts) .status { top: 22px; }
+dialog.series-dialog { width: min(640px, calc(100vw - 24px)); }
+.series-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.series-sum svg, .score-chip svg { width: .9em; height: .9em; }
+.part-list { display: grid; gap: 8px; margin-bottom: 12px; }
+.part { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; align-items: center; }
+.part > div { display: grid; min-width: 0; }
+.part strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-cover { padding: 0; width: 44px; aspect-ratio: 225 / 320; overflow: hidden; border-radius: 6px; }
+.part-cover:disabled { opacity: 1; cursor: default; }
+.part-cover img, .part-cover .nocover { width: 100%; height: 100%; object-fit: cover; font-size: .5rem; }
+.score-chip { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.series-entry .cover .parts-count { position: absolute; top: 6px; left: 6px; display: inline-flex; align-items: center; gap: 3px; font-size: .75rem; font-weight: 600; background: var(--brand); color: var(--on-brand); border-radius: var(--pill); padding: 1px 8px; }
+.series-entry .cover .parts-count svg { width: .85em; height: .85em; }
+.series-entry .progress-line { font-size: .8rem; }

@@ -597,3 +597,48 @@ test('profile: numbers and bars open the matching shows in the Library', async (
   await page.getByRole('button', { name: /Show Action in the Library/ }).click();
   await expect(page.getByText('10 of 10 anime match')).toBeVisible();
 });
+
+test('one card per series: movies join, the score counts only the main story, each board keeps its own places', async ({ page }) => {
+  const ws = workspace(12);
+  ws.watchlist['50'] = { id: '50', title: 'Show 50', at: 1, en: true };
+  await seed(page, ws);
+  // 1 -> 2 -> 50 are seasons (50 only saved for later); 3 is a side-story movie of 1.
+  const node = (relationType, idMal, format = 'TV') => ({ relationType, node: { type: 'ANIME', idMal, format, relations: { edges: [] } } });
+  const links = { 1: ['TV', [node('SEQUEL', 2), node('SIDE_STORY', 3, 'MOVIE')]], 2: ['TV', [node('PREQUEL', 1), node('SEQUEL', 50)]], 3: ['MOVIE', [node('PARENT', 1)]], 50: ['TV', [node('PREQUEL', 2)]] };
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const found = query.includes('idMal format relations')
+      ? variables.ids.map((id) => ({ idMal: id, format: links[id]?.[0] ?? 'TV', relations: { edges: links[id]?.[1] ?? [] } }))
+      : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
+  const card = page.getByRole('button', { name: /^Show 1, 3 parts/ });
+  // Seasons 1 and 2 sit in A and B, so the series lands in B; the movie in C is not counted.
+  await expect(tier(page, 'B').getByRole('button', { name: /^Show 1, 3 parts/ })).toBeVisible({ timeout: 15_000 });
+  await expect(card).toHaveAccessibleName(/score 1.5$/);
+  await expect(page.locator('.board .card, .pool .card')).toHaveCount(10);
+
+  await card.click();
+  const dialog = page.getByRole('dialog', { name: 'Show 1' });
+  await expect(dialog).toContainText('2 of 3 main story parts watched');
+  await expect(dialog.locator('.part-list').first()).toContainText('Show 50');
+  await expect(dialog.locator('.part-list').nth(1)).toContainText('Show 3');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  await card.dragTo(tier(page, 'S'));
+  await expect(tier(page, 'S').getByRole('button', { name: /^Show 1, 3 parts/ })).toBeVisible();
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'Every season' }).click();
+  await expect(tier(page, 'A').getByRole('button', { name: /^Show 1,/ })).toBeVisible();
+  await expect(tier(page, 'S').getByRole('button', { name: /^Show 1,/ })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
+  await expect(tier(page, 'S').getByRole('button', { name: /^Show 1, 3 parts/ })).toBeVisible();
+
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: 'One per series' }).click();
+  await expect(page.getByRole('button', { name: 'All parts of Show 1' })).toBeVisible();
+  await expect(page.locator('.series-entry')).toContainText('3 watched · 1 planned');
+  await page.getByRole('button', { name: 'See all parts' }).click();
+  await expect(page.getByRole('dialog', { name: 'Show 1' })).toContainText('Movies and extras');
+});

@@ -4,6 +4,7 @@ import { download } from '../lib/download.js';
 import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap, toCSV } from '../lib/filters.js';
 import { fetchDetails } from '../lib/mal.js';
 import { pref } from '../lib/storage.js';
+import { collect, seriesScore } from '../lib/series.js';
 import { words } from './Details.jsx';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
@@ -48,7 +49,29 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
   );
 });
 
-export default function Library({ onRemoved, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+/** One series in the Library: the parts on the list, watched or saved, behind one cover. */
+const SeriesEntry = memo(function SeriesEntry({ members, items, series, tierOf, onOpen }) {
+  const lead = items[members[0]];
+  const watched = members.filter((id) => !items[id].planned);
+  const score = seriesScore(watched, series, (id) => items[id].score);
+  const tier = tierOf.get(lead.id);
+  return (
+    <li className="entry series-entry" style={{ '--tier': tier?.color ?? 'var(--line)' }}>
+      <button className="cover" onClick={() => onOpen(lead.id)} aria-label={`All parts of ${lead.title}`}>
+        <Cover item={lead} />
+        <span className="parts-count"><Icon name="cards" /> {members.length}</span>
+        {score > 0 && <span className="score"><Icon name="star" /> {score}</span>}
+      </button>
+      <div className="info">
+        <strong className="name" title={lead.title}>{lead.title}</strong>
+        <span className="muted meta progress-line">{[watched.length && `${watched.length} watched`, members.length - watched.length && `${members.length - watched.length} planned`].filter(Boolean).join(' · ')}</span>
+        <div className="controls"><button onClick={() => onOpen(lead.id)}>See all parts</button></div>
+      </div>
+    </li>
+  );
+});
+
+export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -189,6 +212,7 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, list: bo
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
         <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
+        <button aria-pressed={bySeries} onClick={() => onBySeries(!bySeries)} title="Put the seasons, parts and movies of an anime together"><Icon name="cards" /> One per series</button>
         <span className="segmented" role="group" aria-label="Layout">
           {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
         </span>
@@ -218,13 +242,15 @@ export default function Library({ onRemoved, watchlist, onLater, onAdd, list: bo
         <button disabled={!shown.length} onClick={() => onDetails(shown[Math.floor(Math.random() * shown.length)].id)}>Surprise me</button>
         <button disabled={!shown.length} onClick={() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown))}>Export CSV</button>
       </div>
+      {bySeries && seriesBusy && <p className="muted" role="status">{seriesBusy}</p>}
       {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
 
       {sections.map((s) => (
         <section key={s.name || 'all'}>
           {s.name && <h2 className="group-name">{s.name} <span className="muted">{arranged.filter((i) => groupOf(i) === s.name).length}</span></h2>}
           <ul className={`library ${view}`}>
-            {s.items.map((item) => {
+            {(bySeries ? collect(s.items.map((i) => i.id), series, (id) => list.items[id]).map((members) => list.items[members[0]] && (members.length > 1 ? { members, item: list.items[members[0]] } : { item: list.items[members[0]] })) : s.items.map((item) => ({ item }))).map(({ item, members }) => {
+              if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} series={series} tierOf={tierOf} onOpen={onSeries} />;
               const tier = tierOf.get(item.id);
               return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} />;
             })}

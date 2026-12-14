@@ -1,0 +1,20 @@
+import { useEffect, useMemo, useState } from 'react';
+import { getSeriesRecords } from './anilist.js';
+import { buildSeries } from './series.js';
+
+/** Which series each of `ids` belongs to. Loads only while `enabled`; null until known. */
+export function useSeries(ids, enabled) {
+  const key = enabled ? [...ids].sort().join(',') : '';
+  const [state, setState] = useState({ records: null, busy: '', error: '' });
+  useEffect(() => {
+    if (!key) return undefined;
+    let live = true;
+    setState((s) => ({ ...s, error: '' }));
+    getSeriesRecords(key.split(','), (done, total) => live && setState((s) => ({ ...s, busy: `Grouping series ${done} of ${total}…` })))
+      .then((records) => live && setState({ records, busy: '', error: '' }))
+      .catch(() => live && setState((s) => ({ ...s, busy: '', error: 'Could not reach AniList to group the series. Showing what is known.' })));
+    return () => { live = false; };
+  }, [key]);
+  const series = useMemo(() => (key && state.records ? buildSeries(state.records, key.split(',')) : null), [key, state.records]);
+  return { series, busy: enabled ? state.busy : '', error: enabled ? state.error : '' };
+}

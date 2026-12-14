@@ -13,11 +13,12 @@ function AnimeCard({ item, selected, showTitle, showScore }) {
   return (
     <button
       className={`card${selected ? ' selected' : ''}`} data-id={item.id} draggable="true" aria-pressed={selected}
-      aria-label={`${item.title}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
+      aria-label={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
     >
       <Cover item={item} />
       {item.status !== 'completed' && <span className="status">{STATUS_LABELS[item.status]}</span>}
       {showScore && item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
+      {item.parts > 1 && <span className="parts" title={`${item.parts} parts`}><Icon name="cards" /> {item.parts}</span>}
       {showTitle && item.img && <span className="title">{item.title}</span>}
       {selected && <span className="tick" aria-hidden="true"><Icon name="check" /></span>}
     </button>

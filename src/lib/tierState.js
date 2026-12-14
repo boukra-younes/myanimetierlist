@@ -1,5 +1,5 @@
 // Pure board reducer for ONE list. Returns the same object when nothing changes.
-import { LIMITS, PALETTE, newId, sanitizeItem } from '../../shared/schema.js';
+import { LIMITS, PALETTE, newId, sanitizeItem, sanitizeSeriesTiers } from '../../shared/schema.js';
 
 export const locationOf = (list, id) => list.tiers.find((t) => t.items.includes(id))?.id ?? 'pool';
 
@@ -50,6 +50,8 @@ export function tierReducer(list, action, now) {
 function reduce(list, action, now = Date.now()) {
   switch (action.type) {
     case 'move': return move(list, action, now);
+    // The one-card-per-series board keeps its own placements; the season board is left as it is.
+    case 'seriesLayout': return { ...list, seriesTiers: sanitizeSeriesTiers(action.layout, list.tiers, list.items) };
     case 'renameTier': {
       const name = action.name.slice(0, LIMITS.tierName);
       return name ? mapTiers(list, (t) => (t.id === action.id && !t.locked ? { ...t, name } : t)) : list;

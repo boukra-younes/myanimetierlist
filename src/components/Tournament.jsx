@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getChains } from '../lib/anilist.js';
-import { groupSeries, replay } from '../lib/bracket.js';
+import { getSeriesRecords } from '../lib/anilist.js';
+import { replay } from '../lib/bracket.js';
+import { buildSeries, collect } from '../lib/series.js';
 import { distribute, nextPair, ranked, targetFor } from '../lib/tournament.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
@@ -47,12 +48,8 @@ function Setup({ list, onStart }) {
     if (grouped) {
       setError('');
       try {
-        const links = [];
-        for (let i = 0; i < ids.length; i += 50) {
-          setBusy(`Gathering series ${Math.min(i + 50, ids.length)} of ${ids.length}…`);
-          links.push(...await getChains(ids.slice(i, i + 50)));
-        }
-        groups = groupSeries(ids, links);
+        const records = await getSeriesRecords(ids, (done, total) => setBusy(`Gathering series ${done} of ${total}…`));
+        groups = collect(ids, buildSeries(records, ids), (id) => list.items[id]);
       } catch { setBusy(''); return setError('Could not gather the series right now. Try again, or treat every show separately.'); }
       setBusy('');
     }

@@ -11,6 +11,9 @@ import Icon from './components/Icon.jsx';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
+import Series from './components/Series.jsx';
+import { moveSeries, seriesBoard } from './lib/series.js';
+import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
 import logoDark from './logos/MyAnimeTierList-Midnight-Neon.svg';
@@ -85,10 +88,17 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [toast, setToast] = useState(null);
   const [sync, setSync] = useState({ status: 'local' });
   const [storageFull, setStorageFull] = useState(false);
+  // One card per series: on the board it is a list setting, in the Library a preference of this device.
+  const [libSeries, setLibSeries] = useState(() => pref.get('lib-series') === '1');
+  const [seriesOpen, setSeriesOpen] = useState(null); // an id of the series to show
+  const grouped = !!list.settings.series;
+  const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
+  const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen);
+  const board = grouped && series ? seriesBoard(list, series) : list;
 
   const notify = useCallback((text, error = false) => setToast({ text, error }), []);
   const live = useRef({});
-  live.current = { ws, list, selected, details, help, view };
+  live.current = { ws, list: board, selected, details, help, view, grouped: board !== list };
   const searchRef = useRef(null);
   const boardRef = useRef(null);
   const engine = useRef(null);
@@ -120,11 +130,19 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [user]);
 
   const act = useCallback((action) => dispatch({ type: 'board', listId: live.current.list.id, action }), [dispatch]);
-  const onMove = useCallback((ids, to, before = null) => { act({ type: 'move', ids, to, before }); setSelected(null); }, [act]);
-  // Tap a card: open details. With "Choose a spot" active, a tap places the picked show instead.
+  const onMove = useCallback((ids, to, before = null) => {
+    const { grouped: byseries, list: shown } = live.current;
+    if (!byseries) act({ type: 'move', ids, to, before });
+    else {
+      const layout = moveSeries(shown, ids, to, before);
+      if (layout) act({ type: 'seriesLayout', layout });
+    }
+    setSelected(null);
+  }, [act]);
+  // Tap a card: open details (or the whole series). With "Choose a spot" active, a tap places the picked show instead.
   const onSelect = useCallback((id, zone) => {
     const { selected: picked } = live.current;
-    if (!picked) return setDetails(id);
+    if (!picked) return live.current.grouped ? setSeriesOpen(id) : setDetails(id);
     if (picked === id) return setSelected(null);
     return onMove([picked], zone, id);
   }, [onMove]);
@@ -357,10 +375,10 @@ function Editor({ auth, onLogout, onSignIn }) {
   const total = Object.keys(list.items).length;
   const ranked = rankedCount(list);
   const q = search.trim().toLowerCase();
-  const found = q ? list.pool.filter((id) => list.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : list.pool;
+  const found = q ? board.pool.filter((id) => board.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : board.pool;
   const POOL_SORTS = {
-    title: (a, b) => list.items[a].title.localeCompare(list.items[b].title),
-    score: (a, b) => list.items[b].score - list.items[a].score,
+    title: (a, b) => board.items[a].title.localeCompare(board.items[b].title),
+    score: (a, b) => board.items[b].score - board.items[a].score,
   };
   const pool = POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
   const history = state.history[list.id];
@@ -456,7 +474,8 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{undoRedo}</div>
-            <Library key={list.id} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+            <Library key={list.id} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">
@@ -483,8 +502,14 @@ function Editor({ auth, onLogout, onSignIn }) {
                 else if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.toggle('overlay'));
                 else el.classList.toggle('overlay');
               }}><Icon name="expand" /> Fullscreen</button>
+              <span className="segmented" role="group" aria-label="Seasons">
+                {[[false, 'Every season'], [true, 'One per series']].map(([v, label]) => (
+                  <button key={label} aria-pressed={grouped === v} onClick={() => setting({ series: v })}>{label}</button>
+                ))}
+              </span>
               <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
             </div>
+            {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}
             <div
               className={`board-area density-${settings.density}`}
               data-bg={settings.background || undefined}
@@ -495,20 +520,20 @@ function Editor({ auth, onLogout, onSignIn }) {
                 if (card) { e.preventDefault(); setSelected(card.dataset.id); }
               }}
             >
-              <TierBoard list={list} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
+              <TierBoard list={board} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
               <section className={`pool panel${tall ? ' tall' : ''}`} aria-label="Unranked">
-                {selected && list.items[selected] && (
+                {selected && board.items[selected] && (
                   <div className="row placing" role="group" aria-label="Place the picked show">
-                    <strong>{list.items[selected].title}</strong>
+                    <strong>{board.items[selected].title}</strong>
                     {[...list.tiers.filter((t) => !t.locked), { id: 'pool', name: 'Unranked' }].map((t) => (
                       <button key={t.id} style={t.color ? { background: t.color, color: '#14152a' } : undefined} onClick={() => onMove([selected], t.id)}>{t.name}</button>
                     ))}
-                    <button onClick={() => setDetails(selected)}>Details</button>
+                    <button onClick={() => (board !== list ? setSeriesOpen(selected) : setDetails(selected))}>Details</button>
                     <button onClick={() => setSelected(null)}>Cancel</button>
                   </div>
                 )}
                 <div className="row">
-                  <h2>Unranked ({list.pool.length})</h2>
+                  <h2>Unranked ({board.pool.length})</h2>
                   <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
                   <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
                     <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
@@ -516,7 +541,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                   <button className="random" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
                   <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
-                <Zone id="pool" ids={pool} items={list.items} settings={settings} selected={selected} label="Unranked"
+                <Zone id="pool" ids={pool} items={board.items} settings={settings} selected={selected} label="Unranked"
                   empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>
             </div>
@@ -524,7 +549,21 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {seriesOpen && (() => {
+        const group = series?.groupOf.get(seriesOpen) ?? seriesOpen;
+        const infoOf = (id) => list.items[id] ?? { ...ws.watchlist[id], status: 'plan_to_watch', score: 0, planned: true };
+        const members = series ? seriesIds.filter((id) => (series.groupOf.get(id) ?? id) === group) : [seriesOpen];
+        if (!members.length) return null;
+        const year = (id) => infoOf(id).year || 9999;
+        const isCanon = (id) => !series || series.canon.has(id);
+        members.sort((a, b) => Number(isCanon(b)) - Number(isCanon(a)) || year(a) - year(b) || Number(a) - Number(b));
+        return <Series key={group} members={members} series={series} infoOf={infoOf} watchlist={ws.watchlist}
+          tierOf={(id) => list.tiers.find((t) => t.items.includes(id))?.name}
+          onDetails={(id) => { setSeriesOpen(null); setDetails(id); }}
+          onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
+          onClose={() => setSeriesOpen(null)} />;
+      })()}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (

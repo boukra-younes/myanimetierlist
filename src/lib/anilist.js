@@ -1,6 +1,6 @@
 // All AniList requests share one queue, at most 30 a minute.
 import { followsOf } from './swipeDeck.js';
-import { cached } from './cache.js';
+import { cached, readMany, writeMany } from './cache.js';
 
 const GAP = 2000;
 const waiting = [];
@@ -211,26 +211,53 @@ export const getFollows = (ids) => cached(`follows2:${[...ids].sort().join(',')}
 });
 
 /** Sequel and prequel links [idA, idB] reaching from up to 50 shows, following chains. Light: ids only. */
-export const getChains = (ids) => cached(`chains2:${[...ids].sort().join(',')}`, DAY, async () => {
-  const links = [];
-  const asked = new Set(ids.map(String));
-  let level = [...asked];
-  // Two steps per round; the rounds are capped so one huge franchise cannot run on.
+
+// ---- series records: what each show links to, kept per show for a week ----
+const seriesMemo = new Map();
+const SERIES_TTL = 7 * DAY;
+const STEP = 'relationType node{type idMal format';
+
+/**
+ * Records for `ids` and for the seasons between them, so a gap in a list still joins a series.
+ * Each answer also carries the neighbours' links, so one request reaches two steps.
+ */
+export async function getSeriesRecords(ids, onProgress = () => {}) {
+  const record = (m) => ({ f: m.format ?? null, e: (m.relations?.edges ?? []).filter((e) => e.node?.type === 'ANIME' && e.node.idMal).map((e) => [e.relationType, String(e.node.idMal), e.node.format ?? null]) });
+  const asked = new Set();
+  let level = [...new Set(ids.map(String))];
   for (let round = 0; level.length && round < 4; round++) {
-    const beyond = new Set();
-    for (let i = 0; i < level.length; i += 50) {
-      const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type idMal relations{edges{relationType node{type idMal}}}}}}}}}`, { ids: level.slice(i, i + 50).map(Number) }, true);
-      const walk = (m, depth) => {
-        for (const e of m.relations?.edges ?? []) {
-          if (e.node?.type !== 'ANIME' || !e.node.idMal || !['SEQUEL', 'PREQUEL'].includes(e.relationType)) continue;
-          if (m.idMal) links.push([String(m.idMal), String(e.node.idMal)]);
-          if (depth) beyond.add(String(e.node.idMal)); else walk(e.node, 1);
-        }
-      };
-      data.Page.media.forEach((m) => walk(m, 0));
-    }
-    level = [...beyond].filter((id) => !asked.has(id));
     level.forEach((id) => asked.add(id));
+    const touched = [...level];
+    const unknown = level.filter((id) => !seriesMemo.has(id));
+    const stored = await readMany(unknown.map((id) => `series1:${id}`), SERIES_TTL);
+    for (const [key, value] of Object.entries(stored)) seriesMemo.set(key.slice(8), value);
+    const ask = unknown.filter((id) => !seriesMemo.has(id));
+    const fresh = [];
+    for (let i = 0; i < ask.length; i += 50) {
+      const batch = ask.slice(i, i + 50);
+      if (round === 0) onProgress(Math.min(i + 50, ask.length), ask.length);
+      const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format relations{edges{${STEP} relations{edges{${STEP}}}}}}}}}}`, { ids: batch.map(Number) });
+      for (const m of data.Page.media) {
+        if (!m.idMal) continue;
+        seriesMemo.set(String(m.idMal), record(m));
+        fresh.push(String(m.idMal));
+        for (const e of m.relations?.edges ?? []) {
+          const n = e.node;
+          if (n?.type !== 'ANIME' || !n.idMal || seriesMemo.has(String(n.idMal))) continue;
+          seriesMemo.set(String(n.idMal), record(n));
+          fresh.push(String(n.idMal));
+        }
+      }
+      // Not on AniList: remembered as alone, so it is not asked about again.
+      for (const id of batch) if (!seriesMemo.has(id)) { seriesMemo.set(id, { f: null, e: [] }); fresh.push(id); }
+    }
+    await writeMany(fresh.map((id) => [`series1:${id}`, seriesMemo.get(id)]));
+    // Seasons these point to: the next round looks them up, so a gap of several seasons still joins.
+    const next = new Set();
+    for (const id of [...touched, ...fresh]) for (const [type, other] of seriesMemo.get(id)?.e ?? []) {
+      if ((type === 'SEQUEL' || type === 'PREQUEL') && !asked.has(other)) next.add(other);
+    }
+    level = [...next].slice(0, 400);
   }
-  return links;
-});
+  return new Map(seriesMemo);
+}
