@@ -494,3 +494,8 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
 .library.grid .controls > select { padding-left: 6px; padding-right: 2px; }
 .library.rows .cover { height: 100%; aspect-ratio: auto; min-height: 104px; }
 @container (max-width: 190px) { .library.grid .controls { grid-template-columns: 1fr; } }
+/* The tier shows inside the card: a soft wash behind the details and a medallion on the cover. No coloured edges. */
+.library .entry, .library.rows .entry { border: 1px solid var(--line); }
+.library .info { background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 22%, var(--surface)), var(--surface) 75%); }
+.library .tier-badge:not(.none) { left: 8px; bottom: 8px; min-width: 34px; height: 34px; display: grid; place-items: center; padding: 0 10px; border-radius: 11px; font-size: 1rem; box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 4px 12px rgb(0 0 0 / .35); }
+.library .controls .tier-pick { border: 1px solid transparent; background-color: color-mix(in srgb, var(--tier) 28%, var(--surface)); font-weight: 800; }
