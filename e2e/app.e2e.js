@@ -381,3 +381,25 @@ test('discover: saving asks before adding the sequels', async ({ page }) => {
   await page.getByRole('button', { name: /^Plan to Watch/ }).click();
   await expect(page.locator('.library .entry')).toHaveCount(2);
 });
+
+test('removing a saved show asks about its sequels', async ({ page }) => {
+  const ws = workspace(12, { pooled: 0 });
+  for (const id of ['8000', '8001', '8002']) ws.watchlist[id] = { id, title: `Saga ${id}`, at: 1, en: true };
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { variables } = r.request().postDataJSON();
+    const found = variables.ids?.includes(8001) ? [{ idMal: 8001, relations: { edges: [{ relationType: 'SEQUEL', node: media(8002) }, { relationType: 'PREQUEL', node: media(8000) }] } }] : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /^Plan to Watch/ }).click();
+  const saved = page.locator('.library .entry');
+  await saved.filter({ hasText: 'Saga 8001' }).getByRole('button', { name: 'Remove' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Also remove from “Saga 8001”?' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2, { timeout: 15_000 });
+  await dialog.getByRole('checkbox', { name: /Saga 8000/ }).uncheck();
+  await dialog.getByRole('button', { name: 'Remove 1 selected' }).click();
+  await expect(saved).toHaveCount(1);
+  await expect(saved).toContainText('Saga 8000');
+});

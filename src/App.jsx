@@ -4,7 +4,7 @@ import Details from './components/Details.jsx';
 import Login from './components/Login.jsx';
 import AvatarMenu from './components/Avatar.jsx';
 import Dialog from './components/Dialog.jsx';
-import Related from './components/Related.jsx';
+import Related, { RemoveRelated } from './components/Related.jsx';
 import { getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
@@ -187,6 +187,32 @@ function Editor({ auth, onLogout, onSignIn }) {
     setLooking((l) => l.filter((t) => t !== root.title));
   }, [malIds, notify]);
 
+  // After a removal, offers the sequels and prequels that are still saved or on this list.
+  const offerRemoval = useCallback(async (root, listId) => {
+    setLooking((l) => [...l, root.title]);
+    try {
+      const found = await franchise(root.id, getRelations);
+      const { watchlist, lists } = wsRef.current;
+      const rows = [...found.main, ...found.upcoming, ...found.extras.map((c) => c.show)].flatMap((show) => {
+        const planned = !!watchlist[show.id];
+        const mine = lists[listId]?.items[show.id];
+        return planned || mine ? [{ show: { ...show, title: (mine ?? watchlist[show.id]).title }, planned, kind: planned ? 'Plan to Watch' : 'On your list' }] : [];
+      });
+      if (rows.length) {
+        setDetails(null);
+        setRelated((q) => [...q, { mode: 'remove', listId, root, rows }]);
+      }
+    } catch {
+      notify(`Removed “${root.title}”. Could not look up its sequels and prequels.`, true);
+    }
+    setLooking((l) => l.filter((t) => t !== root.title));
+  }, [notify]);
+
+  const unsave = useCallback((id) => {
+    dispatch({ type: 'watch', id, remove: true });
+    if (user) malWriter.remove(id);
+  }, [user, malWriter, dispatch]);
+
   // Add to the board: only shows that were actually started.
   const addShow = (item, status = 'completed') => {
     if (list.items[item.id]) return notify('Already in this list');
@@ -195,17 +221,17 @@ function Editor({ auth, onLogout, onSignIn }) {
     offerRelatives(item, list.id, status);
   };
 
-  const watchLater = useCallback((show) => {
+  const watchLater = useCallback((show, ask = true) => {
     if (wsRef.current.watchlist[show.id]) {
-      dispatch({ type: 'watch', id: show.id, remove: true });
+      unsave(show.id);
       notify(user ? `Removed “${show.title}” from Plan to Watch and MyAnimeList` : `Removed “${show.title}” from Plan to Watch`);
-      if (user) malWriter.remove(show.id);
+      if (ask) offerRemoval(show, list.id);
       return;
     }
     saveLater(show);
     notify(`Saved “${show.title}” to Plan to Watch`);
     offerRelatives(show, list.id, null);
-  }, [user, malWriter, dispatch, notify, saveLater, offerRelatives, list.id]);
+  }, [user, notify, saveLater, offerRelatives, offerRemoval, unsave, list.id]);
 
   const loading = useRef(false);
   const loadMal = useCallback(async () => {
@@ -420,7 +446,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{listPicker}{undoRedo}</div>
-            <Library key={list.id} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+            <Library key={list.id} onRemoved={(item) => offerRemoval(item, list.id)} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} lists={Object.values(ws.lists)} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">
@@ -492,7 +518,17 @@ function Editor({ auth, onLogout, onSignIn }) {
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
-      {related[0] && (
+      {related[0]?.mode === 'remove' && (
+        <RemoveRelated key={related[0].root.id} found={related[0]}
+          onConfirm={(rows) => {
+            rows.filter((r) => r.planned).forEach((r) => unsave(r.show.id));
+            const ids = rows.filter((r) => !r.planned).map((r) => r.show.id);
+            if (ids.length) dispatch({ type: 'board', listId: related[0].listId, action: { type: 'remove', ids } });
+            notify(`Removed ${rows.length} more`);
+          }}
+          onClose={() => setRelated((q) => q.slice(1))} />
+      )}
+      {related[0] && !related[0].mode && (
         <Related key={related[0].root.id} found={related[0]}
           onConfirm={(later, seen, status) => {
             later.forEach(saveLater);

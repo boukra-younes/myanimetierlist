@@ -47,7 +47,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
   );
 });
 
-export default function Library({ watchlist, onLater, onAdd, lists, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ onRemoved, watchlist, onLater, onAdd, lists, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -275,7 +275,11 @@ export default function Library({ watchlist, onLater, onAdd, lists, list: board,
           <p>{plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You can undo this.'}</p>
           <div className="row end">
             <button onClick={() => setRemoving(false)}>Cancel</button>
-            <button className="danger" onClick={() => { act({ type: 'remove', ids: onBoard }); plannedSelected.forEach((id) => onLater(list.items[id])); setRemoving(false); }}>Remove from list</button>
+            <button className="danger" onClick={() => { const one = selected.length === 1; // for several at once the person has already chosen
+              act({ type: 'remove', ids: onBoard });
+              plannedSelected.forEach((id) => onLater(list.items[id], one));
+              if (one && onBoard.length && !tierOf.get(onBoard[0])?.locked) onRemoved(list.items[onBoard[0]]);
+              setRemoving(false); }}>Remove from list</button>
           </div>
         </Dialog>
       )}
