@@ -88,7 +88,10 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
         const page = mode === 'rankings'
           ? await loadMal({ ranking }, offset || from)
           : await getDiscover({ genre, year, format }, offset || 1).then((p) => ({ shows: p.shows, next: p.more ? (offset || 1) + 1 : null }));
-        show((r) => ({ shows: [...r.shows, ...page.shows], next: page.next, loading: false }));
+        show((r) => {
+          const had = new Set(r.shows.map((s) => s.id));
+          return { shows: [...r.shows, ...page.shows.filter((s) => !had.has(s.id) && had.add(s.id))], next: page.next, loading: false };
+        });
       } catch (error) { show((r) => ({ ...r, loading: false, error: error.message })); }
       return;
     }
@@ -123,14 +126,16 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     if (pool.length) onDetails(pool[Math.floor(Math.random() * pool.length)].id);
   }
 
+  const latest = useRef(fetchPage);
+  latest.current = fetchPage;
   // The next page loads by itself near the bottom. Not while filtering: that could run through thousands.
   const auto = mode !== 'search' && !active && result.next != null;
   useEffect(() => {
     if (!auto || !more.current) return undefined;
-    const watcher = new IntersectionObserver(([e]) => e.isIntersecting && fetchPage(result.next), { rootMargin: '800px' });
+    const watcher = new IntersectionObserver(([e]) => e.isIntersecting && latest.current(result.next), { rootMargin: '800px' });
     watcher.observe(more.current);
     return () => watcher.disconnect();
-  }, [auto, result.next]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [auto, result.next, mode, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const select = (label, value, options, change) => (
     <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
@@ -230,7 +235,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
         )}
       </div>
 
-      <ol className={view === 'grid' ? 'rec-grid' : 'ranking'}>
+      <ol key={`${mode}|${source}`} className={view === 'grid' ? 'rec-grid' : 'ranking'}>
         {shown.map((s) => (
           <li key={s.id} className={view === 'grid' ? 'rec' : 'panel'}>
             {view === 'rows' && s.position && <span className={`place${s.position <= 3 ? ' podium' : ''}`}>{s.position}</span>}

@@ -468,3 +468,33 @@ test('discover: top rated keeps loading as you scroll and can start further down
   await page.getByLabel('Start at rank').selectOption({ label: '#500' });
   await expect(rows.first()).toContainText('Rank 500');
 });
+
+test('discover: switching rankings shows only the chosen one', async ({ page }) => {
+  await seed(page, workspace(2, { pooled: 0 }));
+  await page.route('**/api/anime?**', (r) => {
+    const url = new URL(r.request().url());
+    const name = url.searchParams.get('ranking');
+    const at = Number(url.searchParams.get('offset'));
+    const base = { all: 3000, airing: 4000, movie: 5000 }[name];
+    // MyAnimeList pages can overlap: the first entry of a page repeats the last of the one before.
+    const shows = Array.from({ length: 50 }, (_, i) => ({ id: String(base + at + i - (at ? 1 : 0)), title: `${name} ${at + i + 1}`, altTitles: [], genres: [], position: at + i + 1 }));
+    return r.fulfill({ json: { shows, next: at + 50 } });
+  });
+  await page.goto('/');
+  await nav(page, 'Discover');
+  const rows = page.locator('.ranking li');
+  const pick = (label) => page.getByRole('group', { name: 'Ranking' }).getByRole('button', { name: label }).click();
+  const scroll = async () => { await rows.last().scrollIntoViewIfNeeded(); await page.waitForTimeout(300); };
+  const only = async (name) => {
+    await expect(rows.first()).toContainText(`${name} 1`);
+    const titles = await page.locator('.ranking .what > strong').allTextContents();
+    expect(titles.filter((t) => !t.startsWith(name))).toEqual([]);
+  };
+  await expect(rows.first()).toContainText('all 1');
+  for (const [label, name] of [['Top airing', 'airing'], ['Movies', 'movie'], ['Top rated', 'all'], ['Top airing', 'airing'], ['Movies', 'movie'], ['Top rated', 'all']]) {
+    await pick(label);
+    await only(name);
+    await scroll();
+    await only(name);
+  }
+});
