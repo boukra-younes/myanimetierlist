@@ -83,5 +83,10 @@ export async function getStore({ name }) {
   if (bucket) return r2Store(bucket, name);
   const rc = redisConf();
   if (rc) return redisStore(rc, name);
-  return netlifyStore({ name, consistency: "strong" });
+  try {
+    return netlifyStore({ name, consistency: "strong" });
+  } catch (e) {
+    if (e?.name === "MissingBlobsEnvironmentError") throw Object.assign(new Error("no storage configured"), { code: "NO_STORAGE" });
+    throw e;
+  }
 }

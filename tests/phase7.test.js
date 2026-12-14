@@ -237,3 +237,14 @@ describe("Vercel (Redis storage + api/ entry points)", () => {
     delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN;
   });
 });
+
+describe("storage not configured", () => {
+  it("/api/tierlist explains itself with a 503 instead of a bare 500", async () => {
+    const st = await import("../netlify/lib/storage.mjs"); st.useBucket(null);
+    vi.resetModules(); vi.doMock("@netlify/blobs", () => ({ getStore: () => { throw Object.assign(new Error("x"), { name: "MissingBlobsEnvironmentError" }); } }));
+    const { default: h } = await import("../netlify/functions/tierlist.mjs");
+    const r = await h(req("/api/tierlist", { headers: { cookie: sess } }));
+    expect(r.status).toBe(503); expect((await r.json()).error).toMatch(/isn't set up/);
+    vi.doUnmock("@netlify/blobs");
+  });
+});

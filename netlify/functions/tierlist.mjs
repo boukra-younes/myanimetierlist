@@ -61,7 +61,12 @@ export default async (req) => {
   if (!s) return json({ error: "not logged in" }, 401);
 
   const url = new URL(req.url);
-  const store = await getStore({ name: "tierlists" });
+  let store;
+  try { store = await getStore({ name: "tierlists" }); }
+  catch (e) {
+    if (e?.code === "NO_STORAGE") return json({ error: "Saving to your account isn't set up on this site yet: connect a database (on Vercel: add Upstash Redis under Storage, then redeploy)." }, 503);
+    throw e;
+  }
   const key = accountKey(s.id);
 
   if (url.pathname.endsWith("/backups")) {

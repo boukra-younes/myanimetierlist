@@ -21,7 +21,7 @@ export async function loadSaved() {
   const r = await fetch("/api/tierlist", opts);
   if (r.status === 404) return null;
   if (r.status === 401) throw loggedOut();
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
   return r.json();
 }
 
