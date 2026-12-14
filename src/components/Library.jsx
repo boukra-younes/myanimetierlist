@@ -8,12 +8,13 @@ import { words } from './Details.jsx';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
+import SeenIt from './SeenIt.jsx';
 
 const PAGE = 120;
 const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
 const fetching = new Set(); // lists whose details are being loaded
 
-const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit }) {
+const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit, onAdd, onLater }) {
   const locked = tiers.find((t) => t.id === tierId)?.locked;
   return (
     <li className={`entry${checked ? ' selected' : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
@@ -26,17 +27,27 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
         <strong className="name" title={item.title}>{item.title}</strong>
         <span className="muted meta">{[item.year, words(item.format), item.studio].filter(Boolean).join(' · ') || STATUS_LABELS[item.status]}</span>
         <div className="controls">
-          <select className="tier-pick" value={tierId} disabled={locked} aria-label={`Tier of ${item.title}`} onChange={(e) => onMove(item.id, e.target.value)}>
-            {tiers.map((t) => <option key={t.id} value={t.id} disabled={t.locked}>{t.name}</option>)}
-          </select>
-          {onEdit ? <MalControls item={item} onEdit={onEdit} /> : <span className="tag">{STATUS_LABELS[item.status]}</span>}
+          {item.planned ? (
+            <>
+              <span className="tag">{STATUS_LABELS.plan_to_watch}</span>
+              <SeenIt onPick={(status) => onAdd({ id: item.id, title: item.title, img: item.img, format: item.format, year: item.year, en: true }, status)} />
+              <button onClick={() => onLater(item)}>Remove</button>
+            </>
+          ) : (
+            <>
+              <select className="tier-pick" value={tierId} disabled={locked} aria-label={`Tier of ${item.title}`} onChange={(e) => onMove(item.id, e.target.value)}>
+                {tiers.map((t) => <option key={t.id} value={t.id} disabled={t.locked}>{t.name}</option>)}
+              </select>
+              {onEdit ? <MalControls item={item} onEdit={onEdit} /> : <span className="tag">{STATUS_LABELS[item.status]}</span>}
+            </>
+          )}
         </div>
       </div>
     </li>
   );
 });
 
-export default function Library({ lists, list, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ watchlist, onLater, onAdd, lists, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -52,13 +63,21 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
   const more = useRef(null);
   const last = useRef(null);
 
+  // Plan to Watch lives outside the boards; the Library shows it alongside.
+  const list = useMemo(() => {
+    const planned = Object.values(watchlist).filter((w) => !board.items[w.id])
+      .map((w) => ({ ...w, status: 'plan_to_watch', score: 0, planned: true }));
+    return { ...board, items: { ...board.items, ...Object.fromEntries(planned.map((p) => [p.id, p])) }, pool: [...board.pool, ...planned.map((p) => p.id)] };
+  }, [board, watchlist]);
   const all = Object.values(list.items);
   const shown = filterItems(list, query, filters, sort, reverse);
   const tierOf = tierOfMap(list);
   const { genres, years, formats, studios } = facets(list);
   const selected = [...checked].filter((id) => list.items[id]);
+  const onBoard = selected.filter((id) => board.items[id]);
+  const plannedSelected = selected.filter((id) => !board.items[id]);
   const hidden = selected.length - shown.filter((i) => checked.has(i.id)).length;
-  const missing = all.filter((i) => !i.genres).map((i) => i.id);
+  const missing = all.filter((i) => !i.genres && !i.planned).map((i) => i.id);
   const open = list.tiers.filter((t) => !t.locked);
   const lockedSelected = selected.filter((id) => tierOf.get(id)?.locked).length;
   const scored = shown.filter((i) => i.score);
@@ -116,7 +135,7 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
 
   // Stable handlers that always see the latest render, so entries can stay memoised.
   const latest = useRef({});
-  latest.current = { visible, act, onDetails };
+  latest.current = { visible, act, onDetails, onAdd, onLater };
   const [handlers] = useState(() => ({
     toggle(id, shift) {
       const ids = latest.current.visible.map((i) => i.id);
@@ -133,6 +152,8 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
     },
     move: (id, to) => latest.current.act({ type: 'move', ids: [id], to }),
     details: (id) => latest.current.onDetails(id),
+    add: (item, status) => latest.current.onAdd(item, status),
+    later: (item) => latest.current.onLater(item),
   }));
 
   const set = (key) => (e) => setFilters((f) => ({ ...f, [key]: e.target.value }));
@@ -197,7 +218,7 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
           <ul className={`library ${view}`}>
             {s.items.map((item) => {
               const tier = tierOf.get(item.id);
-              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} />;
+              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} />;
             })}
           </ul>
         </section>
@@ -207,15 +228,15 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
       {selected.length > 0 && (
         <div className="bulk" role="group" aria-label="Selected anime">
           <strong role="status">{selected.length} selected{hidden > 0 ? ` (${hidden} hidden by filters)` : ''}</strong>
-          <select value="" aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: selected, to: e.target.value })}>
+          <select value="" aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: onBoard, to: e.target.value })}>
             <option value="" disabled>Move to tier…</option>
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             <option value="pool">Unranked</option>
           </select>
           {otherLists.length > 0 && (
             <select value="" aria-label="Copy selected to list" onChange={(e) => {
-              dispatch({ type: 'board', listId: e.target.value, action: { type: 'addItems', items: selected.map((id) => ({ ...list.items[id], addedAt: undefined, rankedAt: undefined })) } });
-              notify(`Copied ${selected.length} anime to “${otherLists.find((l) => l.id === e.target.value).title}”`);
+              dispatch({ type: 'board', listId: e.target.value, action: { type: 'addItems', items: onBoard.map((id) => ({ ...list.items[id], addedAt: undefined, rankedAt: undefined })) } });
+              notify(`Copied ${onBoard.length} anime to “${otherLists.find((l) => l.id === e.target.value).title}”`);
             }}>
               <option value="" disabled>Copy to list…</option>
               {otherLists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
@@ -244,17 +265,17 @@ export default function Library({ lists, list, preset, searchRef, act, dispatch,
           <p>{malBulk.status ? `Status becomes “${STATUS_LABELS[malBulk.status]}”.` : `Score becomes ${malBulk.score || 'empty'}.`} This edits your real list and Undo does not reverse it.</p>
           <div className="row end">
             <button onClick={() => setMalBulk(null)}>Cancel</button>
-            <button className="primary" onClick={() => { selected.forEach((id) => onEdit(id, malBulk)); setMalBulk(null); }}>Change them</button>
+            <button className="primary" onClick={() => { onBoard.forEach((id) => onEdit(id, malBulk)); setMalBulk(null); }}>Change them</button>
           </div>
         </Dialog>
       )}
       {removing && (
         <Dialog title={`Remove ${selected.length - lockedSelected} anime?`} onClose={() => setRemoving(false)}>
           <ul className="scroll">{selected.filter((id) => !tierOf.get(id)?.locked).map((id) => <li key={id}>{list.items[id].title}</li>)}</ul>
-          <p>You can undo this.</p>
+          <p>{plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You can undo this.'}</p>
           <div className="row end">
             <button onClick={() => setRemoving(false)}>Cancel</button>
-            <button className="danger" onClick={() => { act({ type: 'remove', ids: selected }); setRemoving(false); }}>Remove from list</button>
+            <button className="danger" onClick={() => { act({ type: 'remove', ids: onBoard }); plannedSelected.forEach((id) => onLater(list.items[id])); setRemoving(false); }}>Remove from list</button>
           </div>
         </Dialog>
       )}

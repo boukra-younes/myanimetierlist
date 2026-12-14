@@ -1,3 +1,4 @@
+import { sign } from '../server/session.js';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyWorkspace, newList } from '../shared/schema.js';
 import { mallist } from '../server/mallist.js';
@@ -88,5 +89,25 @@ describe('MAL edits in the browser', () => {
     const t = setup(async () => ({ status: 200, body: { status: 'completed', score: 8, existing: true } }));
     await t.writer.write('1', { status: 'plan_to_watch' }, { onlyIfMissing: true });
     expect(t.item()).toMatchObject({ status: 'completed', score: 8 });
+  });
+});
+
+describe('removing from MyAnimeList', () => {
+  const env = { MAL_CLIENT_ID: 'i', MAL_CLIENT_SECRET: 's', SESSION_SECRET: 'k' };
+  const exp = Date.now() + 1e7;
+  const headers = {
+    origin: 'https://x.test', 'content-type': 'application/json',
+    cookie: `session=${sign({ id: 1, name: 'u', exp }, 'k')}; mal_tok=${sign({ access: 'a', refresh: 'r', expires: exp, exp }, 'k')}`,
+  };
+  const run = async (status) => {
+    const calls = [];
+    const res = await mallist(new Request('https://x.test/api/mallist', { method: 'POST', headers, body: JSON.stringify({ id: '5', remove: true }) }), env,
+      async (url, init) => { calls.push(init.method ?? 'GET'); return Response.json(status ? { my_list_status: { status } } : {}); });
+    return [await res.json(), calls];
+  };
+  it('deletes only a Plan to Watch entry', async () => {
+    expect(await run('plan_to_watch')).toEqual([{ removed: true }, ['GET', 'DELETE']]);
+    expect(await run('completed')).toEqual([{ kept: 'completed' }, ['GET']]);
+    expect(await run()).toEqual([{ removed: true }, ['GET']]);
   });
 });

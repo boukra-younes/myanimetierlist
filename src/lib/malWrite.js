@@ -35,5 +35,16 @@ export function createMalWriter({ post, current, apply, notify }) {
     chain = run.catch(() => {});
     return run;
   }
-  return { write, pending: () => [...state.keys()] };
+  // Takes a Plan to Watch show off the MAL list, after any earlier write.
+  function remove(id) {
+    const run = chain.then(async () => {
+      let res;
+      try { res = await post({ id, remove: true }); } catch { res = { status: 0 }; }
+      if (res.status !== 200) notify(`Not removed from MyAnimeList: ${res.body?.error ?? 'no connection'}`, true);
+      else if (res.body.kept) notify('Kept on MyAnimeList: it is not a Plan to Watch entry there', true);
+    });
+    chain = run.catch(() => {});
+    return run;
+  }
+  return { write, remove, pending: () => [...state.keys()] };
 }

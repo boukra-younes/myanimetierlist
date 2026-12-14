@@ -284,11 +284,19 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   await nav(page, 'For you');
   await page.getByRole('article', { name: 'Spotlight' }).getByLabel('Add to my tier list as').selectOption('completed');
   const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
-  await expect(dialog).toContainText('Added 1 sequel(s) too', { timeout: 15_000 });
+  await expect(dialog).toContainText('Saved 1 sequel(s) and prequel(s) to Plan to Watch', { timeout: 15_000 });
   await dialog.getByRole('checkbox', { name: /Bonus OVA/ }).check();
   await dialog.getByRole('button', { name: 'Add 1 selected' }).click();
   await nav(page, 'Editor');
-  for (const title of ['Season One', 'Season Two', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
+  for (const title of ['Season One', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
+  await expect(pool(page)).not.toContainText('Season Two');
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /^Plan to Watch/ }).click();
+  const planned = page.locator('.library .entry');
+  await expect(planned).toHaveCount(1);
+  await expect(planned).toContainText('Season Two');
+  await planned.getByRole('button', { name: 'Remove' }).click();
+  await expect(planned).toHaveCount(0);
 });
 
 test('sign-in screen: guests can continue, and can come back to it from Settings', async ({ page }) => {

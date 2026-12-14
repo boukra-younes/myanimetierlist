@@ -17,16 +17,30 @@ export async function mallist(request, env, fetchImpl = fetch) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON' }, 400); }
-  const { id, status, score, onlyIfMissing } = body ?? {};
+  const { id, status, score, onlyIfMissing, remove } = body ?? {};
   if (typeof id !== 'string' || !/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
   if (status !== undefined && !STATUSES.includes(status)) return json({ error: 'bad status' }, 400);
   if (score !== undefined && !(Number.isInteger(score) && score >= 0 && score <= 10)) return json({ error: 'bad score' }, 400);
-  if (status === undefined && score === undefined) return json({ error: 'nothing to change' }, 400);
+  if (!remove && status === undefined && score === undefined) return json({ error: 'nothing to change' }, 400);
 
   const { call, reply } = mal;
 
   try {
     if (mal.stale() && !(await mal.renew())) return reply({ error: EXPIRED }, 401);
+    if (remove) {
+      // Only a Plan to Watch entry is deleted: anything watched keeps its score and history.
+      const res = await call(`${API}/${id}?fields=my_list_status`);
+      if (res.status === 401) return reply({ error: EXPIRED }, 401);
+      if (!res.ok) return reply({ error: `MyAnimeList error ${res.status}` }, 502);
+      const current = (await res.json()).my_list_status?.status;
+      if (current && current !== 'plan_to_watch') return reply({ kept: current });
+      if (current) {
+        const gone = await call(`${API}/${id}/my_list_status`, { method: 'DELETE' });
+        if (gone.status === 401) return reply({ error: EXPIRED }, 401);
+        if (!gone.ok && gone.status !== 404) return reply({ error: `MyAnimeList refused the change (${gone.status})` }, 502);
+      }
+      return reply({ removed: true });
+    }
     if (onlyIfMissing) {
       // Adding a show must never overwrite what is already on the person's list.
       const res = await call(`${API}/${id}?fields=my_list_status`);

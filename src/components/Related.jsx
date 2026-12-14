@@ -5,18 +5,18 @@ import Dialog from './Dialog.jsx';
 
 const about = (s) => [words(s.format), s.year].filter(Boolean).join(' · ');
 
-export default function Related({ found, onAdd, onLater, saved, onClose }) {
-  const { root, status, added, choices, upcoming } = found;
+export default function Related({ found, onAdd, onClose }) {
+  const { root, status, saved, choices } = found;
   const [picked, setPicked] = useState(() => new Set());
   const [as, setAs] = useState(status);
   const toggle = (id) => setPicked((p) => { const next = new Set(p); if (!next.delete(id)) next.add(id); return next; });
 
   return (
     <Dialog title={`More from “${root.title}”`} onClose={onClose}>
-      {added.length > 0 && (
+      {saved.length > 0 && (
         <>
-          <p>Added {added.length} sequel(s) too, as {STATUS_LABELS[status]}:</p>
-          <ul>{added.map((s) => <li key={s.id}>{s.title} <span className="muted">{about(s)}</span></li>)}</ul>
+          <p>Saved {saved.length} sequel(s) and prequel(s) to Plan to Watch:</p>
+          <ul>{saved.map((s) => <li key={s.id}>{s.title} <span className="muted">{about(s)}</span></li>)}</ul>
         </>
       )}
       {choices.length > 0 && (
@@ -29,14 +29,6 @@ export default function Related({ found, onAdd, onLater, saved, onClose }) {
                 <label><input type="checkbox" checked={picked.has(show.id)} onChange={() => toggle(show.id)} /> <span>{show.title} <span className="muted">{[kind, about(show)].filter(Boolean).join(' · ')}</span></span></label>
               </li>
             ))}
-          </ul>
-        </>
-      )}
-      {upcoming.length > 0 && (
-        <>
-          <h3>Not aired yet</h3>
-          <ul className="plain">
-            {upcoming.map((s) => <li key={s.id} className="row">{s.title} <button aria-pressed={!!saved[s.id]} onClick={() => onLater(s)}>{saved[s.id] ? '✓ Saved' : 'Watch later'}</button></li>)}
           </ul>
         </>
       )}

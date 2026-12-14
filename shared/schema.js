@@ -1,7 +1,7 @@
 // Data model v2, used by both the browser and the server functions.
 export const LIMITS = {
   lists: 50, items: 5000, tiers: 30, title: 120, description: 500, itemTitle: 300, tierName: 40,
-  url: 500, watchlist: 500, dismissed: 2000, templates: 20, tombstones: 2000, activity: 4000,
+  url: 500, watchlist: 5000, dismissed: 2000, templates: 20, tombstones: 2000, activity: 4000,
   workspaceBytes: 6 * 1024 * 1024, importBytes: 8 * 1024 * 1024,
 };
 export const TOMBSTONE_TTL = 90 * 24 * 3600 * 1000;

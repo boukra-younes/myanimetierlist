@@ -10,10 +10,10 @@ const graph = {
 };
 
 describe('franchise', () => {
-  it('follows the sequel chain and leaves side material as a choice', async () => {
+  it('follows sequels and prequels and leaves side material as a choice', async () => {
     const found = await franchise('1', async (ids) => ids.map((id) => ({ id, relations: graph[id] ?? [] })));
-    expect(found.main.map((s) => s.id)).toEqual(['2', '4']);
-    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['0', '10', '11', '3']);
+    expect(found.main.map((s) => s.id)).toEqual(['2', '0', '4']);
+    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['10', '11', '3']);
     expect(found.upcoming.map((s) => s.id)).toEqual(['5']);
   });
 });
