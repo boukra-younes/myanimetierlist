@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import Swipe from './Swipe.jsx';
 import Tournament from './Tournament.jsx';
 import Wrapped from './Wrapped.jsx';
 
-const MODES = { tournament: 'Tournament', wrapped: 'Anime Wrapped', swipe: 'Swipe discovery' };
+const MODES = { tournament: 'Tournament', wrapped: 'Anime Wrapped' };
 
-export default function Play({ ws, list, act, onLater, onDetails, notify }) {
+export default function Play({ list, act, notify }) {
   const [mode, setMode] = useState('tournament');
   return (
     <>
@@ -16,7 +15,6 @@ export default function Play({ ws, list, act, onLater, onDetails, notify }) {
       <p className="muted">Optional. Your board only changes when you apply or add something.</p>
       {mode === 'tournament' && <Tournament list={list} act={act} notify={notify} />}
       {mode === 'wrapped' && <Wrapped list={list} notify={notify} />}
-      {mode === 'swipe' && <Swipe ws={ws} onLater={onLater} onDetails={onDetails} />}
     </>
   );
 }

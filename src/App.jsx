@@ -169,7 +169,7 @@ function Editor({ auth, onLogout, onSignIn }) {
 
   // Sequels and prequels are looked up after an add, then offered; nothing is added without a yes.
   const [looking, setLooking] = useState([]);
-  const offerRelatives = useCallback(async (root, listId, status) => {
+  const offerRelatives = useCallback(async (root, listId, status, quiet = false) => {
     setLooking((l) => [...l, root.title]);
     try {
       const found = await franchise(root.id, getRelations);
@@ -183,7 +183,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       if (chain.length || choices.length) {
         setDetails(null);
         setRelated((q) => [...q, { listId, root, status, chain, choices }]);
-      } else notify(`No new sequels or prequels for “${root.title}”`);
+      } else if (!quiet) notify(`No new sequels or prequels for “${root.title}”`);
     } catch {
       notify(`Could not look up the sequels and prequels of “${root.title}”. Try again in a minute.`, true);
     }
@@ -236,7 +236,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     }
     saveLater(show);
     notify(`Saved “${show.title}” to Plan to Watch`);
-    offerRelatives(show, list.id, null);
+    if (ask) offerRelatives(show, list.id, null, ask === 'quiet'); // swiping does not want a note for every card
   }, [user, notify, saveLater, offerRelatives, offerRemoval, unsave, list.id]);
 
   const loading = useRef(false);
@@ -399,7 +399,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><Icon name="library" />Library</button>
         <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
         <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><Icon name="foryou" />For you</button>
-        <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover</button>
+        <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover{!pref.get('swiped') && <i className="new-dot" aria-hidden="true" />}</button>
         <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
         <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
         <button aria-current={view === 'lists' ? 'page' : undefined} onClick={() => setView('lists')}><Icon name="lists" />My Lists</button>
@@ -430,7 +430,7 @@ function Editor({ auth, onLogout, onSignIn }) {
 
         {view === 'discover' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
+            <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
           </Suspense>
         ) : view === 'profile' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
@@ -452,7 +452,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'play' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
             <div className="row">{listPicker}</div>
-            <Play key={list.id} ws={ws} list={list} act={act} onLater={watchLater} onDetails={setDetails} notify={notify} />
+            <Play key={list.id} list={list} act={act} notify={notify} />
           </Suspense>
         ) : view === 'library' ? (
           <>

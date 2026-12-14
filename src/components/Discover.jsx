@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDiscover, searchAniList, toItem } from '../lib/anilist.js';
+import { loadMal } from '../lib/ranking.js';
 import { mergeResults } from '../lib/searchRank.js';
 import { KINDS, kind } from '../lib/shelves.js';
 import { pref } from '../lib/storage.js';
@@ -8,6 +9,7 @@ import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
+import Swipe from './Swipe.jsx';
 
 const RANKINGS = {
   all: 'Top rated', airing: 'Top airing', bypopularity: 'Most popular', favorite: 'Most favourited', upcoming: 'Most anticipated',
@@ -20,19 +22,7 @@ const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: THIS_YEAR - 1959 }, (_, i) => THIS_YEAR + 1 - i);
 const NO_FILTERS = { type: '', score: '', airing: '' };
 
-const pages = new Map(); // kept while the site is open
-let kept = { tab: 'rankings', ranking: 'all', text: '', genre: '', year: '', format: '', from: 0 }; // where you were
-
-async function loadMal(key, offset) {
-  const url = `/api/anime?${new URLSearchParams({ ...key, offset })}`;
-  if (!pages.has(url)) {
-    const res = await fetch(url);
-    const body = await res.json().catch(() => null);
-    if (!res.ok || !body?.shows) throw new Error(body?.error ?? 'Discover needs the deployed site (the server function is not available here)');
-    pages.set(url, body);
-  }
-  return pages.get(url);
-}
+let kept = { tab: 'swipe', ranking: 'all', text: '', genre: '', year: '', format: '', from: 0 }; // where you were
 
 const recentSearches = () => { try { return JSON.parse(pref.get('searches')) ?? []; } catch { return []; } };
 const scoreOf = (s) => s.mean ?? (s.anilistScore ? s.anilistScore / 10 : 0);
@@ -44,7 +34,7 @@ const ORDER = {
   title: (a, b) => a.title.localeCompare(b.title),
 };
 
-export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit }) {
+export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
   const [state, setState] = useState(kept);
   const [query, setQuery] = useState(kept.text.trim());
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -60,6 +50,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const set = (patch) => setState((s) => (kept = { ...s, ...patch }));
   const searching = query.length >= 1;
   const mode = searching ? 'search' : tab;
+  const swiping = mode === 'swipe';
   const source = mode === 'search' ? query : mode === 'rankings' ? `${ranking}|${from}` : `${genre}|${year}|${format}`;
 
   // Wait for a pause in typing before searching.
@@ -79,6 +70,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   }, [query]);
 
   async function fetchPage(offset) {
+    if (mode === 'swipe') return; // the deck loads its own shows
     const turn = offset ? current.current : ++current.current;
     const wanted = () => turn === current.current;
     const show = (change) => { if (wanted()) setResult(change); };
@@ -87,7 +79,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       try {
         const page = mode === 'rankings'
           ? await loadMal({ ranking }, offset || from)
-          : await getDiscover({ genre, year, format }, offset || 1).then((p) => ({ shows: p.shows, next: p.more ? (offset || 1) + 1 : null }));
+          : await getDiscover({ genre, year, format }, offset || 1, true).then((p) => ({ shows: p.shows, next: p.more ? (offset || 1) + 1 : null }));
         show((r) => {
           const had = new Set(r.shows.map((s) => s.id));
           return { shows: [...r.shows, ...page.shows.filter((s) => !had.has(s.id) && had.add(s.id))], next: page.next, loading: false };
@@ -171,13 +163,13 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   };
 
   return (
-    <div className="discover">
+    <div className={`discover${swiping ? ' swiping' : ''}`}>
       <div className="row">
         <h1>Discover</h1>
-        <button disabled={!shown.length} onClick={surprise}>✦ Surprise me</button>
+        {!swiping && <button disabled={!shown.length} onClick={surprise}>✦ Surprise me</button>}
       </div>
       <input ref={searchRef} type="search" className="discover-search" value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Search any anime… (/)" aria-label="Search anime" maxLength={64} />
-      {!text && recent.length > 0 && (
+      {!swiping && !text && recent.length > 0 && (
         <div className="row recent" aria-label="Recent searches">
           <span className="muted">Recent</span>
           {recent.map((q) => <button key={q} className="pill" onClick={() => { set({ text: q }); setQuery(q); }}>{q}</button>)}
@@ -186,8 +178,8 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       )}
       {!searching && (
         <>
-          <span className="segmented" role="group" aria-label="Discover by">
-            {[['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
+          <span className="segmented discover-modes" role="group" aria-label="Discover by">
+            {[['swipe', '🔥 Swipe'], ['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
           </span>
           {tab === 'rankings' ? (
             <div className="row" role="group" aria-label="Ranking">
@@ -196,7 +188,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
               ))}
             </div>
           ) : null}
-          {tab === 'rankings' ? (
+          {tab === 'swipe' ? null : tab === 'rankings' ? (
             <div className="row">
               <label>Start at{' '}
                 <select value={from} onChange={(e) => set({ from: Number(e.target.value) })} aria-label="Start at rank">
@@ -216,6 +208,8 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
         </>
       )}
 
+      {swiping && <Swipe ws={ws} list={list} malIds={malIds} act={act} synced={!!onEdit} onAdd={onAdd} onLater={onLater} onDetails={onDetails} notify={notify} />}
+      {!swiping && (<>
       <div className="row panel discover-tools">
         {select('Type', filters.type, [['TV', 'TV series'], ['MOVIE', 'Movies'], ['OVA', 'OVAs'], ['story', KINDS.story], ['side', KINDS.side]], (type) => setFilters((f) => ({ ...f, type })))}
         {select('Score', filters.score, [7, 7.5, 8, 8.5, 9].map((n) => [String(n), `${n}+`]), (score) => setFilters((f) => ({ ...f, score })))}
@@ -275,6 +269,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       {result.error && <p role="alert" className="warning">{result.error} <button onClick={() => setAttempt((a) => a + 1)}>Try again</button></p>}
       {!result.loading && !result.error && !shown.length && <p className="panel">{result.shows.length ? 'Nothing matches these filters.' : 'Nothing found.'}</p>}
       {result.next != null && <button ref={more} className="load-more" onClick={() => fetchPage(result.next)}>Show more</button>}
+      </>)}
     </div>
   );
 }

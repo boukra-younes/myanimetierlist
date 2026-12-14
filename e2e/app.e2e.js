@@ -107,29 +107,45 @@ test('tournament: stop, resume after reload, review and apply', async ({ page })
 
 test('swipe: drag, undo and skipped', async ({ page }) => {
   await page.goto('/');
-  await nav(page, 'Play');
-  await page.getByRole('button', { name: 'Swipe discovery' }).click();
-  const card = page.locator('article.swipe');
+  await nav(page, 'Discover');
+  const card = page.locator('article.sw-card.top');
+  const title = card.getByRole('heading');
   const drag = async (by) => {
     const box = await card.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + 30);
+    await page.mouse.move(box.x + box.width / 2, box.y + 120);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + by, box.y + 30, { steps: 8 });
+    await page.mouse.move(box.x + box.width / 2 + by, box.y + 120, { steps: 8 });
     await page.mouse.up();
   };
-  const first = await card.getByRole('heading').textContent();
+  const first = await title.textContent();
   await drag(-200);
-  await expect(card.getByRole('heading')).not.toHaveText(first);
+  await expect(title).not.toHaveText(first);
   await page.getByRole('button', { name: 'Undo last swipe' }).click();
-  await expect(card.getByRole('heading')).toHaveText(first);
+  await expect(title).toHaveText(first);
   await drag(200);
-  await expect(card.getByRole('heading')).not.toHaveText(first);
-  const second = await card.getByRole('heading').textContent();
-  await page.getByRole('button', { name: '✕ Skip' }).click();
+  await expect(title).not.toHaveText(first);
+  const second = await title.textContent();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.getByRole('button', { name: 'Skipped (1)' }).click();
   await expect(page.locator('main')).toContainText(second);
   await page.getByRole('button', { name: 'Bring back' }).click();
   await expect(page.locator('main')).toContainText('Nothing skipped.');
+});
+
+test('swipe: seen it ranks the show, and undo takes it back', async ({ page }) => {
+  await page.goto('/');
+  await nav(page, 'Discover');
+  const title = page.locator('article.sw-card.top h3');
+  const first = await title.textContent();
+  await page.keyboard.press('ArrowUp');
+  await page.getByRole('group', { name: 'Where does it rank?' }).getByRole('button', { name: 'S', exact: true }).click();
+  await expect(title).not.toHaveText(first);
+  await nav(page, 'Editor');
+  await expect(tier(page, 'S').locator('.card')).toHaveCount(1);
+  await nav(page, 'Discover');
+  await page.keyboard.press('z');
+  await nav(page, 'Editor');
+  await expect(tier(page, 'S').locator('.card')).toHaveCount(0);
 });
 
 test('Wrapped image downloads as a PNG', async ({ page }) => {
@@ -347,6 +363,7 @@ test('discover: rankings, search and adding', async ({ page }) => {
   });
   await page.goto('/');
   await nav(page, 'Discover');
+  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
   await expect(page.locator('.ranking')).toContainText('Number One');
   await expect(page.locator('.ranking').getByLabel('Tier of Show 1')).toBeVisible();
   await page.getByRole('group', { name: 'Ranking' }).getByRole('button', { name: 'Movies' }).click();
@@ -372,6 +389,7 @@ test('discover: saving asks before adding the sequels', async ({ page }) => {
   });
   await page.goto('/');
   await nav(page, 'Discover');
+  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
   await page.locator('.ranking').getByRole('button', { name: 'Watch later' }).click();
   const dialog = page.getByRole('dialog', { name: 'More from “Saved Show”' });
   await expect(dialog.getByRole('checkbox')).toHaveCount(2, { timeout: 15_000 });
@@ -429,6 +447,7 @@ test('discover: genre browsing, filters, posters and ranking a show you have', a
   await page.route('**/api/anime?**', (r) => r.fulfill({ json: { shows: [{ id: '1', title: 'Show 1', altTitles: [], genres: [], mean: 9, position: 1 }, { id: '900', title: 'New One', altTitles: [], genres: [], mean: 6, position: 2 }], next: null } }));
   await page.goto('/');
   await nav(page, 'Discover');
+  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
   const rows = page.locator('.ranking li');
   await expect(rows).toHaveCount(2);
   await expect(page.getByText('You have 1 of these 2')).toBeVisible();
@@ -460,6 +479,7 @@ test('discover: top rated keeps loading as you scroll and can start further down
   });
   await page.goto('/');
   await nav(page, 'Discover');
+  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
   const rows = page.locator('.ranking li');
   await expect(rows).toHaveCount(50);
   await rows.last().scrollIntoViewIfNeeded();
@@ -482,6 +502,7 @@ test('discover: switching rankings shows only the chosen one', async ({ page }) 
   });
   await page.goto('/');
   await nav(page, 'Discover');
+  await page.getByRole('button', { name: 'Rankings', exact: true }).click();
   const rows = page.locator('.ranking li');
   const pick = (label) => page.getByRole('group', { name: 'Ranking' }).getByRole('button', { name: label }).click();
   const scroll = async () => { await rows.last().scrollIntoViewIfNeeded(); await page.waitForTimeout(300); };
@@ -506,4 +527,25 @@ test('seasonal views: search and an empty schedule', async ({ page }) => {
   await expect(page.locator('.rec-grid > li')).toHaveCount(1);
   await page.getByRole('button', { name: 'Schedule' }).click();
   await expect(page.getByText(/No upcoming episodes here/)).toBeVisible();
+});
+
+test('swipe: decks, card back, full screen and the end of a deck', async ({ page }) => {
+  await page.goto('/');
+  await nav(page, 'Discover');
+  const card = page.locator('article.sw-card.top');
+  await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: /This season/ }).click();
+  await expect(card.locator('h3')).toContainText('#1');
+  await card.click({ position: { x: 100, y: 120 } });
+  await expect(card.getByRole('button', { name: 'All details' })).toBeVisible();
+  await card.getByRole('button', { name: 'Back to poster' }).click();
+  await page.getByRole('button', { name: /Full screen/ }).click();
+  await expect(page.locator('.sw.full')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sw.full')).toHaveCount(0);
+  for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.getByText('You reached the end of this deck.', { exact: false })).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await overflow(page), `swipe at ${width}px`).toBeLessThanOrEqual(0);
+  }
 });

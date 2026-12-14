@@ -1,4 +1,5 @@
 // All AniList requests share one queue, at most 30 a minute.
+import { followsOf } from './swipeDeck.js';
 import { cached } from './cache.js';
 
 const GAP = 2000;
@@ -92,6 +93,8 @@ export function toShow(m) {
   set('story', kindOf(m));
   const versions = versionsOf(m);
   if (versions.length) show.versionOf = versions;
+  const follows = followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })));
+  if (follows.length) show.follows = follows;
   set('episodes', m.episodes);
   set('airing', m.status);
   set('season', m.season);
@@ -130,8 +133,8 @@ export const getMalFacts = (id) => cached(`mal:${id}`, DAY, async () => {
 });
 
 /** A season's shows, with the next episode and which show each one follows. */
-export const getSeason = (season, year, page, force) => cached(`season2:${year}:${season}:${page}`, DAY / 4, async () => {
-  const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} source description(asHtml:false) nextAiringEpisode{airingAt episode} ${LINKS}}}}`, { s: season, y: year, p: page });
+export const getSeason = (season, year, page, force, urgent) => cached(`season2:${year}:${season}:${page}`, DAY / 4, async () => {
+  const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} source description(asHtml:false) nextAiringEpisode{airingAt episode} ${LINKS}}}}`, { s: season, y: year, p: page }, urgent);
   const shows = data.Page.media.map((m) => {
     const show = toShow(m);
     if (!show) return null;
@@ -144,10 +147,10 @@ export const getSeason = (season, year, page, force) => cached(`season2:${year}:
 }, force);
 
 /** Relations and "users also liked" for the favourite shows. */
-export const getSeedLinks = (ids) => cached(`seeds:${[...ids].sort().join(',')}`, DAY, async () => {
+export const getSeedLinks = (ids, urgent) => cached(`seeds:${[...ids].sort().join(',')}`, DAY, async () => {
   const data = await anilist(`query($ids:[Int]){Page(perPage:30){media(idMal_in:$ids,type:ANIME){${CARD}
     relations{edges{relationType node{type ${CARD} ${LINKS}}}}
-    recommendations(perPage:6,sort:RATING_DESC){nodes{mediaRecommendation{type ${CARD} ${LINKS}}}}}}}`, { ids: ids.map(Number) });
+    recommendations(perPage:6,sort:RATING_DESC){nodes{mediaRecommendation{type ${CARD} ${LINKS}}}}}}}`, { ids: ids.map(Number) }, urgent);
   return data.Page.media.map((m) => ({
     seed: toShow(m),
     relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
@@ -155,13 +158,13 @@ export const getSeedLinks = (ids) => cached(`seeds:${[...ids].sort().join(',')}`
   }));
 });
 
-export const getDiscover = ({ genre, year, format }, page) => cached(`discover:${genre}:${year}:${format}:${page}`, DAY / 4, async () => {
+export const getDiscover = ({ genre, year, format }, page, urgent) => cached(`discover:${genre}:${year}:${format}:${page}`, DAY / 4, async () => {
   const vars = { p: page };
   if (genre) vars.g = genre;
   if (format) vars.f = format;
   if (year) { vars.a = Number(year) * 10000; vars.b = (Number(year) + 1) * 10000; }
   const data = await anilist(`query($p:Int,$g:String,$f:MediaFormat,$a:FuzzyDateInt,$b:FuzzyDateInt){Page(page:$p,perPage:50){pageInfo{hasNextPage}
-    media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} ${LINKS} description(asHtml:false)}}}`, vars);
+    media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} ${LINKS} description(asHtml:false)}}}`, vars, urgent);
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
 
@@ -186,3 +189,9 @@ export async function searchAniList(text, onPage, wanted) {
     if (!more) break;
   }
 }
+
+/** Which earlier shows each of up to 50 shows continues (a light query, for MyAnimeList rankings). */
+export const getFollows = (ids) => cached(`follows:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${LINKS}}}}`, { ids: ids.map(Number) }, true);
+  return Object.fromEntries(data.Page.media.map((m) => [String(m.idMal), followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })))]));
+});
