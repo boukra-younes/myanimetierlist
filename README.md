@@ -24,4 +24,4 @@ Built: import (username, export file, example), tier board, multiple lists, undo
 local and account backups, tier templates, board backgrounds, random pick, recent activity, Library with filters and bulk actions, Statistics, details panel, For you, Seasonal, watchlist, Play modes (tournament, Wrapped, swipe), MAL login, conflict-safe sync.
 
 Not built yet:
-MAL status/score editing, PNG export, light/dark polish pass.
+MAL status/score editing, PNG export.

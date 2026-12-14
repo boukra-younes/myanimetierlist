@@ -274,7 +274,7 @@ function Editor({ auth, onLogout }) {
             </div>
             <div className="row">
               <button onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
-              <button onClick={() => act({ type: 'autoFill' })}>Auto-fill from my scores</button>
+              <button className="primary" onClick={() => act({ type: 'autoFill' })}>Auto-fill from my scores</button>
               <button onClick={() => act({ type: 'unrankAll' })}>Unrank all</button>
               <button className="danger" disabled={!total} onClick={() => setClearing(true)}>Clear list</button>
             </div>
