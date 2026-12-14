@@ -78,10 +78,17 @@ export const fetchDetails = (ids, onBatch) => aniList(ids, DETAIL_FIELDS, (media
   onBatch(Object.fromEntries(batch.map((id) => [id, found.get(id) ?? { genres: [] }])), done);
 });
 export const EXAMPLE = [
-  [5114, 'Fullmetal Alchemist: Brotherhood', 10], [9253, 'Steins;Gate', 10], [1, 'Cowboy Bebop', 9], [52991, 'Sousou no Frieren', 10],
-  [11061, 'Hunter x Hunter (2011)', 9], [1535, 'Death Note', 8], [16498, 'Shingeki no Kyojin', 9], [30276, 'One Punch Man', 8],
-  [32281, 'Kimi no Na wa.', 8], [199, 'Sen to Chihiro no Kamikakushi', 9], [20, 'Naruto', 7], [21, 'One Piece', 9],
-  [38000, 'Kimetsu no Yaiba', 8], [40748, 'Jujutsu Kaisen', 8], [50265, 'Spy x Family', 8], [47917, 'Bocchi the Rock!', 9],
+  [5114, 'Fullmetal Alchemist: Brotherhood', 10], [9253, 'Steins;Gate', 10], [1, 'Cowboy Bebop', 9], [52991, 'Frieren: Beyond Journey\'s End', 10],
+  [11061, 'Hunter x Hunter (2011)', 9], [1535, 'Death Note', 8], [16498, 'Attack on Titan', 9], [30276, 'One-Punch Man', 8],
+  [32281, 'Your Name.', 8], [199, 'Spirited Away', 9], [20, 'Naruto', 7], [21, 'One Piece', 9],
+  [38000, 'Demon Slayer: Kimetsu no Yaiba', 8], [40748, 'JUJUTSU KAISEN', 8], [50265, 'SPY x FAMILY', 8], [47917, 'Bocchi the Rock!', 9],
   [6547, 'Angel Beats!', 7], [4181, 'Clannad: After Story', 9], [11757, 'Sword Art Online', 6], [22319, 'Tokyo Ghoul', 7],
   [33352, 'Violet Evergarden', 9], [37521, 'Vinland Saga', 9], [42310, 'Cyberpunk: Edgerunners', 8], [30, 'Neon Genesis Evangelion', 0],
-].map(([id, title, score]) => ({ id: String(id), title, score, status: 'completed' }));
+].map(([id, title, score]) => ({ id: String(id), title, score, status: 'completed', en: true }));
+
+/** English names for one batch (up to 50) of saved shows; '' where AniList has none. */
+export async function fetchTitles(ids) {
+  const found = {};
+  await aniList(ids, 'idMal title{english}', (media) => { for (const m of media) found[String(m.idMal)] = m.title?.english?.slice(0, 300) ?? ''; });
+  return Object.fromEntries(ids.map((id) => [id, found[id] ?? '']));
+}

@@ -17,7 +17,7 @@ import { download } from './lib/download.js';
 import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
 import { syncTargets } from './lib/malSync.js';
-import { fetchCovers, fetchMalList } from './lib/mal.js';
+import { fetchCovers, fetchMalList, fetchTitles } from './lib/mal.js';
 import { recoverable, saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
@@ -161,7 +161,7 @@ function Editor({ auth, onLogout }) {
   // Watch later never touches a board. Logged in, it is also Plan to Watch on MAL (never overwriting an entry).
   const watchLater = useCallback((show) => {
     const saved = !!wsRef.current.watchlist[show.id];
-    dispatch({ type: 'watch', id: show.id, show, remove: saved });
+    dispatch({ type: 'watch', id: show.id, show: { ...show, en: true }, remove: saved });
     notify(saved ? `Removed “${show.title}” from watch later` : `Saved “${show.title}” to watch later`);
     if (!saved && user) malWriter.write(show.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
   }, [user, malWriter, dispatch, notify]);
@@ -190,6 +190,18 @@ function Editor({ auth, onLogout }) {
     loading.current = false;
   }, [user, malWriter, dispatch, notify]);
   useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal]);
+
+  // Shows saved under Japanese names get their English ones, a batch at a time.
+  const titling = useRef(false);
+  const untitled = [...new Set([...Object.values(ws.lists).flatMap((l) => Object.values(l.items)), ...Object.values(ws.watchlist)].filter((i) => !i.en).map((i) => i.id))];
+  useEffect(() => {
+    if (!accountReady || mal.busy || titling.current || !untitled.length) return;
+    titling.current = true;
+    fetchTitles(untitled.slice(0, 50)).then((byId) => {
+      titling.current = false;
+      dispatch({ type: 'titles', byId });
+    }, () => {}); // AniList unavailable: try again on the next visit
+  }, [accountReady, mal.busy, untitled.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While a card is being dragged, scroll the page when it nears the top, or just above the unranked tray.
   useEffect(() => {

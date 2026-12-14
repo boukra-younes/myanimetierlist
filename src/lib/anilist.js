@@ -30,8 +30,8 @@ export function toShow(m) {
   const year = m.seasonYear ?? m.startDate?.year;
   const show = {
     id: String(m.idMal),
-    title: (m.title?.romaji ?? m.title?.english ?? `#${m.idMal}`).slice(0, 300),
-    altTitles: [m.title?.english, ...(m.synonyms ?? [])].filter(Boolean).slice(0, 10).map((t) => t.slice(0, 300)),
+    title: (m.title?.english || m.title?.romaji || `#${m.idMal}`).slice(0, 300),
+    altTitles: [m.title?.english && m.title?.romaji, ...(m.synonyms ?? [])].filter(Boolean).slice(0, 10).map((t) => t.slice(0, 300)),
     genres: (m.genres ?? []).slice(0, 20),
     themes: (m.tags ?? []).filter((t) => t.rank >= 60).map((t) => t.name).slice(0, 12),
   };
@@ -56,17 +56,17 @@ export function toShow(m) {
 /** The fields stored in a list when a discovered show is added. */
 export const toItem = (s) => ({
   id: s.id, title: s.title, status: 'plan_to_watch', score: 0, img: s.img, genres: s.genres, altTitles: s.altTitles,
-  year: s.year, format: s.format, studio: s.studio, alPopularity: s.alPopularity,
+  year: s.year, format: s.format, studio: s.studio, alPopularity: s.alPopularity, en: true,
 });
 
 const DAY = 24 * 3600 * 1000;
 
 export const getDetails = (id) => cached(`details:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
-  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji}}}}}}`, { id: Number(id) });
+  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji english}}}}}}`, { id: Number(id) });
   return {
     ...toShow(data.Media),
     relations: data.Media.relations.edges.filter((e) => e.node.type === 'ANIME' && e.node.idMal)
-      .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: e.node.title.romaji })),
+      .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: e.node.title.english || e.node.title.romaji })),
   };
 });
 

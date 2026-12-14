@@ -18,7 +18,7 @@ export function workspace(count, { pooled = Math.floor(count / 5) } = {}) {
   const list = newList('Test list');
   for (let n = 1; n <= count; n++) {
     const id = String(n);
-    list.items[id] = { id, title: `Show ${n}`, status: 'completed', score: n % 11, genres: ['Action'], year: 2000 + (n % 20), format: 'TV', studio: 'Studio', addedAt: Date.now() };
+    list.items[id] = { id, title: `Show ${n}`, status: 'completed', score: n % 11, genres: ['Action'], year: 2000 + (n % 20), format: 'TV', studio: 'Studio', en: true, addedAt: Date.now() };
     if (n <= count - pooled) list.tiers[n % list.tiers.length].items.push(id);
     else list.pool.push(id);
   }

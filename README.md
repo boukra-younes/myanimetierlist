@@ -28,5 +28,6 @@ Known limits: PNG export of the board is not built, and there is no accessibilit
 (first run `npx playwright install chromium`). When logged in, your MyAnimeList is loaded on page open (Settings controls which list and statuses).
 The Library has poster and row views, grouping, bulk actions and CSV export.
 For you has a spotlight pick, mood filters and themed shelves. Plan to Watch never goes onto a tier list; it lives on the watch-later shelf.
+Titles are shown in English where MyAnimeList or AniList has one; the original name stays searchable.
 Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.

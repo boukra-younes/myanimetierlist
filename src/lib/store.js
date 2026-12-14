@@ -2,6 +2,9 @@
 import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
 
+// The previous name stays searchable.
+const retitle = (item, title) => ({ title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].filter((t) => t !== title).slice(0, 10) });
+
 export const HISTORY = 100;
 export const initState = (ws) => ({ ws, history: {} });
 
@@ -44,6 +47,25 @@ export function storeReducer(state, action, now = Date.now()) {
         history: { ...history, [list.id]: { [from]: h[from].slice(0, -1), [to]: [...h[to], snap(list)] } },
       };
     }
+    case 'titles': { // English names looked up for saved shows ({ id: title or '' }): not undoable
+      const lists = { ...ws.lists };
+      const fix = (it) => ({ ...it, ...(action.byId[it.id] && action.byId[it.id] !== it.title && retitle(it, action.byId[it.id])), en: true });
+      let changed = false;
+      for (const l of Object.values(ws.lists)) {
+        const found = Object.values(l.items).filter((i) => !i.en && i.id in action.byId);
+        if (!found.length) continue;
+        lists[l.id] = { ...l, items: { ...l.items, ...Object.fromEntries(found.map((i) => [i.id, fix(i)])) }, updatedAt: now };
+        changed = true;
+      }
+      const watchlist = { ...ws.watchlist };
+      for (const w of Object.values(ws.watchlist)) {
+        if (w.en || !(w.id in action.byId)) continue;
+        const { altTitles, ...entry } = fix(w);
+        watchlist[w.id] = entry;
+        changed = true;
+      }
+      return changed ? { ws: { ...ws, lists, watchlist }, history } : state;
+    }
     case 'meta': { // covers and other fetched details: not undoable
       if (!list) return state;
       const items = { ...list.items };
@@ -75,8 +97,8 @@ export function storeReducer(state, action, now = Date.now()) {
         for (const [id, it] of Object.entries(items)) {
           const mal = incoming.get(id);
           if (!mal || skip.has(id)) continue;
-          const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }) };
-          if (Object.entries(patch).some(([k, v]) => it[k] !== v)) { items[id] = { ...it, ...patch }; touched = true; }
+          const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }), ...(mal.en && it.title !== mal.title && retitle(it, mal.title)) };
+          if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) { items[id] = { ...it, ...patch }; touched = true; }
         }
         const statuses = action.targets[l.id];
         const added = [];
@@ -105,7 +127,7 @@ export function storeReducer(state, action, now = Date.now()) {
       const watchlist = { ...ws.watchlist };
       for (const [id, mal] of incoming) {
         if (mal.status !== 'plan_to_watch' || watchlist[id] || ws.deleted[`w_${id}`] || Object.keys(watchlist).length >= LIMITS.watchlist) continue;
-        const entry = sanitizeWatch({ title: mal.title, img: mal.img, at: now }, id);
+        const entry = sanitizeWatch({ title: mal.title, img: mal.img, en: mal.en, at: now }, id);
         if (entry) { watchlist[id] = entry; changed = true; }
       }
       return changed ? { ws: { ...ws, lists, watchlist }, history: nextHistory } : state;

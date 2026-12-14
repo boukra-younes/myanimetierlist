@@ -21,7 +21,7 @@ export async function mal(request, env, fetchImpl = fetch) {
   }
   const reply = session?.reply ?? json;
   const url = `https://api.myanimelist.net/v2/users/${username}/animelist?${new URLSearchParams({
-    fields: 'list_status', limit: PAGE, offset, nsfw: 'true',
+    fields: 'list_status,alternative_titles', limit: PAGE, offset, nsfw: 'true',
   })}`;
   try {
     if (session?.stale() && !(await session.renew())) return reply({ error: EXPIRED }, 401);
@@ -36,7 +36,9 @@ export async function mal(request, env, fetchImpl = fetch) {
     const body = await res.json();
     return reply({
       items: body.data.map(({ node, list_status }) => ({
-        id: String(node.id), title: node.title, status: list_status.status, score: list_status.score ?? 0,
+        // English where MAL has one; the original stays searchable.
+        ...(node.alternative_titles?.en ? { title: node.alternative_titles.en, altTitles: [node.title], en: true } : { title: node.title }),
+        id: String(node.id), status: list_status.status, score: list_status.score ?? 0,
         img: node.main_picture?.large ?? node.main_picture?.medium,
       })),
       next: body.paging?.next ? offset + PAGE : null,

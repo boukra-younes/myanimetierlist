@@ -52,6 +52,7 @@ export function sanitizeItem(raw, key) {
   if (Array.isArray(raw.altTitles)) item.altTitles = raw.altTitles.filter((g) => typeof g === 'string').slice(0, 10).map((g) => g.slice(0, LIMITS.itemTitle));
   for (const k of ['format', 'studio']) if (typeof raw[k] === 'string') item[k] = raw[k].slice(0, 80);
   for (const k of ['year', 'members', 'alPopularity', 'addedAt', 'rankedAt']) if (Number.isFinite(raw[k])) item[k] = raw[k];
+  if (raw.en === true) item.en = true; // the title has been checked for an English name
   return item;
 }
 
@@ -68,6 +69,7 @@ export function sanitizeWatch(raw, key) {
   if (typeof raw.img === 'string' && raw.img.startsWith('https://') && raw.img.length <= LIMITS.url) entry.img = raw.img;
   if (typeof raw.format === 'string') entry.format = raw.format.slice(0, 80);
   if (Number.isFinite(raw.year)) entry.year = raw.year;
+  if (raw.en === true) entry.en = true;
   return entry;
 }
 
