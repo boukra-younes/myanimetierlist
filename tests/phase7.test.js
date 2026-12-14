@@ -248,3 +248,61 @@ describe("storage not configured", () => {
     vi.doUnmock("@netlify/blobs");
   });
 });
+
+// ---- Supabase (PostgREST) ----
+function fakeSupabase() {
+  const rows = new Map(); // "name|key" -> {name,key,value,etag}
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url); const p = u.searchParams; const m = init.method || "GET"; const body = init.body ? JSON.parse(init.body) : null;
+    const eq = (k) => p.get(k)?.replace(/^eq\./, "");
+    const id = `${eq("name")}|${eq("key")}`;
+    const json = (d, s = 200) => new Response(d === null ? null : JSON.stringify(d), { status: s });
+    if (init.headers.apikey !== "svc" || init.headers.Authorization !== "Bearer svc") return json({}, 401);
+    if (m === "GET") {
+      if (p.get("key")?.startsWith("like.")) { const pre = decodeURIComponent(p.get("key").slice(5, -1)); return json([...rows.values()].filter((r) => r.name === eq("name") && r.key.startsWith(pre)).map((r) => ({ key: r.key }))); }
+      return json(rows.has(id) ? [rows.get(id)] : []);
+    }
+    if (m === "POST") {
+      const k = `${body.name}|${body.key}`;
+      if (p.get("on_conflict")) { rows.set(k, body); return json(null, 201); }
+      if (rows.has(k)) return json({ code: "23505" }, 409);
+      rows.set(k, body); return json(null, 201);
+    }
+    if (m === "PATCH") { const r = rows.get(id); if (!r || (p.get("etag") && r.etag !== eq("etag"))) return json([]); Object.assign(r, body); return json([r]); }
+    if (m === "DELETE") { rows.delete(id); return json(null, 204); }
+  };
+  return { rows, fetchImpl };
+}
+
+describe("Supabase storage", () => {
+  it("supabaseStore: service-role auth, conditional writes, list, delete", async () => {
+    const { supabaseStore } = await import("../netlify/lib/storage.mjs");
+    const { fetchImpl } = fakeSupabase();
+    const s = supabaseStore({ url: "https://p.supabase.co", key: "svc", fetchImpl }, "tierlists");
+    expect(await s.get("a")).toBeNull();
+    expect((await s.setJSON("a", { x: 1 }, { onlyIfNew: true })).modified).toBe(true);
+    expect((await s.setJSON("a", { x: 2 }, { onlyIfNew: true })).modified).toBe(false);
+    const hit = await s.getWithMetadata("a");
+    expect(hit.data).toEqual({ x: 1 });
+    expect((await s.setJSON("a", { x: 3 }, { onlyIfMatch: "stale" })).modified).toBe(false);
+    expect((await s.setJSON("a", { x: 4 }, { onlyIfMatch: hit.etag })).modified).toBe(true);
+    expect(await s.get("a")).toEqual({ x: 4 });
+    await s.setJSON("u/1", {}); await s.setJSON("u/2", {});
+    expect((await s.list({ prefix: "u/" })).blobs.map((b) => b.key).sort()).toEqual(["u/1", "u/2"]);
+    await s.delete("a"); expect(await s.get("a")).toBeNull();
+  });
+  it("the tierlist function saves and loads through Supabase when SUPABASE_* are set", async () => {
+    (await import("../netlify/lib/storage.mjs")).useBucket(null);
+    const { rows, fetchImpl } = fakeSupabase();
+    process.env.SUPABASE_URL = "https://p.supabase.co"; process.env.SUPABASE_SERVICE_ROLE_KEY = "svc";
+    globalThis.fetch = fetchImpl;
+    const { createWorkspace, createList } = await import("../shared/schema.js");
+    const w = createWorkspace(); w.lists.main = createList({ id: "main", now: 5, createdAt: 0 });
+    const put = (rev) => tierlist(req("/api/tierlist", { method: "PUT", headers: { cookie: sess, "content-type": "application/json" }, body: JSON.stringify({ baseRev: rev, workspace: w }) }));
+    expect((await put(0)).status).toBe(200);
+    expect((await put(0)).status).toBe(409); // stale revision is refused
+    expect((await (await tierlist(req("/api/tierlist", { headers: { cookie: sess } }))).json()).rev).toBe(1);
+    expect([...rows.keys()]).toEqual(["tierlists|mal-7"]);
+    delete process.env.SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  });
+});

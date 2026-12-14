@@ -73,6 +73,51 @@ export function redisStore({ url, token, fetchImpl = fetch }, name) {
   };
 }
 
+// Supabase (Postgres) through its REST API (PostgREST) with the server-only service-role key: no extra dependency.
+// One generic table `kv(name, key, value, etag)`; conditional writes are a filtered PATCH / an INSERT that hits the primary key.
+export function supabaseStore({ url, key, fetchImpl = fetch }, name) {
+  const base = `${url.replace(/\/$/, "")}/rest/v1/kv`;
+  const H = { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+  const q = (k) => `name=eq.${encodeURIComponent(name)}&key=eq.${encodeURIComponent(k)}`;
+  const call = async (path, init = {}) => {
+    const r = await fetchImpl(`${base}${path}`, { ...init, headers: { ...H, ...(init.headers || {}) } });
+    if (r.status === 409) return { conflict: true };
+    if (!r.ok) throw new Error(`Supabase HTTP ${r.status}`);
+    return { data: r.status === 204 ? null : await r.json().catch(() => null) };
+  };
+  const row = async (k) => (await call(`?${q(k)}&select=value,etag`)).data?.[0] || null;
+  const newEtag = () => globalThis.crypto.randomUUID();
+  return {
+    async get(k) { return (await row(k))?.value ?? null; },
+    async getWithMetadata(k) { const r = await row(k); return r ? { data: r.value, etag: r.etag } : null; },
+    async setJSON(k, value, opts = {}) {
+      const etag = newEtag();
+      if (opts.onlyIfNew) {
+        const r = await call("", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ name, key: k, value, etag }) });
+        return r.conflict ? { modified: false } : { modified: true, etag };
+      }
+      if (opts.onlyIfMatch !== undefined) {
+        const r = await call(`?${q(k)}&etag=eq.${encodeURIComponent(opts.onlyIfMatch)}`, { method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify({ value, etag }) });
+        return r.data?.length ? { modified: true, etag } : { modified: false };
+      }
+      await call("?on_conflict=name,key", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify({ name, key: k, value, etag }) });
+      return { modified: true, etag };
+    },
+    async delete(k) { await call(`?${q(k)}`, { method: "DELETE" }); },
+    async list({ prefix = "" } = {}) {
+      const like = encodeURIComponent(`${prefix.replace(/[%_*]/g, "")}*`);
+      const r = await call(`?name=eq.${encodeURIComponent(name)}&key=like.${like}&select=key&limit=1000`);
+      return { blobs: (r.data || []).map((x) => ({ key: x.key })) };
+    },
+  };
+}
+
+const supabaseConf = () => {
+  const e = globalThis.process?.env || {};
+  const url = e.SUPABASE_URL, key = e.SUPABASE_SERVICE_ROLE_KEY;
+  return url && key ? { url, key } : null;
+};
+
 const redisConf = () => {
   const e = globalThis.process?.env || {};
   const url = e.KV_REST_API_URL || e.UPSTASH_REDIS_REST_URL, token = e.KV_REST_API_TOKEN || e.UPSTASH_REDIS_REST_TOKEN;
@@ -81,6 +126,8 @@ const redisConf = () => {
 
 export async function getStore({ name }) {
   if (bucket) return r2Store(bucket, name);
+  const sc = supabaseConf();
+  if (sc) return supabaseStore(sc, name);
   const rc = redisConf();
   if (rc) return redisStore(rc, name);
   try {

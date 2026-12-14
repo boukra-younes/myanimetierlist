@@ -184,3 +184,7 @@ Alternatively connect the GitHub repo in the Cloudflare dashboard (Workers & Pag
 4. Redeploy (environment variables only apply to new deployments), then check `https://YOUR-DOMAIN/api/me`: it should answer `{"error":"not logged in"}` (401), not an HTML page.
 
 Redis requests are capped by your Upstash plan (about 1 MB on the free tier), so a very large account may need a paid plan.
+
+## Supabase storage (any host)
+
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (server-side only) and run the SQL in `SUPABASE_SETUP.md` once; account saves then go to a Postgres table, on Netlify, Cloudflare Pages or Vercel alike. It takes priority over Redis and Blobs.

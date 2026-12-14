@@ -64,7 +64,7 @@ export default async (req) => {
   let store;
   try { store = await getStore({ name: "tierlists" }); }
   catch (e) {
-    if (e?.code === "NO_STORAGE") return json({ error: "Saving to your account isn't set up on this site yet: connect a database (on Vercel: add Upstash Redis under Storage, then redeploy)." }, 503);
+    if (e?.code === "NO_STORAGE") return json({ error: "Saving to your account isn't set up on this site yet: connect a database (set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, or on Vercel add Upstash Redis, then redeploy)." }, 503);
     throw e;
   }
   const key = accountKey(s.id);
