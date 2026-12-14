@@ -93,7 +93,7 @@ export function toShow(m) {
   set('story', kindOf(m));
   const versions = versionsOf(m);
   if (versions.length) show.versionOf = versions;
-  const follows = followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })));
+  const follows = followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })), m.format);
   if (follows.length) show.follows = follows;
   set('episodes', m.episodes);
   set('airing', m.status);
@@ -191,7 +191,7 @@ export async function searchAniList(text, onPage, wanted) {
 }
 
 /** Which earlier shows each of up to 50 shows continues (a light query, for MyAnimeList rankings). */
-export const getFollows = (ids) => cached(`follows:${[...ids].sort().join(',')}`, DAY, async () => {
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${LINKS}}}}`, { ids: ids.map(Number) }, true);
-  return Object.fromEntries(data.Page.media.map((m) => [String(m.idMal), followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })))]));
+export const getFollows = (ids) => cached(`follows2:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format ${LINKS}}}}`, { ids: ids.map(Number) }, true);
+  return Object.fromEntries(data.Page.media.map((m) => [String(m.idMal), followsOf((m.relations?.edges ?? []).map((e) => ({ type: e.relationType, format: e.node?.format, id: e.node?.idMal })), m.format)]));
 });

@@ -14,6 +14,7 @@ describe('swipe deck', () => {
   });
   it('only counts earlier series and movies, not OVAs', () => {
     expect(followsOf([{ type: 'PREQUEL', format: 'OVA', id: 1 }, { type: 'PREQUEL', format: 'TV', id: 2 }, { type: 'SEQUEL', format: 'TV', id: 3 }])).toEqual(['2']);
+    expect(followsOf([{ type: 'PREQUEL', format: 'SPECIAL', id: 4 }], 'MOVIE')).toEqual(['4']);
   });
   it('drops swiped, collected, other versions and low scores', () => {
     const shows = [show('1'), show('2'), show('3', { versionOf: ['9'] }), show('4'), show('5')];
