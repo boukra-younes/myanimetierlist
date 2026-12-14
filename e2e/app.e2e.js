@@ -498,3 +498,12 @@ test('discover: switching rankings shows only the chosen one', async ({ page }) 
     await only(name);
   }
 });
+
+test('seasonal views: search and an empty schedule', async ({ page }) => {
+  await page.goto('/');
+  await nav(page, 'Seasonal');
+  await page.getByLabel('Find in this season').fill('#3');
+  await expect(page.locator('.rec-grid > li')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Schedule' }).click();
+  await expect(page.getByText(/No upcoming episodes here/)).toBeVisible();
+});

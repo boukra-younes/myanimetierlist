@@ -129,9 +129,18 @@ export const getMalFacts = (id) => cached(`mal:${id}`, DAY, async () => {
   return body;
 });
 
-export const getSeason = (season, year, page, force) => cached(`season:${year}:${season}:${page}`, DAY / 4, async () => {
-  const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} description(asHtml:false)}}}`, { s: season, y: year, p: page });
-  return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
+/** A season's shows, with the next episode and which show each one follows. */
+export const getSeason = (season, year, page, force) => cached(`season2:${year}:${season}:${page}`, DAY / 4, async () => {
+  const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} source description(asHtml:false) nextAiringEpisode{airingAt episode} ${LINKS}}}}`, { s: season, y: year, p: page });
+  const shows = data.Page.media.map((m) => {
+    const show = toShow(m);
+    if (!show) return null;
+    const next = m.nextAiringEpisode;
+    if (next) show.next = { at: next.airingAt * 1000, episode: next.episode };
+    show.follows = (m.relations?.edges ?? []).filter((e) => e.relationType === 'PREQUEL' && e.node?.idMal).map((e) => String(e.node.idMal));
+    return show;
+  }).filter(Boolean);
+  return { shows, more: data.Page.pageInfo.hasNextPage };
 }, force);
 
 /** Relations and "users also liked" for the favourite shows. */

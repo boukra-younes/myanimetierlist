@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NO_FILTERS, filterItems } from '../src/lib/filters.js';
+import { airingDays, genreTaste, tasteMatch, until } from '../src/lib/season.js';
 
 const item = (id, title, score, year) => ({ id, title, score, year, status: 'completed' });
 const list = {
@@ -18,5 +19,21 @@ describe('library sorting', () => {
     expect(titles('year', false, { ...NO_FILTERS, score: 'none' })).toBe('DA');
     expect(titles('title', true, { ...NO_FILTERS, score: 'none' })).toBe('DA');
     expect(titles('score', true, { ...NO_FILTERS, score: '5' })).toBe('BC');
+  });
+});
+
+describe('season helpers', () => {
+  it('judges taste from scores and ignores unknown genres', () => {
+    const taste = genreTaste([{ genres: ['Action'], score: 10 }, { genres: ['Horror'], status: 'dropped' }]);
+    expect(tasteMatch(taste, ['Action'])).toBe(100);
+    expect(tasteMatch(taste, ['Horror'])).toBe(0);
+    expect(tasteMatch(taste, ['Sports'])).toBeNull();
+  });
+  it('groups upcoming episodes by local day and drops past ones', () => {
+    const now = new Date(2026, 0, 5, 12);
+    const show = (id, date) => ({ id, next: { at: date.getTime() } });
+    const days = airingDays([show('later', new Date(2026, 0, 20)), show('today', new Date(2026, 0, 5, 20)), show('old', new Date(2026, 0, 1))], now);
+    expect(days.map((d) => [d.label, d.shows.map((s) => s.id)])).toEqual([['Today', ['today']], ['Later', ['later']]]);
+    expect(until(now.getTime() + 26 * 3600000, now.getTime())).toBe('in 1d 2h');
   });
 });
