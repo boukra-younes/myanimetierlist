@@ -170,7 +170,11 @@ function Editor({ auth, onLogout, onSignIn }) {
   // Sequels and prequels are looked up after an add, then offered; nothing is added without a yes.
   const [looking, setLooking] = useState([]);
   const offerRelatives = useCallback(async (root, listId, status, quiet = false) => {
-    setLooking((l) => [...l, root.title]);
+    // The question opens at once and fills in; after a swipe it only appears if there is something to ask.
+    const ticket = quiet ? null : newId();
+    if (ticket) { setDetails(null); setRelated((q) => [...q, { ticket, listId, root, status, loading: true }]); }
+    else setLooking((l) => [...l, root.title]);
+    const settle = (row) => setRelated((q) => (ticket ? q.flatMap((r) => (r.ticket !== ticket ? [r] : row ? [{ ...r, ...row, loading: false }] : [])) : row ? [...q, { listId, root, status, ...row }] : q));
     try {
       const found = await franchise(root.id, getRelations);
       const have = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(wsRef.current.watchlist), ...malIds]);
@@ -181,10 +185,11 @@ function Editor({ auth, onLogout, onSignIn }) {
       // Side material is only asked about for a show that was watched.
       const choices = status ? found.extras.filter((c) => fresh(c.show)) : [];
       if (chain.length || choices.length) {
-        setDetails(null);
-        setRelated((q) => [...q, { listId, root, status, chain, choices }]);
-      } else if (!quiet) notify(`No new sequels or prequels for “${root.title}”`);
+        if (!ticket) setDetails(null);
+        settle({ chain, choices });
+      } else { settle(null); if (!quiet) notify(`No new sequels or prequels for “${root.title}”`); }
     } catch {
+      settle(null);
       notify(`Could not look up the sequels and prequels of “${root.title}”. Try again in a minute.`, true);
     }
     setLooking((l) => l.filter((t) => t !== root.title));
@@ -538,7 +543,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           onClose={() => setRelated((q) => q.slice(1))} />
       )}
       {related[0] && !related[0].mode && (
-        <Related key={related[0].root.id} found={related[0]}
+        <Related key={`${related[0].root.id}-${!!related[0].loading}`} found={related[0]}
           onConfirm={(later, seen, status) => {
             later.forEach(saveLater);
             if (seen.length) addToBoard(related[0].listId, seen.map(toItem), status);

@@ -16,4 +16,11 @@ describe('franchise', () => {
     expect(found.extras.map((c) => c.show.id).sort()).toEqual(['10', '11', '3']);
     expect(found.upcoming.map((s) => s.id)).toEqual(['5']);
   });
+
+  it('asks only once when the first answer already covers the series', async () => {
+    const asked = [];
+    const found = await franchise('1', async (ids) => { asked.push(ids); return Object.keys(graph).map((id) => ({ id, relations: graph[id] })).concat({ id: '0', relations: [] }, { id: '5', relations: [] }); });
+    expect(asked).toHaveLength(1);
+    expect(found.main.map((s) => s.id)).toEqual(['2', '0', '4']);
+  });
 });

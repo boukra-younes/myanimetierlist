@@ -6,10 +6,12 @@ const GAP = 2000;
 const waiting = [];
 let busy = false;
 let last = 0;
+let recent = []; // send times in the last minute
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function send({ query, variables }, retry = true) {
   last = Date.now();
+  recent = [...recent.filter((t) => last - t < 60000), last];
   const res = await fetch('https://graphql.anilist.co', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
   });
@@ -36,6 +38,8 @@ async function pump() {
 /** `urgent` requests (something the person just clicked) go before background ones. */
 export function anilist(query, variables, urgent = false) {
   return new Promise((resolve, reject) => {
+    // Someone is waiting: go at once while there is room in this minute's allowance.
+    if (urgent && recent.filter((t) => Date.now() - t < 60000).length < 25) return send({ query, variables }).then(resolve, reject);
     waiting[urgent ? 'unshift' : 'push']({ query, variables, resolve, reject });
     pump();
   });
@@ -168,12 +172,22 @@ export const getDiscover = ({ genre, year, format }, page, urgent) => cached(`di
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
 
-export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',')}`, DAY, async () => {
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD} ${LINKS}}}}}}}`, { ids: ids.map(Number) }, true);
-  return data.Page.media.map((m) => ({
-    id: String(m.idMal),
-    relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
-  }));
+// Relations three steps deep in one request, which covers most series without asking again.
+const DEEP = [1, 2, 3].reduce((inner) => `relations{edges{relationType node{type ${CARD} ${inner}}}}`, LINKS);
+
+/** For each id, and every show found on the way, [{ id, relations: [{ type, show }] }]. */
+export const getRelations = (ids) => cached(`relations3:${[...ids].sort().join(',')}`, DAY, async () => {
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${DEEP}}}}`, { ids: ids.map(Number) }, true);
+  const found = new Map();
+  const walk = (m, depth) => {
+    const edges = (m.relations?.edges ?? []).filter((e) => e.node?.type === 'ANIME');
+    if (m.idMal && !found.has(String(m.idMal))) found.set(String(m.idMal), { id: String(m.idMal), relations: edges.map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show) });
+    if (depth < 2) for (const e of edges) walk(e.node, depth + 1);
+  };
+  // Asked-for shows first, so they are never filled from a shallower copy.
+  for (const m of data.Page.media) walk(m, 2);
+  for (const m of data.Page.media) for (const e of m.relations.edges) if (e.node?.type === 'ANIME') walk(e.node, 1);
+  return [...found.values()];
 });
 
 const searchPage = (text, page) => cached(`search:${text.toLowerCase()}:${page}`, DAY, async () => {

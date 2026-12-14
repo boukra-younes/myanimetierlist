@@ -23,7 +23,7 @@ function Picks({ rows, picked, onChange }) {
 }
 
 export default function Related({ found, onConfirm, onClose }) {
-  const { root, status, chain, choices } = found;
+  const { root, status, chain = [], choices = [], loading } = found;
   const [later, setLater] = useState(() => new Set(chain.map((s) => s.id)));
   const [seen, setSeen] = useState(() => new Set());
   const [as, setAs] = useState(status ?? 'completed');
@@ -31,6 +31,7 @@ export default function Related({ found, onConfirm, onClose }) {
 
   return (
     <Dialog title={`More from “${root.title}”`} onClose={onClose}>
+      {loading && <p role="status">Looking for sequels and prequels…</p>}
       {chain.length > 0 && (
         <>
           <h3>Add the sequels and prequels to Plan to Watch?</h3>
@@ -49,7 +50,7 @@ export default function Related({ found, onConfirm, onClose }) {
         </>
       )}
       <div className="row end">
-        <button onClick={onClose}>No thanks</button>
+        <button onClick={onClose}>{loading ? 'Skip' : 'No thanks'}</button>
         <button className="primary" disabled={!count} onClick={() => {
           onConfirm(chain.filter((s) => later.has(s.id)), choices.filter((c) => seen.has(c.show.id)).map((c) => c.show), as);
           onClose();

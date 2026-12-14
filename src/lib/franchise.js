@@ -4,16 +4,19 @@ const MAIN_FORMATS = ['TV', 'TV_SHORT', 'ONA', 'MOVIE'];
 const EXTRA = { SIDE_STORY: 'Side story', SPIN_OFF: 'Spin-off', ALTERNATIVE: 'Alternative version', SUMMARY: 'Recap' };
 const MAX = 40;
 
-/** `fetchLevel(ids)` -> [{ id, relations: [{ type, show }] }] */
+/** `fetchLevel(ids)` -> [{ id, relations: [{ type, show }] }]; it may answer for more ids than asked. */
 export async function franchise(rootId, fetchLevel) {
   const main = new Map();
   const extras = new Map();
   const upcoming = new Map();
   const seen = new Set([rootId]);
+  const known = new Map();
   let level = [rootId];
   while (level.length && seen.size <= MAX) {
     const next = [];
-    for (const media of await fetchLevel(level)) {
+    const missing = level.filter((id) => !known.has(id));
+    if (missing.length) for (const media of await fetchLevel(missing)) known.set(media.id, media);
+    for (const media of level.map((id) => known.get(id)).filter(Boolean)) {
       for (const { type, show } of media.relations) {
         if (show.id === rootId) continue;
         const chain = type === 'SEQUEL' || type === 'PREQUEL';
