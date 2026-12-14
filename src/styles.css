@@ -633,5 +633,5 @@ nav .ic svg { width: 17px; height: 17px; }
 .profile .bars li > button { display: contents; cursor: pointer; }
 .profile .bars li > button:hover span, .profile .bars li > button:focus-visible span { color: var(--accent); text-decoration: underline; }
 /* The header only speaks up when something is wrong. The text stays for screen readers. */
-.sync.local, .sync.saved, .sync.loaded, .sync.saving { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sync.local, .sync.dirty, .sync.saved, .sync.loaded, .sync.saving { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .top .brand-mobile { margin-right: auto; }
