@@ -27,7 +27,7 @@ async function browse(params, env, fetchImpl) {
   if (ranking ? !RANKINGS.includes(ranking) : q.length < 3 || q.length > 64) return json({ error: ranking ? 'unknown ranking' : 'type 3 to 64 characters' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
   const size = ranking ? 50 : 100;
-  const query = new URLSearchParams({ ...(ranking ? { ranking_type: ranking } : { q }), limit: size, offset, fields: FIELDS, ...(q && !ranking && { nsfw: 'true' }) });
+  const query = new URLSearchParams({ ...(ranking ? { ranking_type: ranking } : { q }), limit: size, offset, fields: FIELDS, nsfw: 'true' });
   try {
     const res = await fetchImpl(`https://api.myanimelist.net/v2/anime${ranking ? '/ranking' : ''}?${query}`, {
       headers: { 'x-mal-client-id': env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(8000),

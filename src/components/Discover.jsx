@@ -51,20 +51,18 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
       } catch (error) { show((r) => ({ ...r, loading: false, error: error.message })); }
       return;
     }
-    // MyAnimeList needs 3 characters; AniList answers shorter titles and fills its gaps.
-    const mal = query.length >= 3 ? load({ q: query.slice(0, 64) }, offset) : Promise.resolve({ shows: [], next: null });
-    let first = [];
-    let failed;
-    try {
-      const page = await mal;
-      first = page.shows;
-      show((r) => ({ shows: offset ? mergeResults(query, r.shows, first) : mergeResults(query, first), next: page.next, loading: !offset }));
-    } catch (error) { failed = error.message; }
-    if (offset) { if (failed) show((r) => ({ ...r, loading: false, error: failed })); return; }
-    try {
-      const other = await searchAniList(query);
-      show((r) => ({ ...r, shows: mergeResults(query, r.shows, other), loading: false }));
-    } catch (error) { show((r) => ({ ...r, loading: false, error: failed ?? (r.shows.length ? undefined : error.message) })); }
+    // Every page from both sources. MyAnimeList needs 3 characters; AniList also answers shorter titles.
+    const wanted = () => turn === current.current;
+    const add = (shows) => show((r) => ({ ...r, shows: mergeResults(query, r.shows, shows) }));
+    const fromMal = async () => {
+      for (let at = 0; query.length >= 3 && at !== null && at <= 5000 && wanted();) {
+        const page = await load({ q: query.slice(0, 64) }, at);
+        add(page.shows);
+        at = page.next;
+      }
+    };
+    const done = await Promise.allSettled([fromMal(), searchAniList(query, add, wanted)]);
+    show((r) => ({ ...r, loading: false, error: r.shows.length ? undefined : done.find((d) => d.status === 'rejected')?.reason.message }));
   }
   useEffect(() => { fetchPage(0); }, [searching ? query : ranking, searching, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -84,7 +82,7 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
         </div>
       )}
       <div className="row">
-        <h2>{searching ? `Results for “${query}”` : RANKINGS[ranking]}</h2>
+        <h2>{searching ? `Results for “${query}” (${shown.length})` : RANKINGS[ranking]}</h2>
         <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre">
           <option value="">All genres</option>
           {[...new Set([...genres, ...(genre ? [genre] : [])])].map((g) => <option key={g}>{g}</option>)}
@@ -121,7 +119,7 @@ export default function Discover({ ws, list, malIds, onAdd, onLater, onDetails }
           </li>
         ))}
       </ol>
-      {result.loading && <p role="status">Loading…</p>}
+      {result.loading && <p role="status">{searching && shown.length ? `${shown.length} found, still looking…` : 'Loading…'}</p>}
       {result.error && <p role="alert" className="warning">{result.error} <button onClick={() => setAttempt((a) => a + 1)}>Try again</button></p>}
       {!result.loading && !result.error && !shown.length && <p className="panel">{result.shows.length ? 'Nothing matches these filters.' : 'Nothing found.'}</p>}
       {result.next != null && <button className="load-more" onClick={() => fetchPage(result.next)}>Show more</button>}

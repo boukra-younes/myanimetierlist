@@ -112,7 +112,16 @@ export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',
   }));
 });
 
-export const searchAniList = (text) => cached(`search:${text.toLowerCase()}`, DAY, async () => {
-  const data = await anilist(`query($q:String){Page(perPage:50){media(search:$q,type:ANIME,isAdult:false,sort:SEARCH_MATCH){${CARD} description(asHtml:false)}}}`, { q: text });
-  return data.Page.media.map(toShow).filter(Boolean).map((s) => (s.anilistScore ? { ...s, mean: s.anilistScore / 10 } : s));
+const searchPage = (text, page) => cached(`search:${text.toLowerCase()}:${page}`, DAY, async () => {
+  const data = await anilist(`query($q:String,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(search:$q,type:ANIME,isAdult:false,sort:SEARCH_MATCH){${CARD} description(asHtml:false)}}}`, { q: text, p: page });
+  return { more: data.Page.pageInfo.hasNextPage, shows: data.Page.media.map(toShow).filter(Boolean).map((s) => (s.anilistScore ? { ...s, mean: s.anilistScore / 10 } : s)) };
 });
+
+/** All pages (at most 10), handed over one by one; `wanted()` false stops early. */
+export async function searchAniList(text, onPage, wanted) {
+  for (let page = 1; page <= 10 && wanted(); page++) {
+    const { shows, more } = await searchPage(text, page);
+    onPage(shows);
+    if (!more) break;
+  }
+}
