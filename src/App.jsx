@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId } from '../shared/schema.js';
+import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Details from './components/Details.jsx';
 import Dialog from './components/Dialog.jsx';
 import Icon from './components/Icon.jsx';
@@ -70,6 +70,7 @@ function Editor({ auth, onLogout }) {
   const [poolSort, setPoolSort] = useState('added');
   const [tall, setTall] = useState(false);
   const [mal, setMal] = useState({ busy: '' });
+  const [malIds, setMalIds] = useState(() => new Set()); // everything on the MAL list, so it is never recommended
   const [accountReady, setAccountReady] = useState(!auth.user);
   const [details, setDetails] = useState(null);
   const [help, setHelp] = useState(false);
@@ -144,17 +145,26 @@ function Editor({ auth, onLogout }) {
   }));
   const editMal = useCallback((id, patch) => { malWriter.write(id, patch); }, [malWriter]);
 
-  const addShow = (item) => {
+  // Add to the board: only shows that were actually started.
+  const addShow = (item, status = 'completed') => {
     if (list.items[item.id]) return notify('Already in this list');
     const known = Object.values(ws.lists).find((l) => l.items[item.id])?.items[item.id];
-    const added = { ...item, status: known?.status ?? 'plan_to_watch', score: known?.score ?? 0 };
+    const added = { ...item, status, score: known?.score ?? 0 };
     act({ type: 'addItems', items: [added] });
-    notify(`Added “${item.title}” to Unranked`);
-    if (user && !known) {
+    if (ws.watchlist[item.id]) dispatch({ type: 'watch', id: item.id, remove: true });
+    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
+    if (user) {
       wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, { type: 'board', listId: list.id, action: { type: 'addItems', items: [added] } }).ws;
-      malWriter.write(added.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
+      malWriter.write(added.id, { status });
     }
   };
+  // Watch later never touches a board. Logged in, it is also Plan to Watch on MAL (never overwriting an entry).
+  const watchLater = useCallback((show) => {
+    const saved = !!wsRef.current.watchlist[show.id];
+    dispatch({ type: 'watch', id: show.id, show, remove: saved });
+    notify(saved ? `Removed “${show.title}” from watch later` : `Saved “${show.title}” to watch later`);
+    if (!saved && user) malWriter.write(show.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
+  }, [user, malWriter, dispatch, notify]);
 
   const loading = useRef(false);
   const loadMal = useCallback(async () => {
@@ -171,6 +181,7 @@ function Editor({ auth, onLogout }) {
         return n + (after ? Object.keys(after.items).length - Object.keys(before.lists[id].items).length : 0);
       }, 0);
       dispatch(action);
+      setMalIds(new Set(items.map((i) => i.id)));
       setMal({ busy: '' });
       if (added) notify(`Loaded ${added} new anime from MyAnimeList`);
     } catch (error) {
@@ -256,6 +267,7 @@ function Editor({ auth, onLogout }) {
   };
   const pool = POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
   const history = state.history[list.id];
+  const planned = list.pool.filter((id) => list.items[id].status === 'plan_to_watch');
   const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
 
   const undoRedo = (
@@ -339,13 +351,13 @@ function Editor({ auth, onLogout }) {
           <Suspense fallback={<p role="status">Loading…</p>}>
             <div className="row">{listPicker}</div>
             {view === 'foryou'
-              ? <ForYou key={list.id} ws={ws} list={list} dispatch={dispatch} onAdd={addShow} onDetails={setDetails} />
-              : <Seasonal ws={ws} list={list} dispatch={dispatch} onAdd={addShow} onDetails={setDetails} />}
+              ? <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
+              : <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />}
           </Suspense>
         ) : view === 'play' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
             <div className="row">{listPicker}</div>
-            <Play key={list.id} ws={ws} list={list} act={act} onAdd={addShow} onDetails={setDetails} notify={notify} />
+            <Play key={list.id} ws={ws} list={list} act={act} onLater={watchLater} onDetails={setDetails} notify={notify} />
           </Suspense>
         ) : view === 'library' ? (
           <>
@@ -354,6 +366,15 @@ function Editor({ auth, onLogout }) {
           </>
         ) : (
           <div ref={boardRef} className="editor">
+            {planned.length > 0 && (
+              <p className="panel notice">{planned.length} unranked show(s) are only Plan to Watch.{' '}
+                <button onClick={() => {
+                  for (const id of planned) if (!ws.watchlist[id]) dispatch({ type: 'watch', id, show: list.items[id] });
+                  act({ type: 'remove', ids: planned });
+                  notify(`Moved ${planned.length} to watch later`);
+                }}>Move them to watch later</button>
+              </p>
+            )}
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
             <div className="row toolbar">
               {listPicker}
@@ -410,7 +431,7 @@ function Editor({ auth, onLogout }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>

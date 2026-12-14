@@ -5,10 +5,11 @@ import { locationOf } from '../lib/tierState.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
+import SeenIt from './SeenIt.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
-export default function Details({ list, id: startId, watchlist, dispatch, onMove, onPick, onAdd, onEdit, onClose }) {
+export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onEdit, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -59,12 +60,14 @@ export default function Details({ list, id: startId, watchlist, dispatch, onMove
                 <button onClick={() => { onPick(id); onClose(); }}>Choose a spot</button>
               </div>
             </>
-          ) : <button className="primary" disabled={!data} onClick={() => onAdd(toItem(data))}>Add to my list</button>}
-          <div className="row">
-            <button disabled={!data && !item} onClick={() => dispatch({ type: 'watch', id, show: { ...show, title }, remove: !!watchlist[id] })}>
-              {watchlist[id] ? 'Remove from watchlist' : 'Add to watchlist'}
-            </button>
-          </div>
+          ) : <div className="row"><SeenIt disabled={!data} onPick={(status) => onAdd(toItem(data), status)} /></div>}
+          {!item && (
+            <div className="row">
+              <button className="primary" disabled={!data && !watchlist[id]} onClick={() => onLater({ ...show, id, title })}>
+                {watchlist[id] ? '✓ Saved for later' : 'Watch later'}
+              </button>
+            </div>
+          )}
           <p>
             <a href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer">MyAnimeList</a>{' · '}
             <a href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer">Search AniList</a>

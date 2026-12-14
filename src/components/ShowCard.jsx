@@ -1,9 +1,10 @@
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
+import SeenIt from './SeenIt.jsx';
 
 const AIRING = { RELEASING: 'Airing', NOT_YET_RELEASED: 'Upcoming', FINISHED: 'Finished', CANCELLED: 'Cancelled', HIATUS: 'On hiatus' };
 
-export default function ShowCard({ show, inList, watched, onDetails, onAdd, onWatch, children, extra }) {
+export default function ShowCard({ show, inList, watched, onDetails, onAdd, onLater, children, extra }) {
   return (
     <li className="show panel">
       <div className="poster small"><Cover item={show} /></div>
@@ -18,8 +19,8 @@ export default function ShowCard({ show, inList, watched, onDetails, onAdd, onWa
         {show.synopsis && <p className="clamp">{show.synopsis}</p>}
         {children}
         <div className="row">
-          {!inList && <button className="primary" onClick={() => onAdd(show)}>Add as Plan to Watch</button>}
-          <button onClick={() => onWatch(show)}>{watched ? 'Remove from watchlist' : 'Add to watchlist'}</button>
+          {!inList && <button className={watched ? '' : 'primary'} aria-pressed={watched} onClick={() => onLater(show)}>{watched ? '✓ Saved for later' : 'Watch later'}</button>}
+          {!inList && <SeenIt onPick={(status) => onAdd(show, status)} />}
           <button onClick={() => onDetails(show.id)}>Details</button>
           {extra}
         </div>

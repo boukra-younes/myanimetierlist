@@ -1,4 +1,4 @@
-import { expect, nav, overflow, pool, seed, test, tier, workspace } from './helpers.js';
+import { expect, media, nav, overflow, pool, seed, test, tier, workspace } from './helpers.js';
 
 test('drag, tap, undo and persistence', async ({ page }) => {
   await seed(page, workspace(5, { pooled: 5 }));
@@ -229,6 +229,38 @@ test('library: quick ranking, shift-select, copy, filters, rows and CSV', async 
   await expect(page.locator('.group-name').first()).toContainText('S');
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export CSV' }).click()]);
   expect(file.suggestedFilename()).toBe('Test_list.csv');
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test('for you: spotlight, watch later stays off the board, seen it adds, mood filters', async ({ page }) => {
+  await seed(page, workspace(12, { pooled: 0 }));
+  const show = (n) => media(9000 + n, { title: { romaji: `Pick ${n}` }, genres: n % 2 ? ['Comedy'] : ['Action'], episodes: 12 });
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query } = r.request().postDataJSON();
+    const shows = Array.from({ length: 20 }, (_, i) => show(i + 1));
+    const seeds = [{ ...media(1), relations: { edges: [] }, recommendations: { nodes: shows.map((m) => ({ mediaRecommendation: m })) } }];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: query.includes('idMal_in') ? seeds : shows } } } });
+  });
+  await page.goto('/');
+  await nav(page, 'For you');
+  const hero = page.getByRole('article', { name: 'Spotlight' });
+  const first = await hero.getByRole('heading').textContent();
+  await hero.getByRole('button', { name: 'Watch later' }).click();
+  await expect(hero.getByRole('heading')).not.toHaveText(first);
+  await expect(page.getByRole('region', { name: 'Saved for later (1)' })).toContainText(first);
+  const second = await hero.getByRole('heading').textContent();
+  await hero.getByLabel('Add to my tier list as').selectOption('completed');
+  await expect(hero.getByRole('heading')).not.toHaveText(second);
+  await page.getByRole('button', { name: 'Light & funny' }).click();
+  await expect(page.getByRole('heading', { name: /match your mood/ })).toBeVisible();
+  await nav(page, 'Editor');
+  await expect(page.getByText('13 anime')).toBeVisible();
+  await expect(pool(page)).toContainText(second);
+  await expect(pool(page)).not.toContainText(first);
+  await nav(page, 'For you');
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);

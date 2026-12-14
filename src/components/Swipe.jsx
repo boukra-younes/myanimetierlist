@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getDiscover, getMalFacts, toItem } from '../lib/anilist.js';
+import { getDiscover, getMalFacts } from '../lib/anilist.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
@@ -9,7 +9,7 @@ const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'H
 const FORMATS = ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA'];
 const readSkipped = () => { try { return JSON.parse(pref.get('skipped')) ?? {}; } catch { return {}; } };
 
-export default function Swipe({ ws, list, act, onAdd, onDetails }) {
+export default function Swipe({ ws, onLater, onDetails }) {
   const [tab, setTab] = useState('deck');
   const [filters, setFilters] = useState({ genre: '', year: '', format: '', min: '' });
   const [include, setInclude] = useState(false);
@@ -27,7 +27,7 @@ export default function Swipe({ ws, list, act, onAdd, onDetails }) {
     if (key !== 'min') setFeed({ shows: [], page: 0, more: true, status: 'idle' });
   };
 
-  const collection = new Set(Object.values(ws.lists).flatMap((l) => Object.keys(l.items)));
+  const collection = new Set([...Object.values(ws.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(ws.watchlist)]);
   const swiped = new Set(history.map((h) => h.show.id));
   const deck = feed.shows.filter((s) => !swiped.has(s.id) && !skipped[s.id] && (include || !collection.has(s.id)));
   const top = deck[0];
@@ -66,15 +66,15 @@ export default function Swipe({ ws, list, act, onAdd, onDetails }) {
   function swipe(kind) {
     setDx(0);
     if (!current) return;
-    const added = kind === 'add' && !list.items[current.id];
-    if (added) onAdd(toItem(current));
+    const added = kind === 'add' && !ws.watchlist[current.id];
+    if (added) onLater(current);
     if (kind === 'skip') saveSkipped({ ...skipped, [current.id]: { id: current.id, title: current.title, img: current.img } });
     setHistory((h) => [...h, { show: current, kind, added }]);
   }
   function undo() {
     const last = history[history.length - 1];
     if (!last) return;
-    if (last.added) act({ type: 'remove', ids: [last.show.id] });
+    if (last.added && ws.watchlist[last.show.id]) onLater(last.show);
     if (last.kind === 'skip') { const next = { ...skipped }; delete next[last.show.id]; saveSkipped(next); }
     setHistory((h) => h.slice(0, -1));
   }
@@ -140,7 +140,7 @@ export default function Swipe({ ws, list, act, onAdd, onDetails }) {
               onPointerUp={() => { start.current = null; if (dx > THRESHOLD) swipe('add'); else if (dx < -THRESHOLD) swipe('skip'); else setDx(0); }}
               onPointerCancel={() => { start.current = null; setDx(0); }}
             >
-              {dx > 30 && <span className="stamp add">ADD</span>}
+              {dx > 30 && <span className="stamp add">LATER</span>}
               {dx < -30 && <span className="stamp skip">SKIP</span>}
               <div className="poster"><Cover item={current} /></div>
               <h2>{current.title}</h2>
@@ -153,7 +153,7 @@ export default function Swipe({ ws, list, act, onAdd, onDetails }) {
           <div className="row center">
             <button disabled={!current} onClick={() => swipe('skip')}>✕ Skip</button>
             <button disabled={!current} onClick={() => onDetails(current.id)}>Details</button>
-            <button className="primary" disabled={!current} onClick={() => swipe('add')}>♥ Add to list</button>
+            <button className="primary" disabled={!current} onClick={() => swipe('add')}>♥ Watch later</button>
             <button disabled={!history.length} onClick={undo}>Undo last swipe</button>
           </div>
         </>

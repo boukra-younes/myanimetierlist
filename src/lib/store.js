@@ -85,7 +85,7 @@ export function storeReducer(state, action, now = Date.now()) {
           let room = LIMITS.items - Object.keys(items).length;
           for (const [id, mal] of incoming) {
             if (room <= 0) break;
-            if (items[id] || excluded.has(id) || !statuses.includes(mal.status)) continue;
+            if (items[id] || excluded.has(id) || mal.status === 'plan_to_watch' || !statuses.includes(mal.status)) continue;
             items[id] = { ...mal, addedAt: now };
             added.push(id);
             room -= 1;
@@ -101,7 +101,14 @@ export function storeReducer(state, action, now = Date.now()) {
           nextHistory = { ...nextHistory, [l.id]: { past: history[l.id].past.map(grow), future: history[l.id].future.map(grow) } };
         }
       }
-      return changed ? { ws: { ...ws, lists }, history: nextHistory } : state;
+      // Plan to Watch belongs on the watch-later shelf, not on a board.
+      const watchlist = { ...ws.watchlist };
+      for (const [id, mal] of incoming) {
+        if (mal.status !== 'plan_to_watch' || watchlist[id] || ws.deleted[`w_${id}`] || Object.keys(watchlist).length >= LIMITS.watchlist) continue;
+        const entry = sanitizeWatch({ title: mal.title, img: mal.img, at: now }, id);
+        if (entry) { watchlist[id] = entry; changed = true; }
+      }
+      return changed ? { ws: { ...ws, lists, watchlist }, history: nextHistory } : state;
     }
     case 'restoreRemoved': // the next load from MyAnimeList adds them again
       return list?.excluded?.length ? { ws: putList(ws, { ...list, excluded: [], updatedAt: now }), history } : state;

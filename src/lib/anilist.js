@@ -20,7 +20,7 @@ export function anilist(query, variables) {
   return request;
 }
 
-const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity studios(isMain:true){nodes{name}}';
+const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity bannerImage trailer{id site} studios(isMain:true){nodes{name}}';
 
 export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 
@@ -37,6 +37,8 @@ export function toShow(m) {
   };
   const set = (key, value) => { if (value) show[key] = value; };
   set('img', m.coverImage?.large);
+  set('banner', m.bannerImage);
+  if (m.trailer?.site === 'youtube' && /^[\w-]{5,20}$/.test(m.trailer.id)) show.trailer = m.trailer.id;
   set('format', m.format);
   set('episodes', m.episodes);
   set('airing', m.status);

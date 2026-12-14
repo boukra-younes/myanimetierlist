@@ -21,7 +21,7 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
         <label><input type="checkbox" checked={isSynced(ws, list)} onChange={(e) => setting({ sync: e.target.checked })} /> Load my anime into “{list.title}” when the page opens</label>
         <fieldset className="row">
           <legend>Statuses to load</legend>
-          {STATUSES.map((s) => (
+          {STATUSES.filter((s) => s !== 'plan_to_watch').map((s) => (
             <label key={s}><input type="checkbox" checked={statuses.includes(s)} onChange={(e) => setting({ statuses: e.target.checked ? [...statuses, s] : statuses.filter((x) => x !== s) })} /> {STATUS_LABELS[s]}</label>
           ))}
         </fieldset>
@@ -29,7 +29,7 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
           {onReload && <button onClick={onReload}>Load now</button>}
           {removed > 0 && <button onClick={() => dispatch({ type: 'restoreRemoved', listId: list.id })}>Bring back {removed} removed</button>}
         </div>
-        <p className="muted">Ranked shows never move. Shows you remove stay removed.</p>
+        <p className="muted">Ranked shows never move. Shows you remove stay removed. Plan to Watch goes to “Saved for later”, never onto a board.</p>
         <Importer open={false} signedIn={!!user} onImport={onImport} notify={notify} />
       </section>
       <section>

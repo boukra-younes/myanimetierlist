@@ -5,7 +5,7 @@ import Wrapped from './Wrapped.jsx';
 
 const MODES = { tournament: 'Tournament', wrapped: 'Anime Wrapped', swipe: 'Swipe discovery' };
 
-export default function Play({ ws, list, act, onAdd, onDetails, notify }) {
+export default function Play({ ws, list, act, onLater, onDetails, notify }) {
   const [mode, setMode] = useState('tournament');
   return (
     <>
@@ -16,7 +16,7 @@ export default function Play({ ws, list, act, onAdd, onDetails, notify }) {
       <p className="muted">Optional. Your board only changes when you apply or add something.</p>
       {mode === 'tournament' && <Tournament list={list} act={act} notify={notify} />}
       {mode === 'wrapped' && <Wrapped list={list} notify={notify} />}
-      {mode === 'swipe' && <Swipe ws={ws} list={list} act={act} onAdd={onAdd} onDetails={onDetails} />}
+      {mode === 'swipe' && <Swipe ws={ws} onLater={onLater} onDetails={onDetails} />}
     </>
   );
 }

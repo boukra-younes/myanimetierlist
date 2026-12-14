@@ -10,7 +10,7 @@ const SORTS = {
   title: (a, b) => a.title.localeCompare(b.title),
 };
 
-export default function Seasonal({ ws, list, dispatch, onAdd, onDetails }) {
+export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   const [tab, setTab] = useState('season');
   const [at, setAt] = useState(() => currentSeason());
   const [pages, setPages] = useState(1);
@@ -37,9 +37,8 @@ export default function Seasonal({ ws, list, dispatch, onAdd, onDetails }) {
     return () => { live = false; };
   }, [at, pages, refresh]);
 
-  const watch = (s) => dispatch({ type: 'watch', id: s.id, show: s, remove: !!ws.watchlist[s.id] });
   const card = (show) => (
-    <ShowCard key={show.id} show={show} inList={!!list.items[show.id]} watched={!!ws.watchlist[show.id]} onDetails={onDetails} onAdd={(s) => onAdd(toItem(s))} onWatch={watch} />
+    <ShowCard key={show.id} show={show} inList={!!list.items[show.id]} watched={!!ws.watchlist[show.id]} onDetails={onDetails} onAdd={(s, status) => onAdd(toItem(s), status)} onLater={onLater} />
   );
   const shown = result.shows
     .filter((s) => (!filters.airing || s.airing === filters.airing) && (!filters.format || s.format === filters.format) && (!filters.genre || s.genres.includes(filters.genre)))
@@ -62,7 +61,7 @@ export default function Seasonal({ ws, list, dispatch, onAdd, onDetails }) {
       <div className="row">
         <span className="segmented" role="group" aria-label="View">
           <button aria-pressed={tab === 'season'} onClick={() => setTab('season')}>Season</button>
-          <button aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watchlist ({watchlist.length})</button>
+          <button aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watch later ({watchlist.length})</button>
         </span>
       </div>
       {tab === 'watch' ? (

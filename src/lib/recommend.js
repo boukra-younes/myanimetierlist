@@ -38,7 +38,7 @@ function profile(links, seeds, key) {
 }
 const share = (names, weights) => (names.length ? names.reduce((s, n) => s + (weights.get(n) ?? 0), 0) / names.length : 0);
 
-export function recommend(seedList, links, excluded, limit = 40) {
+export function recommend(seedList, links, excluded, limit = 40, extra = []) {
   const seeds = new Map(seedList.map((s) => [s.id, s]));
   const genres = profile(links, seeds, 'genres');
   const themes = profile(links, seeds, 'themes');
@@ -64,6 +64,7 @@ export function recommend(seedList, links, excluded, limit = 40) {
       if (c) { c.fans += seed.weight; c.likedBy.push(seed.title); }
     }
   }
+  for (const show of extra) entry(show);
   const scored = [...found.values()].map((c) => {
     const genre = share(c.show.genres, genres) * 1.5;
     const theme = share(c.show.themes, themes);
@@ -73,7 +74,7 @@ export function recommend(seedList, links, excluded, limit = 40) {
     const favourite = c.show.genres.filter((g) => (genres.get(g) ?? 0) >= 0.5).slice(0, 3);
     if (favourite.length) why.push(`Your favourite genres: ${favourite.join(', ')}`);
     if (c.show.anilistScore) why.push(`AniList average ${c.show.anilistScore}%`);
-    return { show: c.show, why, related: c.relation > 0, score: c.relation + Math.min(3, c.fans) + genre + theme + community };
+    return { show: c.show, why, likedBy: c.likedBy, related: c.relation > 0, score: c.relation + Math.min(3, c.fans) + genre + theme + community };
   }).sort((a, b) => b.score - a.score);
 
   // Related entries take at most 60% so there is variety.

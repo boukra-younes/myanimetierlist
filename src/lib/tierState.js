@@ -160,7 +160,7 @@ function reduce(list, action, now = Date.now()) {
         if (!item) continue;
         const old = items[item.id];
         if (old) items[item.id] = { ...old, ...item, addedAt: old.addedAt, rankedAt: old.rankedAt };
-        else if (Object.keys(items).length < LIMITS.items) { items[item.id] = { ...item, addedAt: now }; added.push(item.id); }
+        else if (item.status !== 'plan_to_watch' && Object.keys(items).length < LIMITS.items) { items[item.id] = { ...item, addedAt: now }; added.push(item.id); }
         else continue;
         changed = true;
       }
