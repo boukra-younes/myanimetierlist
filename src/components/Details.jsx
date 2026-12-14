@@ -39,7 +39,7 @@ export default function Details({ list, id: startId, watchlist, dispatch, onMove
   ].filter(([, v]) => v);
 
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} className="full">
       {trail.length > 1 && <button onClick={() => setTrail((t) => t.slice(0, -1))}>← Back</button>}
       <div className="details">
         <div className="poster"><Cover item={{ ...show, title }} /></div>

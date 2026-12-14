@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
-import { DENSITIES, emptyWorkspace, mergeWorkspaces, rankedCount } from '../shared/schema.js';
+import { DENSITIES, emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId } from '../shared/schema.js';
 import BoardTools from './components/BoardTools.jsx';
 import Details from './components/Details.jsx';
 import Dialog, { Confirm } from './components/Dialog.jsx';
@@ -13,7 +13,7 @@ import { download } from './lib/download.js';
 import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
 import { fetchCovers } from './lib/mal.js';
-import { saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
+import { recoverable, saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
@@ -46,12 +46,14 @@ function boot(user) {
   let { ws } = found;
   // First time this account is used here: bring along what was made while logged out.
   if (user && !found.found && !found.unreadable) ws = mergeWorkspaces(emptyWorkspace(), loadWorkspace().ws);
-  return { ws, unreadable: found.unreadable };
+  const lost = !found.found ? recoverable(keyFor(user?.id)) : null;
+  return { ws, unreadable: found.unreadable, lost };
 }
 
 function Editor({ auth, onLogout }) {
   const user = auth.user;
   const [first] = useState(() => boot(user));
+  const [lost, setLost] = useState(first.lost);
   const [state, rawDispatch] = useReducer((s, a) => storeReducer(s, a), first.ws, initState);
   const { ws } = state;
   const [view, setView] = useState('editor');
@@ -256,6 +258,18 @@ function Editor({ auth, onLogout }) {
 
       <main>
         {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
+        {lost && (
+          <p className="warning" role="alert">Your saved lists are missing, but this device has a snapshot from {new Date(lost.at).toLocaleString()} with {lost.items} anime.{' '}
+            <button onClick={() => {
+              const restored = migrateAny(lost.workspace);
+              if (!restored) return notify('That snapshot could not be read', true);
+              dispatch({ type: 'addLists', lists: Object.values(restored.lists).filter((l) => Object.keys(l.items).length).map((l) => ({ ...l, id: newId() })) });
+              setLost(null);
+              notify('Restored as new lists. See My Lists.');
+            }}>Restore it</button>{' '}
+            <button onClick={() => setLost(null)}>Dismiss</button>
+          </p>
+        )}
         {first.unreadable && (
           <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
             <button onClick={() => download(`unreadable-${Date.now()}.json`, first.unreadable)}>Download it</button>{' '}

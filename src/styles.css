@@ -214,3 +214,4 @@ dialog[open] { animation: rise 180ms ease; }
   nav { padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { *, dialog[open], .toast { animation: none !important; } }
+@media (max-width: 860px) { dialog.full { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }

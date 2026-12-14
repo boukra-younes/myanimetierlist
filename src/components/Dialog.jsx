@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 // Native modal dialog: focus trap and Esc come for free; focus returns to the opener.
-export default function Dialog({ title, onClose, children }) {
+export default function Dialog({ title, onClose, className, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const opener = document.activeElement;
@@ -9,7 +9,7 @@ export default function Dialog({ title, onClose, children }) {
     return () => opener?.focus?.();
   }, []);
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={title}>
+    <dialog ref={ref} className={className} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={title}>
       <div className="dialog-body">
         <header><h2>{title}</h2><button onClick={onClose} aria-label="Close">✕</button></header>
         {children}

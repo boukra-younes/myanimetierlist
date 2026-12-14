@@ -23,3 +23,6 @@ export function saveSnapshot(key, ws, now = Date.now()) {
   }
   return false;
 }
+
+/** The snapshot to offer when the saved workspace is missing or unreadable. */
+export const recoverable = (key) => readSnapshots(key).find((s) => s.items > 0) ?? null;

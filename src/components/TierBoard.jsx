@@ -18,6 +18,7 @@ function TierName({ tier, onRename }) {
 
 export default function TierBoard({ list, selected, act, onMove, onSelect }) {
   const [deleting, setDeleting] = useState(null);
+  const [copying, setCopying] = useState(null);
   return (
     <div className="board">
       {list.tiers.map((tier, i) => (
@@ -36,7 +37,7 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
                 <button onClick={() => act({ type: 'moveTier', id: tier.id, by: -1 })} disabled={!i} aria-label="Move tier up">▲</button>
                 <button onClick={() => act({ type: 'moveTier', id: tier.id, by: 1 })} disabled={i === list.tiers.length - 1} aria-label="Move tier down">▼</button>
                 <input type="color" value={tier.color} aria-label={`Colour of tier ${tier.name}`} onChange={(e) => act({ type: 'colorTier', id: tier.id, color: e.target.value })} />
-                <button onClick={() => act({ type: 'duplicateTier', id: tier.id })} aria-label="Duplicate tier" title="Duplicate">⧉</button>
+                <button onClick={() => (tier.items.length ? setCopying(tier) : act({ type: 'duplicateTier', id: tier.id }))} aria-label="Duplicate tier" title="Duplicate">⧉</button>
                 <button onClick={() => setDeleting(tier)} disabled={list.tiers.length < 2} aria-label="Delete tier" title="Delete">✕</button>
               </>
             )}
@@ -44,6 +45,16 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
           </div>
         </section>
       ))}
+      {copying && (
+        <Dialog title={`Duplicate tier ${copying.name}`} onClose={() => setCopying(null)}>
+          <p>A show can only be in one place, so copying the contents moves them into the new tier.</p>
+          <div className="row end">
+            {[['Empty copy', false], ['Copy with its shows', true]].map(([label, withContents]) => (
+              <button key={label} onClick={() => { act({ type: 'duplicateTier', id: copying.id, withContents }); setCopying(null); }}>{label}</button>
+            ))}
+          </div>
+        </Dialog>
+      )}
       {deleting && (
         <Dialog title={`Delete tier ${deleting.name}?`} onClose={() => setDeleting(null)}>
           <form onSubmit={(e) => { e.preventDefault(); act({ type: 'deleteTier', id: deleting.id, to: e.target.to.value }); setDeleting(null); }}>

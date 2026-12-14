@@ -30,4 +30,8 @@ export function readCookie(request, name) {
 
 export const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 
-export const currentUser = (request, env) => verify(readCookie(request, 'session'), env.SESSION_SECRET);
+/** Other cookies are signed with the same secret, so a session must also name a real MAL account. */
+export function currentUser(request, env) {
+  const user = verify(readCookie(request, 'session'), env.SESSION_SECRET);
+  return Number.isInteger(user?.id) && user.id > 0 ? user : null;
+}
