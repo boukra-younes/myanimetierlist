@@ -1,5 +1,8 @@
 # Anime Tier List — complete project brief
 
+> **Deployment target: Vercel (not Netlify).** The site is deployed on Vercel, with **Supabase** as the account database. Netlify and Cloudflare Pages support exists in the code as unused alternatives; ignore them unless you move hosts.
+
+
 A prompt-ready specification for rebuilding the project from scratch. Everything below was requested over the course of the project; nothing here is invented.
 
 ## 1. What it is
@@ -9,7 +12,7 @@ A personal **anime tier-list web app** for MyAnimeList (MAL) users. You import y
 
 ## 2. Tech stack
 - React 18 + Vite 5, plain JS (no TypeScript), tests with Vitest 2.
-- Serverless backend as thin request handlers (`Request` → `Response`), deployable on **Netlify** (Functions + Blobs), **Cloudflare Pages** (Pages Functions + R2) and **Vercel** (`api/` + Upstash Redis). Handlers are shared; only storage and entry points differ.
+- Serverless backend as thin request handlers (`Request` → `Response`), **deployed on Vercel** (`api/*.js`) with **Supabase** (Postgres via REST) for account storage. Netlify/Cloudflare adapters exist but are not used.
 - Data sources: **AniList GraphQL** (called from the browser, rate-limited, cached in IndexedDB) and the **MAL API** (server-side, needs `MAL_CLIENT_ID`).
 - Persistence: localStorage always; remote account storage when logged in.
 - Keep dependencies minimal (react, react-dom, @netlify/blobs only at runtime).
@@ -89,8 +92,8 @@ A personal **anime tier-list web app** for MyAnimeList (MAL) users. You import y
 ## 7. Deployment
 | Platform | Entry points | Storage | Config |
 | --- | --- | --- | --- |
-| Netlify | `netlify/functions/*.mjs` | Netlify Blobs | `netlify.toml`, Node 22 |
-| Cloudflare Pages | `functions/api/*.js` | R2 bucket `TIERLISTS` | `wrangler.toml` (`nodejs_compat`), `public/_headers` |
+| Netlify (unused) | `netlify/functions/*.mjs` | Netlify Blobs | `netlify.toml`, Node 22 |
+| Cloudflare Pages (unused) | `functions/api/*.js` | R2 bucket `TIERLISTS` | `wrangler.toml` (`nodejs_compat`), `public/_headers` |
 | Vercel | `api/*.js` | Upstash Redis (`KV_REST_API_URL`/`TOKEN`) | `vercel.json` |
 
 Required environment variables (server-side only): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`. MAL API app: type **web**, redirect URL `https://YOUR-DOMAIN/api/callback` (exact match), non-commercial/hobbyist. Routes: `/api/login`, `/callback`, `/logout`, `/me`, `/tierlist`, `/tierlist/backups`, `/mal`, `/anime`, `/img`, `/mallist`. Without storage configured, `/api/tierlist` answers a clear 503 and the app keeps working locally.

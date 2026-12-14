@@ -1,5 +1,8 @@
 # Anime Tier List (React + Vite)
 
+> **Deployment target: Vercel (not Netlify).** The site is deployed on Vercel, with **Supabase** as the account database. Netlify and Cloudflare Pages support exists in the code as unused alternatives; ignore them unless you move hosts.
+
+
 Rank your MyAnimeList anime in a tier list. Log in with MyAnimeList to save your tier list to your account.
 
 ## Project layout
@@ -80,7 +83,7 @@ Importing always creates **new** lists; it never overwrites an existing one.
   an expired copy is used if a source is down. All AniList requests share one queue capped at 30 a minute.
 
 
-## Environment variables (Netlify → Project configuration → Environment variables)
+## Environment variables (Vercel → Project → Settings → Environment Variables)
 
 ```
 MAL_CLIENT_ID=...
@@ -109,7 +112,7 @@ redirect URL in your MAL app (MAL allows only one, so switch it back before usin
 npm test
 ```
 
-## Deploy
+## Deploy (Netlify — optional alternative, not used)
 
 ```
 npm install
@@ -123,7 +126,7 @@ Logged in, the info panel of any listed show has **MAL status** and **Score** dr
 Adding a show from For you / Seasonal puts it in Unranked as *Plan to Watch*, here and on MAL. Log out and in once so
 the login carries MAL's write permission. Tokens live in an HttpOnly signed cookie, never in page JavaScript.
 
-## Deploy (Netlify)
+## Deploy (Netlify — optional alternative, not used)
 Environment variables (Project configuration -> Environment variables): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`.
 MAL app Redirect URL: `https://YOUR-SITE.netlify.app/api/callback`.
 ```bash
@@ -132,7 +135,7 @@ npx netlify-cli dev                   # local site + functions at :8888
 npx netlify-cli deploy --prod         # or push to main with the repo linked
 ```
 
-## Production checklist (Netlify)
+## Production checklist (Netlify — optional alternative, not used)
 
 Required environment variables (Netlify → Project configuration → Environment variables, scope: Functions; never `VITE_`-prefixed, which would ship to the browser):
 
@@ -154,7 +157,7 @@ npx netlify-cli deploy --prod --build   # deploy (or push to the linked branch)
 
 Security notes: cookies are `HttpOnly; Secure; SameSite=Lax`; state-changing endpoints refuse cross-site requests; images are relayed only from two allow-listed hosts; a Content-Security-Policy is set in `netlify.toml`. The MAL access/refresh tokens live in a signed (not encrypted) HttpOnly cookie, so the owner's own browser could read them, but page scripts cannot; logging out clears them.
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare Pages (optional alternative, not used)
 
 The same app runs on Cloudflare Pages (Netlify keeps working too). `functions/api/*` are thin Pages Functions that call the same handlers; tier lists and backups are stored in an **R2 bucket** (conditional writes keep two devices from overwriting each other). Settings: `wrangler.toml`; security headers: `public/_headers`.
 
@@ -174,7 +177,7 @@ npm run cf:dev           # local preview with a simulated R2 bucket (secrets: ad
 ```
 Alternatively connect the GitHub repo in the Cloudflare dashboard (Workers & Pages → Create → Pages → Connect to Git) with build command `npm run build` and output directory `dist`; add the three variables as encrypted secrets under Settings → Variables and Secrets. The R2 binding `TIERLISTS` comes from `wrangler.toml`. Without it `/api/tierlist` answers 503 and the app keeps working from this device.
 
-## Deploy on Vercel
+## Deploy on Vercel (the deployment target)
 
 `api/*.js` are the Vercel entry points for the same handlers (Netlify and Cloudflare keep working). `vercel.json` sets the build (`npm run build` → `dist`) and the security headers. Tier lists need a Redis database, since Netlify Blobs doesn't exist on Vercel: add **Upstash for Redis** from the Vercel Marketplace (Project → Storage → Create/Connect). It injects `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the app detects automatically (plain `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work). Without it, login works but saving to the account fails and the app keeps your lists on the device.
 
@@ -185,6 +188,6 @@ Alternatively connect the GitHub repo in the Cloudflare dashboard (Workers & Pag
 
 Redis requests are capped by your Upstash plan (about 1 MB on the free tier), so a very large account may need a paid plan.
 
-## Supabase storage (any host)
+## Supabase storage (the database used with Vercel)
 
 Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (server-side only) and run the SQL in `SUPABASE_SETUP.md` once; account saves then go to a Postgres table, on Netlify, Cloudflare Pages or Vercel alike. It takes priority over Redis and Blobs.

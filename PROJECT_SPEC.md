@@ -1,5 +1,8 @@
 # Anime Tier List — full functional specification
 
+> **Deployment target: Vercel (not Netlify).** The site is deployed on Vercel, with **Supabase** as the account database. Netlify and Cloudflare Pages support exists in the code as unused alternatives; ignore them unless you move hosts.
+
+
 Complete, feature-by-feature description of the application, written so the project can be rebuilt from scratch. Everything listed was requested during the project and exists in the current build. (`PROJECT_BRIEF.md` is the short version of this document.)
 
 ---
@@ -11,7 +14,7 @@ Complete, feature-by-feature description of the application, written so the proj
 
 **Principles:** local-first (works with no login), never lose data, never claim "saved" before it is confirmed, never overwrite the user's ranking without an explicit, undoable action, optional features stay optional and uncluttered, no secrets in the browser.
 
-**Stack:** React 18 + Vite 5 (plain JS), Vitest 2. Serverless handlers as plain `Request → Response` functions, deployed on Netlify / Cloudflare Pages / Vercel. Data from AniList GraphQL (browser) and the MAL API (server). Runtime dependencies: `react`, `react-dom`, `@netlify/blobs` only.
+**Stack:** React 18 + Vite 5 (plain JS), Vitest 2. Serverless handlers as plain `Request → Response` functions, **deployed on Vercel** (`api/*.js`) with **Supabase** as the account database (Netlify/Cloudflare adapters exist but are unused). Data from AniList GraphQL (browser) and the MAL API (server). Runtime dependencies: `react`, `react-dom`, `@netlify/blobs` only.
 
 ---
 ## 1. Data model
@@ -282,10 +285,12 @@ Ctrl/⌘+Z undo · Ctrl/⌘+Shift+Z or Ctrl+Y redo · `/` search · Esc deselect
 ---
 ## 17. Deployment
 
-| | Netlify | Cloudflare Pages | Vercel |
+**The project is deployed on Vercel with Supabase. Do not configure Netlify.** The other columns are kept only for reference. Set `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel → Settings → Environment Variables and redeploy. See `SUPABASE_SETUP.md`.
+
+| | Netlify (unused) | Cloudflare Pages (unused) | **Vercel (USED)** |
 | --- | --- | --- | --- |
 | Entry points | `netlify/functions/*.mjs` | `functions/api/*.js` | `api/*.js` |
-| Storage | Netlify Blobs | R2 bucket bound as `TIERLISTS` | Upstash Redis (`KV_REST_API_URL`/`KV_REST_API_TOKEN`) |
+| Storage | Netlify Blobs | R2 bucket bound as `TIERLISTS` | **Supabase** (`SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY`); Upstash Redis also supported |
 | Config | `netlify.toml` (Node 22, `dist`) | `wrangler.toml` (`nodejs_compat`), `public/_headers` | `vercel.json` (Vite, `dist`, headers) |
 | Deploy | `npx netlify-cli deploy --prod --build` | `npm run cf:deploy` | import repo / `npx vercel --prod` |
 

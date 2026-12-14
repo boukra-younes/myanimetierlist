@@ -1,5 +1,8 @@
 # Supabase integration (account storage)
 
+> **Deployment target: Vercel (not Netlify).** The site is deployed on Vercel, with **Supabase** as the account database. Netlify and Cloudflare Pages support exists in the code as unused alternatives; ignore them unless you move hosts.
+
+
 The app saves each logged-in user's tier lists and backups on the server. With Supabase configured, they are stored in a Postgres table. The integration is already in the code (`supabaseStore` in `netlify/lib/storage.mjs`); it talks to Supabase's REST API with `fetch`, so **no extra npm package is needed**. It works on Netlify, Cloudflare Pages and Vercel alike, because it is chosen purely by environment variables.
 
 Storage priority at runtime: Cloudflare R2 binding → **Supabase** (if `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` are set) → Upstash Redis → Netlify Blobs.
@@ -36,9 +39,9 @@ Get them from **Project Settings → API**:
 | `SUPABASE_SERVICE_ROLE_KEY` | the **service_role** secret key (NOT the anon key) |
 
 Add them next to the existing `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`:
-- **Vercel:** Project → Settings → Environment Variables (Production + Preview), then redeploy. (The Supabase integration in the Vercel Marketplace can add them for you; if it names the key differently, copy it into `SUPABASE_SERVICE_ROLE_KEY`.)
-- **Netlify:** Site configuration → Environment variables → scope *Functions*.
-- **Cloudflare Pages:** `npx wrangler pages secret put SUPABASE_URL --project-name anime-tier-list` and the same for `SUPABASE_SERVICE_ROLE_KEY` (the R2 binding is then not needed).
+- **Vercel (your host):** Project → Settings → Environment Variables (Production + Preview), then redeploy. (The Supabase integration in the Vercel Marketplace can add them for you; if it names the key differently, copy it into `SUPABASE_SERVICE_ROLE_KEY`.)
+- *Netlify (not used):* Site configuration → Environment variables → scope *Functions*.
+- *Cloudflare Pages (not used):* `npx wrangler pages secret put SUPABASE_URL --project-name anime-tier-list` and the same for `SUPABASE_SERVICE_ROLE_KEY` (the R2 binding is then not needed).
 
 **Never** put the service-role key in a `VITE_` variable, in frontend code or in git: it bypasses all row-level security. It is only ever read by the serverless functions. The browser never talks to Supabase directly; users are authenticated by the app's own signed MAL login cookie, and every key is derived from that cookie (`mal-<id>`), never from the request.
 
