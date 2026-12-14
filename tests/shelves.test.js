@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { kindOf } from '../src/lib/anilist.js';
 import { emptyWorkspace } from '../shared/schema.js';
 import { NO_PICK_FILTERS, filterPicks, shelves, taste } from '../src/lib/shelves.js';
 import { initState, storeReducer } from '../src/lib/store.js';
@@ -35,5 +36,22 @@ describe('for you', () => {
     state = storeReducer(state, { type: 'watch', id: '5', remove: true });
     load();
     expect(state.ws.watchlist).toEqual({});
+  });
+});
+
+describe('story or side', () => {
+  const m = (format, ...edges) => ({ format, relations: { edges: edges.map(([relationType, f]) => ({ relationType, node: { type: 'ANIME', format: f } })) } });
+  it('tells story movies, standalone films and side material apart', () => {
+    expect(kindOf(m('TV'))).toBeUndefined();
+    expect(kindOf(m('MOVIE', ['PREQUEL', 'TV']))).toBe('story');
+    expect(kindOf(m('MOVIE', ['PARENT', 'TV'], ['SEQUEL', 'MOVIE']))).toBe('side');
+    expect(kindOf(m('MOVIE'))).toBe('film');
+    expect(kindOf(m('OVA'))).toBe('side');
+  });
+  it('keeps side material in its own shelf', () => {
+    const picks = [1, 2, 3, 4, 5, 6].map((i) => pick(i, { story: i > 3 ? 'side' : undefined }));
+    const rows = shelves(picks, [], []);
+    expect(rows.map((r) => r.key)).toEqual(['top', 'side']);
+    expect(rows[1].items.map((p) => p.show.id)).toEqual(['4', '5', '6']);
   });
 });

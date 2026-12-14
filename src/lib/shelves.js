@@ -8,13 +8,16 @@ export const MOODS = {
   spooky: ['Spooky', ['Horror', 'Supernatural']],
 };
 export const LENGTHS = { movie: 'Movie', short: 'Short (13 or fewer)', season: 'Medium (14–26)', long: 'Long (27+)' };
-export const NO_PICK_FILTERS = { mood: '', length: '', genre: '', score: '', era: '', fresh: false };
+export const KINDS = { series: 'Series', story: 'Story movie', film: 'Standalone film', side: 'Side story' };
+export const kind = (show) => show.story ?? 'series';
+export const NO_PICK_FILTERS = { kind: '', mood: '', length: '', genre: '', score: '', era: '', fresh: false };
 
 const lengthOf = (s) => (s.format === 'MOVIE' ? 'movie' : !s.episodes ? '' : s.episodes <= 13 ? 'short' : s.episodes <= 26 ? 'season' : 'long');
 
 export function filterPicks(picks, f) {
   return picks.filter(({ show, related }) =>
     (!f.mood || MOODS[f.mood][1].some((g) => show.genres.includes(g)))
+    && (!f.kind || kind(show) === f.kind)
     && (!f.length || lengthOf(show) === f.length)
     && (!f.genre || show.genres.includes(f.genre))
     && (!f.score || (show.anilistScore ?? 0) >= Number(f.score))
@@ -25,7 +28,9 @@ export function filterPicks(picks, f) {
 export const matchLabel = (score, best) => (best > 0 && score >= best * 0.75 ? 'Top match' : best > 0 && score >= best * 0.5 ? 'Great match' : 'Good match');
 
 /** Themed rows. A show appears in only one of them; rows with fewer than three shows are left out. */
-export function shelves(picks, seeds, genres) {
+export function shelves(all, seeds, genres) {
+  // Side movies, OVAs and specials get their own row instead of crowding the others.
+  const picks = all.filter((p) => kind(p.show) !== 'side');
   const used = new Set();
   const rows = [];
   const add = (key, title, about, found, size = 14) => {
@@ -40,9 +45,11 @@ export function shelves(picks, seeds, genres) {
   const popular = picks.map((p) => p.show.alPopularity ?? 0).sort((a, b) => a - b);
   const median = popular[Math.floor(popular.length / 2)] ?? 0;
   add('gems', 'Hidden gems', 'Highly rated, but fewer people have found them.', picks.filter((p) => p.show.anilistScore >= 75 && (p.show.alPopularity ?? 0) < median));
+  add('films', 'Movies that stand on their own', 'No series needed first.', picks.filter((p) => kind(p.show) === 'film'));
   add('airing', 'Airing and upcoming', 'Jump in while it is current.', picks.filter((p) => ['RELEASING', 'NOT_YET_RELEASED'].includes(p.show.airing)));
   add('short', 'Short and sweet', 'Movies and shows of 13 episodes or fewer.', picks.filter((p) => ['movie', 'short'].includes(lengthOf(p.show))));
   for (const genre of genres.slice(0, 3)) add(`genre-${genre}`, `More ${genre}`, 'One of your favourite genres.', picks.filter((p) => p.show.genres.includes(genre)));
+  add('side', 'Side stories, OVAs and specials', 'Extras outside the main story. Good after the series, safe to skip.', all.filter((p) => kind(p.show) === 'side'), 20);
   return rows;
 }
 

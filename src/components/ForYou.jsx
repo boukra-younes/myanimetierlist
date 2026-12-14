@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getDiscover, getSeedLinks, toItem } from '../lib/anilist.js';
 import { pickSeeds, recommend } from '../lib/recommend.js';
-import { LENGTHS, MOODS, NO_PICK_FILTERS, filterPicks, matchLabel, shelves, taste } from '../lib/shelves.js';
+import { KINDS, LENGTHS, MOODS, NO_PICK_FILTERS, filterPicks, kind, matchLabel, shelves, taste } from '../lib/shelves.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
@@ -27,6 +27,7 @@ function Card({ pick, best, ...actions }) {
       <button className="rec-cover" onClick={() => actions.onDetails(show.id)} aria-label={`Details of ${show.title}`}>
         <Cover item={show} />
         {best > 0 && <span className="match">{matchLabel(pick.score, best)}</span>}
+        {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
       </button>
       <strong className="rec-title" title={show.title}>{show.title}</strong>
       <span className="muted rec-meta">{facts(show).join(' · ')}</span>
@@ -85,11 +86,13 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
   const picks = result.status === 'ok' || result.links.length ? recommend(frozen, result.links, excluded, 200, result.extra) : [];
   const best = picks[0]?.score ?? 0;
   const filtering = Object.values(filters).some(Boolean);
-  const shown = filtering ? filterPicks(picks, filters) : picks;
+  // Side material comes last, and is never the spotlight unless asked for.
+  const shown = (filtering ? filterPicks(picks, filters) : picks).toSorted((a, b) => (kind(a.show) === 'side') - (kind(b.show) === 'side'));
+  const spotlight = filters.kind ? shown : shown.filter((p) => kind(p.show) !== 'side');
   const genres = taste(result.links, frozen, 'genres');
   const themes = taste(result.links, frozen, 'themes');
   const studios = taste(result.links, frozen, 'studio', 4);
-  const hero = shown.length ? shown[spot % shown.length] : null;
+  const hero = spotlight.length ? spotlight[spot % spotlight.length] : null;
   const rows = filtering ? [] : shelves(picks.filter((p) => p !== hero), frozen, genres.map((g) => g.name));
   const saved = Object.values(ws.watchlist).sort((a, b) => b.at - a.at);
   const dismissed = Object.keys(ws.dismissed);
@@ -124,7 +127,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
           <h1>For you</h1>
           <p className="muted">Built from your tiers, scores and finished shows in “{list.title}”. Every pick says why.</p>
         </div>
-        <button disabled={!shown.length} onClick={() => setSpot(Math.floor(Math.random() * Math.min(shown.length, 40)))}>✦ Surprise me</button>
+        <button disabled={!shown.length} onClick={() => setSpot(Math.floor(Math.random() * Math.min(spotlight.length, 40)))}>✦ Surprise me</button>
         <button disabled={result.status === 'loading'} onClick={() => { setFrozen(seeds); setHidden(new Set()); setSpot(0); setSimilar(null); setAttempt((a) => a + 1); }}>⟳ Refresh</button>
       </div>
 
@@ -137,7 +140,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
           {hero.show.banner && <img className="hero-bg" src={hero.show.banner} alt="" />}
           <div className="hero-cover"><Cover item={hero.show} /></div>
           <div className="hero-text">
-            <span className="match">{matchLabel(hero.score, best)}</span>
+            <span className="match">{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>
             <h2>{hero.show.title}</h2>
             <p className="badges">{[...facts(hero.show), ...hero.show.genres.slice(0, 3)].map((b) => <span key={b} className="tag">{b}</span>)}</p>
             {hero.show.synopsis && <p className="clamp">{hero.show.synopsis}</p>}
@@ -161,6 +164,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
             ))}
           </div>
           <div className="row">
+            {select('kind', 'Type', Object.entries(KINDS))}
             {select('length', 'Length', Object.entries(LENGTHS))}
             {select('genre', 'Genre', allGenres.map((g) => [g, g]))}
             {select('score', 'AniList score', [70, 75, 80, 85].map((n) => [String(n), `${n}%+`]))}

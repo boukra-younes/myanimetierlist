@@ -42,6 +42,20 @@ export function anilist(query, variables, urgent = false) {
 
 const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity bannerImage trailer{id site} studios(isMain:true){nodes{name}}';
 
+// Enough of a show's relations to tell a story movie from a side one.
+const LINKS = 'relations{edges{relationType node{type format}}}';
+const SERIES = ['TV', 'TV_SHORT', 'ONA'];
+
+/** For movies, OVAs and specials: 'story' (part of a series' sequel chain), 'film' (stands alone) or 'side'. */
+export function kindOf(m) {
+  if (SERIES.includes(m.format) || !m.format || !m.relations) return undefined;
+  const edges = m.relations.edges.filter((e) => e.node?.type === 'ANIME');
+  const series = (types) => edges.some((e) => types.includes(e.relationType) && SERIES.includes(e.node.format));
+  if (series(['PREQUEL', 'SEQUEL'])) return 'story';
+  if (edges.some((e) => e.relationType === 'PARENT') || series(['ALTERNATIVE', 'SPIN_OFF', 'SUMMARY', 'SIDE_STORY'])) return 'side';
+  return m.format === 'MOVIE' ? 'film' : 'side';
+}
+
 export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 
 /** AniList media -> the shape the app uses. Unknown values are left out, never invented. */
@@ -60,6 +74,7 @@ export function toShow(m) {
   set('banner', m.bannerImage);
   if (m.trailer?.site === 'youtube' && /^[\w-]{5,20}$/.test(m.trailer.id)) show.trailer = m.trailer.id;
   set('format', m.format);
+  set('story', kindOf(m));
   set('episodes', m.episodes);
   set('airing', m.status);
   set('season', m.season);
@@ -105,8 +120,8 @@ export const getSeason = (season, year, page, force) => cached(`season:${year}:$
 /** Relations and "users also liked" for the favourite shows. */
 export const getSeedLinks = (ids) => cached(`seeds:${[...ids].sort().join(',')}`, DAY, async () => {
   const data = await anilist(`query($ids:[Int]){Page(perPage:30){media(idMal_in:$ids,type:ANIME){${CARD}
-    relations{edges{relationType node{type ${CARD}}}}
-    recommendations(perPage:6,sort:RATING_DESC){nodes{mediaRecommendation{type ${CARD}}}}}}}`, { ids: ids.map(Number) });
+    relations{edges{relationType node{type ${CARD} ${LINKS}}}}
+    recommendations(perPage:6,sort:RATING_DESC){nodes{mediaRecommendation{type ${CARD} ${LINKS}}}}}}}`, { ids: ids.map(Number) });
   return data.Page.media.map((m) => ({
     seed: toShow(m),
     relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),
@@ -120,7 +135,7 @@ export const getDiscover = ({ genre, year, format }, page) => cached(`discover:$
   if (format) vars.f = format;
   if (year) { vars.a = Number(year) * 10000; vars.b = (Number(year) + 1) * 10000; }
   const data = await anilist(`query($p:Int,$g:String,$f:MediaFormat,$a:FuzzyDateInt,$b:FuzzyDateInt){Page(page:$p,perPage:50){pageInfo{hasNextPage}
-    media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} description(asHtml:false)}}}`, vars);
+    media(type:ANIME,genre:$g,format:$f,startDate_greater:$a,startDate_lesser:$b,sort:POPULARITY_DESC,isAdult:false){${CARD} ${LINKS} description(asHtml:false)}}}`, vars);
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
 
