@@ -10,6 +10,7 @@ import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
 import * as api from './lib/account.js';
 import { download } from './lib/download.js';
+import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
 import { fetchCovers } from './lib/mal.js';
 import { saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
@@ -116,10 +117,31 @@ function Editor({ auth, onLogout }) {
     return onMove([picked], zone, id);
   }, [onMove]);
 
+  // The writer lives as long as the editor, so it reads the latest workspace through a ref.
+  const wsRef = useRef(ws);
+  wsRef.current = ws;
+  const [malWriter] = useState(() => createMalWriter({
+    post: api.writeMal,
+    current: (id) => Object.fromEntries(Object.values(wsRef.current.lists).filter((l) => l.items[id]).map((l) => [l.id, { status: l.items[id].status, score: l.items[id].score }])),
+    apply: (id, byList) => {
+      const action = { type: 'malEntry', id, byList };
+      wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, action).ws; // visible before the next render
+      dispatch(action);
+    },
+    notify: (...args) => notify(...args),
+  }));
+  const editMal = useCallback((id, patch) => { malWriter.write(id, patch); }, [malWriter]);
+
   const addShow = (item) => {
     if (list.items[item.id]) return notify('Already in this list');
-    act({ type: 'addItems', items: [item] });
+    const known = Object.values(ws.lists).find((l) => l.items[item.id])?.items[item.id];
+    const added = { ...item, status: known?.status ?? 'plan_to_watch', score: known?.score ?? 0 };
+    act({ type: 'addItems', items: [added] });
     notify(`Added “${item.title}” to Unranked`);
+    if (user && !known) {
+      wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, { type: 'board', listId: list.id, action: { type: 'addItems', items: [added] } }).ws;
+      malWriter.write(added.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
+    }
   };
 
   async function importItems(items) {
@@ -262,7 +284,7 @@ function Editor({ auth, onLogout }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{listPicker}{undoRedo}</div>
-            <Library key={list.id} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} />
+            <Library key={list.id} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef}>
@@ -313,7 +335,7 @@ function Editor({ auth, onLogout }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {clearing && <Confirm title="Clear list?" message="Removes every anime that is not in a locked tier. You can undo this." action="Clear list" onClose={() => setClearing(false)} onConfirm={() => act({ type: 'clear' })} />}
       {help && (
         <Dialog title="Keyboard shortcuts" onClose={() => setHelp(false)}>

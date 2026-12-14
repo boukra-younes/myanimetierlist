@@ -4,10 +4,11 @@ import { getDetails, getMalFacts, toItem } from '../lib/anilist.js';
 import { locationOf } from '../lib/tierState.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
+import MalControls from './MalControls.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
-export default function Details({ list, id: startId, watchlist, dispatch, onMove, onPick, onAdd, onClose }) {
+export default function Details({ list, id: startId, watchlist, dispatch, onMove, onPick, onAdd, onEdit, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -45,6 +46,9 @@ export default function Details({ list, id: startId, watchlist, dispatch, onMove
         <div>
           {data?.altTitles?.length > 0 && <p className="muted">{data.altTitles.slice(0, 3).join(' · ')}</p>}
           <p>{item ? `${STATUS_LABELS[item.status]} · ${item.score ? `Your score ${item.score}/10` : 'Not scored'}` : 'Not in this list'}</p>
+          {item && (onEdit
+            ? <div className="row"><MalControls item={item} onEdit={onEdit} /></div>
+            : <p className="muted">Log in with MyAnimeList to change status or score.</p>)}
           {item ? (
             <>
               <h3>Place in</h3>

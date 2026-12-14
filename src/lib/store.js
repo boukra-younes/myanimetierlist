@@ -17,7 +17,7 @@ function restore(list, s) {
   const items = Object.fromEntries(Object.entries(s.items).map(([id, it]) => [id, { ...it, ...pickMeta(list.items[id]) }]));
   return { ...list, items, pool: s.pool, tiers: s.tiers };
 }
-const META = ['img', 'genres', 'year', 'format', 'studio', 'altTitles', 'members', 'alPopularity'];
+const META = ['status', 'score', 'img', 'genres', 'year', 'format', 'studio', 'altTitles', 'members', 'alPopularity'];
 const pickMeta = (it = {}) => Object.fromEntries(META.filter((k) => it[k] !== undefined).map((k) => [k, it[k]]));
 
 const putList = (ws, list) => ({ ...ws, lists: { ...ws.lists, [list.id]: list } });
@@ -50,6 +50,18 @@ export function storeReducer(state, action, now = Date.now()) {
       let changed = false;
       for (const [id, meta] of Object.entries(action.metaById)) if (items[id]) { items[id] = { ...items[id], ...meta }; changed = true; }
       return changed ? { ws: putList(ws, { ...list, items, updatedAt: now }), history } : state;
+    }
+    case 'malEntry': { // MAL status/score: the same show in every list, never undoable
+      const lists = { ...ws.lists };
+      let changed = false;
+      for (const [listId, patch] of Object.entries(action.byList)) {
+        const l = lists[listId];
+        const item = l?.items[action.id];
+        if (!item || !Object.entries(patch).some(([k, v]) => item[k] !== v)) continue;
+        lists[listId] = { ...l, items: { ...l.items, [action.id]: { ...item, ...patch } }, updatedAt: now };
+        changed = true;
+      }
+      return changed ? { ws: { ...ws, lists }, history } : state;
     }
     case 'settings':
       return list ? { ws: putList(ws, { ...list, settings: { ...list.settings, ...action.patch }, updatedAt: now }), history } : state;

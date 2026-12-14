@@ -21,3 +21,5 @@ export const saveRemote = (baseRev, workspace) =>
 export const listBackups = () => call('/api/tierlist/backups');
 export const getBackup = (id) => call(`/api/tierlist/backups?id=${encodeURIComponent(id)}`);
 export const backupNow = () => call('/api/tierlist/backups', { method: 'POST' });
+export const writeMal = (change) =>
+  call('/api/mallist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) });

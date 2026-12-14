@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from 'vitest';
+import { emptyWorkspace, newList } from '../shared/schema.js';
+import { mallist } from '../server/mallist.js';
+import { sign, verify } from '../server/session.js';
+import { createMalWriter } from '../src/lib/malWrite.js';
+import { initState, storeReducer } from '../src/lib/store.js';
+
+const env = { SESSION_SECRET: 's', MAL_CLIENT_ID: 'id', MAL_CLIENT_SECRET: 'secret' };
+const exp = Date.now() + 1e7;
+const cookies = (expires = Date.now() + 1e6) =>
+  `session=${sign({ id: 7, name: 'me', exp }, 's')}; mal_tok=${sign({ access: 'a1', refresh: 'r1', expires, exp }, 's')}`;
+const req = (body, cookie = cookies(), origin = 'https://x.test') =>
+  new Request('https://x.test/api/mallist', { method: 'POST', headers: { origin, cookie }, body: JSON.stringify(body) });
+const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+describe('/api/mallist', () => {
+  it('refuses other sites, strangers and bad input without calling MAL', async () => {
+    const f = vi.fn();
+    expect((await mallist(req({ id: '1', score: 5 }, cookies(), 'https://evil.test'), env, f)).status).toBe(403);
+    expect((await mallist(req({ id: '1', score: 5 }, ''), env, f)).status).toBe(401);
+    for (const bad of [{ id: '1/../2', score: 5 }, { id: 1, score: 5 }, { id: '1', score: 11 }, { id: '1', score: '5' }, { id: '1', status: 'x' }, { id: '1' }]) {
+      expect((await mallist(req(bad), env, f)).status).toBe(400);
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('writes the change with the user token', async () => {
+    const f = vi.fn(async () => reply({ status: 'completed', score: 9 }));
+    const res = await mallist(req({ id: '5', status: 'completed', score: 9 }), env, f);
+    expect(await res.json()).toEqual({ status: 'completed', score: 9 });
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe('https://api.myanimelist.net/v2/anime/5/my_list_status');
+    expect([init.method, init.headers.authorization, String(init.body)]).toEqual(['PATCH', 'Bearer a1', 'status=completed&score=9']);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+  it('refreshes once on 401 and keeps the new tokens even if the change fails', async () => {
+    const f = vi.fn(async (url, init) => {
+      if (url.endsWith('/token')) return reply({ access_token: 'a2', refresh_token: 'r2', expires_in: 3600 });
+      return init.headers.authorization === 'Bearer a1' ? reply({}, 401) : reply({}, 500);
+    });
+    const res = await mallist(req({ id: '5', score: 1 }), env, f);
+    expect(res.status).toBe(502);
+    expect(f).toHaveBeenCalledTimes(3);
+    const value = res.headers.get('set-cookie').match(/mal_tok=([^;]+)/)[1];
+    expect(verify(value, 's')).toMatchObject({ access: 'a2', refresh: 'r2' });
+  });
+  it('asks for a new login when the refresh is refused', async () => {
+    const res = await mallist(req({ id: '5', score: 1 }, cookies(0)), env, vi.fn(async () => reply({}, 400)));
+    expect(res.status).toBe(401);
+  });
+  it('never overwrites an existing entry when adding', async () => {
+    const f = vi.fn(async () => reply({ my_list_status: { status: 'completed', score: 8 } }));
+    const res = await mallist(req({ id: '5', status: 'plan_to_watch', onlyIfMissing: true }), env, f);
+    expect(await res.json()).toEqual({ status: 'completed', score: 8, existing: true });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MAL edits in the browser', () => {
+  function setup(post) {
+    const list = newList('A');
+    const ws = { ...emptyWorkspace(), lists: { [list.id]: { ...list, items: { 1: { id: '1', title: 'x', status: 'watching', score: 4 } }, pool: ['1'] } } };
+    let state = initState(ws);
+    const item = () => state.ws.lists[list.id].items[1];
+    const notify = vi.fn();
+    const writer = createMalWriter({
+      post, notify,
+      current: () => ({ [list.id]: { status: item().status, score: item().score } }),
+      apply: (id, byList) => { state = storeReducer(state, { type: 'malEntry', id, byList }); },
+    });
+    return { writer, item, notify, undoable: () => state.history };
+  }
+  it('shows the change at once and rolls it back when MAL refuses', async () => {
+    const t = setup(async () => ({ status: 502, body: { error: 'no' } }));
+    const done = t.writer.write('1', { score: 10 });
+    expect(t.item().score).toBe(10);
+    await done;
+    expect(t.item().score).toBe(4);
+    expect(t.notify).toHaveBeenCalledWith('MyAnimeList was not updated: no', true);
+    expect(t.undoable()).toEqual({});
+  });
+  it('a failed older change does not undo a newer one', async () => {
+    let n = 0;
+    const t = setup(async (c) => (n++ ? { status: 200, body: c } : { status: 502, body: {} }));
+    await Promise.all([t.writer.write('1', { score: 9 }), t.writer.write('1', { score: 7 })]);
+    expect(t.item().score).toBe(7);
+  });
+  it('adopts what MAL already had', async () => {
+    const t = setup(async () => ({ status: 200, body: { status: 'completed', score: 8, existing: true } }));
+    await t.writer.write('1', { status: 'plan_to_watch' }, { onlyIfMissing: true });
+    expect(t.item()).toMatchObject({ status: 'completed', score: 8 });
+  });
+});

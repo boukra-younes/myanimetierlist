@@ -4,8 +4,9 @@ import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap } from '
 import { fetchDetails } from '../lib/mal.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
+import MalControls from './MalControls.jsx';
 
-const Entry = memo(function Entry({ item, checked, tierName, tierColor, onToggle, onDetails }) {
+const Entry = memo(function Entry({ item, checked, tierName, tierColor, onToggle, onDetails, onEdit }) {
   return (
     <li className={`entry${checked ? ' selected' : ''}`}>
       <label>
@@ -15,14 +16,14 @@ const Entry = memo(function Entry({ item, checked, tierName, tierColor, onToggle
       </label>
       <div className="row">
         <span className="tag" style={tierColor ? { background: tierColor, color: '#14152a' } : undefined}>{tierName}</span>
-        {item.score > 0 && <span>★ {item.score}</span>}
+        {onEdit ? <MalControls item={item} onEdit={onEdit} /> : item.score > 0 && <span>★ {item.score}</span>}
         <button onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>Details</button>
       </div>
     </li>
   );
 });
 
-export default function Library({ list, preset, searchRef, act, dispatch, onDetails, notify }) {
+export default function Library({ list, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState('title');
@@ -120,7 +121,7 @@ export default function Library({ list, preset, searchRef, act, dispatch, onDeta
       {!shown.length && <p>{total ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
       <ul className="library">
         {shown.map((item) => (
-          <Entry key={item.id} item={item} checked={checked.has(item.id)} tierName={tierOf.get(item.id)?.name ?? 'Unranked'} tierColor={tierOf.get(item.id)?.color} onToggle={toggle} onDetails={onDetails} />
+          <Entry key={item.id} item={item} checked={checked.has(item.id)} tierName={tierOf.get(item.id)?.name ?? 'Unranked'} tierColor={tierOf.get(item.id)?.color} onToggle={toggle} onDetails={onDetails} onEdit={onEdit} />
         ))}
       </ul>
 
