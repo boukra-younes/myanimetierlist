@@ -173,3 +173,14 @@ npm run cf:deploy        # = npm run build && wrangler pages deploy dist
 npm run cf:dev           # local preview with a simulated R2 bucket (secrets: add --binding NAME=value)
 ```
 Alternatively connect the GitHub repo in the Cloudflare dashboard (Workers & Pages → Create → Pages → Connect to Git) with build command `npm run build` and output directory `dist`; add the three variables as encrypted secrets under Settings → Variables and Secrets. The R2 binding `TIERLISTS` comes from `wrangler.toml`. Without it `/api/tierlist` answers 503 and the app keeps working from this device.
+
+## Deploy on Vercel
+
+`api/*.js` are the Vercel entry points for the same handlers (Netlify and Cloudflare keep working). `vercel.json` sets the build (`npm run build` → `dist`) and the security headers. Tier lists need a Redis database, since Netlify Blobs doesn't exist on Vercel: add **Upstash for Redis** from the Vercel Marketplace (Project → Storage → Create/Connect). It injects `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the app detects automatically (plain `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work). Without it, login works but saving to the account fails and the app keeps your lists on the device.
+
+1. Import the GitHub repo in Vercel (Framework preset: Vite; no other settings needed), or run `npx vercel --prod` from the project root.
+2. Project → Settings → Environment Variables (Production): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESSION_SECRET`.
+3. In your MyAnimeList API app set the Redirect URL to `https://YOUR-DOMAIN/api/callback`.
+4. Redeploy (environment variables only apply to new deployments), then check `https://YOUR-DOMAIN/api/me`: it should answer `{"error":"not logged in"}` (401), not an HTML page.
+
+Redis requests are capped by your Upstash plan (about 1 MB on the free tier), so a very large account may need a paid plan.

@@ -185,3 +185,55 @@ describe("Cloudflare Pages adapter + R2 storage", () => {
     expect(r.status).toBe(503);
   });
 });
+
+// ---- Vercel: Upstash-style Redis over HTTP, and the api/ entry points ----
+function fakeRedis() {
+  const kv = new Map();
+  const { createHash } = require_crypto();
+  const fetchImpl = async (_u, init) => {
+    const [c, ...a] = JSON.parse(init.body); let result;
+    if (c === "GET") result = kv.get(a[0]) ?? null;
+    else if (c === "SET") { if (a[2] === "NX" && kv.has(a[0])) result = null; else { kv.set(a[0], a[1]); result = "OK"; } }
+    else if (c === "DEL") { kv.delete(a[0]); result = 1; }
+    else if (c === "EVAL") { const cur = kv.get(a[2]); if (cur && createHash("sha1").update(cur).digest("hex") === a[3]) { kv.set(a[2], a[4]); result = 1; } else result = 0; }
+    else if (c === "SCAN") { const pre = a[2].slice(0, -1); result = ["0", [...kv.keys()].filter((k) => k.startsWith(pre))]; }
+    return Response.json({ result });
+  };
+  return { kv, fetchImpl };
+}
+import { createRequire } from "node:module";
+function require_crypto() { return createRequire(import.meta.url)("node:crypto"); }
+
+describe("Vercel (Redis storage + api/ entry points)", () => {
+  it("redisStore: conditional writes, list and delete", async () => {
+    const { redisStore } = await import("../netlify/lib/storage.mjs");
+    const { fetchImpl } = fakeRedis();
+    const s = redisStore({ url: "https://r.test", token: "t", fetchImpl }, "tierlists");
+    expect((await s.setJSON("a", { x: 1 }, { onlyIfNew: true })).modified).toBe(true);
+    expect((await s.setJSON("a", { x: 2 }, { onlyIfNew: true })).modified).toBe(false);
+    const hit = await s.getWithMetadata("a");
+    expect((await s.setJSON("a", { x: 3 }, { onlyIfMatch: "stale" })).modified).toBe(false);
+    expect((await s.setJSON("a", { x: 4 }, { onlyIfMatch: hit.etag })).modified).toBe(true);
+    expect(await s.get("a")).toEqual({ x: 4 });
+    await s.setJSON("u/1", {}); await s.setJSON("u/2", {});
+    expect((await s.list({ prefix: "u/" })).blobs.map((b) => b.key).sort()).toEqual(["u/1", "u/2"]);
+    await s.delete("a"); expect(await s.get("a")).toBeNull();
+  });
+  it("api/*.js entry points run the handlers and save through Redis when its env vars are set", async () => {
+    (await import("../netlify/lib/storage.mjs")).useBucket(null); // an earlier test bound a fake R2 bucket
+    const { fetchImpl, kv } = fakeRedis();
+    process.env.KV_REST_API_URL = "https://r.test"; process.env.KV_REST_API_TOKEN = "t";
+    globalThis.fetch = fetchImpl;
+    const me = await import("../api/me.js"); const tl = await import("../api/tierlist.js"); const bk = await import("../api/tierlist/backups.js");
+    expect((await me.GET(req("/api/me"))).status).toBe(401);
+    expect((await tl.GET(req("/api/tierlist", { headers: { cookie: sess } }))).status).toBe(404);
+    const { createWorkspace, createList } = await import("../shared/schema.js");
+    const w = createWorkspace(); w.lists.main = createList({ id: "main", now: 5, createdAt: 0 });
+    const put = await tl.PUT(req("/api/tierlist", { method: "PUT", headers: { cookie: sess, "content-type": "application/json" }, body: JSON.stringify({ baseRev: 0, workspace: w }) }));
+    expect(put.status).toBe(200);
+    expect([...kv.keys()]).toEqual(["tierlists:mal-7"]);
+    expect((await (await tl.GET(req("/api/tierlist", { headers: { cookie: sess } }))).json()).rev).toBe(1);
+    expect((await bk.GET(req("/api/tierlist/backups", { headers: { cookie: sess } }))).status).toBe(200);
+    delete process.env.KV_REST_API_URL; delete process.env.KV_REST_API_TOKEN;
+  });
+});
