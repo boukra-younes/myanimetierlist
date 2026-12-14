@@ -24,5 +24,5 @@ Built: import (username, export file, example), tier board, multiple lists, undo
 local and account backups, tier templates, board backgrounds, random pick, recent activity, Library with filters and bulk actions, Statistics, details panel, For you, Seasonal, watchlist, Play modes (tournament, Wrapped, swipe), MAL login, conflict-safe sync.
 
 
-Known limits: PNG export of the board is not built. There are no automated browser (Playwright) tests. Vercel caps a request
+Known limits: PNG export of the board is not built. Browser tests: `npm run test:e2e` (first run `npx playwright install chromium`). No accessibility scan. Vercel caps a request
 body at 4.5 MB, below the app's 6 MB workspace cap, so a very large workspace would fail to sync (it stays on the device).
