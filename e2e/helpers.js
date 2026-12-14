@@ -35,6 +35,8 @@ export const test = base.extend({
     const problems = [];
     page.on('pageerror', (e) => problems.push(e.message));
     page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
+    // Past the sign-in screen, unless a test asks for it with #welcome.
+    await page.addInitScript(() => { if (location.hash !== '#welcome') localStorage.setItem('atl:guest', '1'); });
     await page.route('**/*', async (route) => {
       if (route.request().resourceType() !== 'document') return route.fallback();
       const response = await route.fetch();

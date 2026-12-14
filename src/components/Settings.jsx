@@ -5,7 +5,7 @@ import { BACKGROUNDS, RandomPick, Recent, Templates } from './BoardTools.jsx';
 import Dialog, { Confirm } from './Dialog.jsx';
 import Importer from './Importer.jsx';
 
-export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose }) {
+export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const { settings } = list;
   const bg = settings.background ?? '';
@@ -16,6 +16,13 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
 
   return (
     <Dialog title="Settings" onClose={onClose} className="settings full">
+      <section>
+        <h3>Account</h3>
+        <div className="row">
+          <span>{user ? `Logged in as ${user.name}` : 'Not logged in'}</span>
+          {user ? <button onClick={onLogout}>Log out</button> : <button onClick={onSignIn}>Log in</button>}
+        </div>
+      </section>
       <section>
         <h3>MyAnimeList</h3>
         <label><input type="checkbox" checked={isSynced(ws, list)} onChange={(e) => setting({ sync: e.target.checked })} /> Load my anime into “{list.title}” when the page opens</label>

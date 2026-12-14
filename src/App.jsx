@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Details from './components/Details.jsx';
+import Login from './components/Login.jsx';
 import Dialog from './components/Dialog.jsx';
 import Related from './components/Related.jsx';
 import { getRelations, toItem } from './lib/anilist.js';
@@ -40,12 +41,14 @@ const BADGE = {
 
 export default function App() {
   const [auth, setAuth] = useState(null);
+  const [guest, setGuest] = useState(() => pref.get('guest') === '1');
   useEffect(() => { api.whoAmI().then(setAuth); }, []);
   if (!auth) return <p className="loading" role="status">Loading…</p>;
+  if (!auth.user && !guest) return <Login auth={auth} onGuest={() => { pref.set('guest', '1'); setGuest(true); }} />;
   // Each account has its own local workspace, so the editor is remounted per owner.
-  return <Editor key={auth.user?.id ?? 'anon'} auth={auth} onLogout={async () => {
+  return <Editor key={auth.user?.id ?? 'anon'} auth={auth} onSignIn={() => { pref.set('guest', ''); setGuest(false); }} onLogout={async () => {
     const res = await api.logout().catch(() => null);
-    if (res?.status === 200) setAuth({ user: null });
+    if (res?.status === 200) { pref.set('guest', ''); setGuest(false); setAuth({ user: null }); }
   }} />;
 }
 
@@ -58,7 +61,7 @@ function boot(user) {
   return { ws, unreadable: found.unreadable, lost };
 }
 
-function Editor({ auth, onLogout }) {
+function Editor({ auth, onLogout, onSignIn }) {
   const user = auth.user;
   const [first] = useState(() => boot(user));
   const [lost, setLost] = useState(first.lost);
@@ -115,13 +118,6 @@ function Editor({ auth, onLogout }) {
     window.addEventListener('online', e.online);
     return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); };
   }, [user]);
-
-  useEffect(() => {
-    if (new URLSearchParams(location.search).get('login') === 'failed') {
-      notify('MyAnimeList login failed. Please try again.', true);
-      history.replaceState(null, '', location.pathname);
-    }
-  }, [notify]);
 
   const act = useCallback((action) => dispatch({ type: 'board', listId: live.current.list.id, action }), [dispatch]);
   const onMove = useCallback((ids, to, before = null) => { act({ type: 'move', ids, to, before }); setSelected(null); }, [act]);
@@ -337,13 +333,6 @@ function Editor({ auth, onLogout }) {
       <header className="top">
         <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
-        {user
-          ? <span className="row">Logged in as {user.name} <button onClick={onLogout}>Log out</button></span>
-          : <button onClick={() => {
-              if (auth.unavailable) notify('Login needs the server functions, which are not deployed here', true);
-              else if (auth.offline) notify('You are offline', true);
-              else location.assign('/api/login');
-            }}>Log in with MyAnimeList</button>}
       </header>
 
       <nav aria-label="Sections">
@@ -474,7 +463,7 @@ function Editor({ auth, onLogout }) {
       </main>
 
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
-      {options && <Settings ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {related[0] && (
         <Related key={related[0].root.id} found={related[0]} saved={ws.watchlist} onLater={watchLater}
           onAdd={(shows, status) => { addToBoard(related[0].listId, shows.map(toItem), status); notify(`Added ${shows.length} more`); }}

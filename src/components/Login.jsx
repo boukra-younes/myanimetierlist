@@ -1,0 +1,41 @@
+import { useState } from 'react';
+import logoDark from '../logos/MyAnimeTierList-Midnight-Neon.svg';
+import logoLight from '../logos/MyAnimeTierList-Classic-Violet.svg';
+
+const TIERS = [['S', '#ff7f7f'], ['A', '#ffbf7f'], ['B', '#ffdf7f'], ['C', '#bfff7f'], ['D', '#7fbfff']];
+const PERKS = [
+  ['Your list, already there', 'Your MyAnimeList loads by itself, private lists included.'],
+  ['Rank and rate', 'Drag shows into tiers and change status or score from here.'],
+  ['Know what to watch next', 'Recommendations built from what you loved.'],
+];
+
+export default function Login({ auth, onGuest }) {
+  const [problem, setProblem] = useState(() => {
+    if (new URLSearchParams(location.search).get('login') !== 'failed') return '';
+    history.replaceState(null, '', location.pathname);
+    return 'MyAnimeList login failed. Please try again.';
+  });
+  const signIn = () => {
+    if (auth.unavailable) setProblem('Login needs the server functions, which are not deployed here');
+    else if (auth.offline) setProblem('You are offline');
+    else location.assign('/api/login');
+  };
+
+  return (
+    <main className="login">
+      <div className="login-card">
+        <picture>
+          <source srcSet={logoLight} media="(prefers-color-scheme: light)" />
+          <img className="login-logo" src={logoDark} alt="MyAnimeTierList" />
+        </picture>
+        <h1>Rank every anime you’ve watched</h1>
+        <div className="login-tiers" aria-hidden="true">{TIERS.map(([name, color]) => <span key={name} style={{ background: color }}>{name}</span>)}</div>
+        <ul>{PERKS.map(([title, about]) => <li key={title}><strong>{title}</strong><span>{about}</span></li>)}</ul>
+        {problem && <p role="alert" className="warning">{problem}</p>}
+        <button className="primary login-main" onClick={signIn}>Log in with MyAnimeList</button>
+        <p className="muted">You sign in on myanimelist.net. This site never sees your password.</p>
+        <button className="link" onClick={onGuest}>Continue without an account</button>
+      </div>
+    </main>
+  );
+}

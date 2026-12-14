@@ -290,3 +290,19 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   await nav(page, 'Editor');
   for (const title of ['Season One', 'Season Two', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
 });
+
+test('sign-in screen: guests can continue, and can come back to it from Settings', async ({ page }) => {
+  await page.goto('/#welcome');
+  await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'Continue without an account' }).click();
+  await expect(page.getByRole('navigation')).toBeVisible();
+  await expect(page.locator('header').getByRole('button')).toHaveCount(0);
+  await page.getByRole('button', { name: '⚙ Settings' }).click();
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Continue without an account' })).toBeVisible();
+});

@@ -368,3 +368,14 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .choices { max-height: 40vh; overflow: auto; }
 .dialog-body .choices label { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
 .dialog-body .choices label input { display: inline-block; width: auto; margin: 0; }
+/* Sign-in screen. */
+.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%); }
+.login-card { width: min(100%, 460px); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 34px 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; box-shadow: var(--shadow); }
+.login-card h1 { margin: 0; font-size: clamp(1.4rem, 5vw, 1.9rem); }
+.login-logo { width: min(260px, 80%); height: auto; display: block; margin: 0 auto; }
+.login-tiers { display: flex; gap: 6px; }
+.login-tiers span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-weight: 800; color: #17171a; }
+.login ul { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 10px; }
+.login li { display: grid; margin: 0; } .login li span { color: var(--muted); font-size: .88rem; }
+.login-main { width: 100%; padding: 12px; font-size: 1rem; font-weight: 700; }
+.login-card p { margin: 0; font-size: .85rem; }
