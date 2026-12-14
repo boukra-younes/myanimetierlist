@@ -284,9 +284,10 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   await nav(page, 'For you');
   await page.getByRole('article', { name: 'Spotlight' }).getByLabel('Add to my tier list as').selectOption('completed');
   const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
-  await expect(dialog).toContainText('Saved 1 sequel(s) and prequel(s) to Plan to Watch', { timeout: 15_000 });
+  await expect(dialog).toContainText('Add the sequels and prequels to Plan to Watch?', { timeout: 15_000 });
+  await expect(dialog.getByRole('checkbox', { name: /Season Two/ })).toBeChecked();
   await dialog.getByRole('checkbox', { name: /Bonus OVA/ }).check();
-  await dialog.getByRole('button', { name: 'Add 1 selected' }).click();
+  await dialog.getByRole('button', { name: 'Add 2 selected' }).click();
   await nav(page, 'Editor');
   for (const title of ['Season One', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
   await expect(pool(page)).not.toContainText('Season Two');
@@ -358,4 +359,25 @@ test('discover: rankings, search and adding', async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+});
+
+test('discover: saving asks before adding the sequels', async ({ page }) => {
+  await seed(page, workspace(12, { pooled: 0 }));
+  const entry = { id: '8001', title: 'Saved Show', altTitles: [], genres: [], position: 1 };
+  await page.route('**/api/anime?**', (r) => r.fulfill({ json: { shows: [entry], next: null } }));
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { variables } = r.request().postDataJSON();
+    const found = variables.ids?.includes(8001) ? [{ idMal: 8001, relations: { edges: [{ relationType: 'SEQUEL', node: media(8002) }, { relationType: 'PREQUEL', node: media(8000) }] } }] : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await nav(page, 'Discover');
+  await page.locator('.ranking').getByRole('button', { name: 'Watch later' }).click();
+  const dialog = page.getByRole('dialog', { name: 'More from “Saved Show”' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2, { timeout: 15_000 });
+  await dialog.getByRole('checkbox', { name: /Show 8000/ }).uncheck();
+  await dialog.getByRole('button', { name: 'Add 1 selected' }).click();
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /^Plan to Watch/ }).click();
+  await expect(page.locator('.library .entry')).toHaveCount(2);
 });

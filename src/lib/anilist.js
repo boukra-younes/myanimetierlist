@@ -2,22 +2,42 @@
 import { cached } from './cache.js';
 
 const GAP = 2000;
-let chain = Promise.resolve();
+const waiting = [];
+let busy = false;
 let last = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export function anilist(query, variables) {
-  const request = chain.then(async () => {
-    const wait = last + GAP - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    last = Date.now();
-    const res = await fetch('https://graphql.anilist.co', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
-    });
-    if (!res.ok) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : 'AniList request failed');
-    return (await res.json()).data;
+async function send({ query, variables }, retry = true) {
+  last = Date.now();
+  const res = await fetch('https://graphql.anilist.co', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
   });
-  chain = request.catch(() => {});
-  return request;
+  if (res.status === 429 && retry) {
+    await sleep(Math.min(60, Number(res.headers.get('retry-after')) || 10) * 1000);
+    return send({ query, variables }, false);
+  }
+  if (!res.ok) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : 'AniList request failed');
+  return (await res.json()).data;
+}
+
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (waiting.length) {
+    const wait = last + GAP - Date.now();
+    if (wait > 0) await sleep(wait);
+    const job = waiting.shift(); // picked after the pause, so an urgent request can still jump ahead
+    try { job.resolve(await send(job)); } catch (error) { job.reject(error); }
+  }
+  busy = false;
+}
+
+/** `urgent` requests (something the person just clicked) go before background ones. */
+export function anilist(query, variables, urgent = false) {
+  return new Promise((resolve, reject) => {
+    waiting[urgent ? 'unshift' : 'push']({ query, variables, resolve, reject });
+    pump();
+  });
 }
 
 const CARD = 'idMal title{romaji english} synonyms coverImage{large} format episodes status season seasonYear startDate{year} genres tags{name rank} averageScore popularity bannerImage trailer{id site} studios(isMain:true){nodes{name}}';
@@ -105,7 +125,7 @@ export const getDiscover = ({ genre, year, format }, page) => cached(`discover:$
 });
 
 export const getRelations = (ids) => cached(`relations:${[...ids].sort().join(',')}`, DAY, async () => {
-  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD}}}}}}}`, { ids: ids.map(Number) });
+  const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal relations{edges{relationType node{type ${CARD}}}}}}}`, { ids: ids.map(Number) }, true);
   return data.Page.media.map((m) => ({
     id: String(m.idMal),
     relations: m.relations.edges.filter((e) => e.node.type === 'ANIME').map((e) => ({ type: e.relationType, show: toShow(e.node) })).filter((r) => r.show),

@@ -167,34 +167,35 @@ function Editor({ auth, onLogout, onSignIn }) {
     if (user) malWriter.write(show.id, { status: 'plan_to_watch' }, { onlyIfMissing: true });
   }, [user, malWriter, dispatch]);
 
-  // The sequels and prequels of a newly added show go to Plan to Watch.
-  const saveRelatives = useCallback(async (root) => {
-    const found = await franchise(root.id, getRelations);
-    const have = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(wsRef.current.watchlist), ...malIds]);
-    const saved = [...found.main, ...found.upcoming].filter((s) => !have.has(s.id));
-    saved.forEach(saveLater);
-    return { saved, choices: found.extras.filter((c) => !have.has(c.show.id)) };
-  }, [malIds, saveLater]);
+  // Sequels and prequels are looked up after an add, then offered; nothing is added without a yes.
+  const [looking, setLooking] = useState([]);
+  const offerRelatives = useCallback(async (root, listId, status) => {
+    setLooking((l) => [...l, root.title]);
+    try {
+      const found = await franchise(root.id, getRelations);
+      const have = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(wsRef.current.watchlist), ...malIds]);
+      const chain = [...found.main, ...found.upcoming].filter((s) => !have.has(s.id));
+      // Side material is only asked about for a show that was watched.
+      const choices = status ? found.extras.filter((c) => !have.has(c.show.id)) : [];
+      if (chain.length || choices.length) {
+        setDetails(null);
+        setRelated((q) => [...q, { listId, root, status, chain, choices }]);
+      } else notify(`No new sequels or prequels for “${root.title}”`);
+    } catch {
+      notify(`Could not look up the sequels and prequels of “${root.title}”. Try again in a minute.`, true);
+    }
+    setLooking((l) => l.filter((t) => t !== root.title));
+  }, [malIds, notify]);
 
   // Add to the board: only shows that were actually started.
-  const addShow = async (item, status = 'completed') => {
+  const addShow = (item, status = 'completed') => {
     if (list.items[item.id]) return notify('Already in this list');
-    const listId = list.id;
-    addToBoard(listId, [item], status, item.id);
-    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}. Looking for sequels and prequels…`);
-    try {
-      const { saved, choices } = await saveRelatives(item);
-      if (saved.length || choices.length) {
-        setDetails(null);
-        setRelated((q) => [...q, { listId, root: item, status, saved, choices }]);
-      }
-      notify(saved.length ? `${saved.length} related show(s) saved to Plan to Watch` : `Added “${item.title}” to Unranked`);
-    } catch {
-      notify(`Added “${item.title}”. Could not look up its sequels and prequels.`, true);
-    }
+    addToBoard(list.id, [item], status, item.id);
+    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
+    offerRelatives(item, list.id, status);
   };
 
-  const watchLater = useCallback(async (show) => {
+  const watchLater = useCallback((show) => {
     if (wsRef.current.watchlist[show.id]) {
       dispatch({ type: 'watch', id: show.id, remove: true });
       notify(user ? `Removed “${show.title}” from Plan to Watch and MyAnimeList` : `Removed “${show.title}” from Plan to Watch`);
@@ -203,13 +204,8 @@ function Editor({ auth, onLogout, onSignIn }) {
     }
     saveLater(show);
     notify(`Saved “${show.title}” to Plan to Watch`);
-    try {
-      const { saved } = await saveRelatives(show);
-      if (saved.length) notify(`Saved “${show.title}” and ${saved.length} sequel(s)/prequel(s) to Plan to Watch`);
-    } catch {
-      notify(`Saved “${show.title}”. Could not look up its sequels and prequels.`, true);
-    }
-  }, [user, malWriter, dispatch, notify, saveLater, saveRelatives]);
+    offerRelatives(show, list.id, null);
+  }, [user, malWriter, dispatch, notify, saveLater, offerRelatives, list.id]);
 
   const loading = useRef(false);
   const loadMal = useCallback(async () => {
@@ -495,9 +491,14 @@ function Editor({ auth, onLogout, onSignIn }) {
 
       {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0] && (
         <Related key={related[0].root.id} found={related[0]}
-          onAdd={(shows, status) => { addToBoard(related[0].listId, shows.map(toItem), status); notify(`Added ${shows.length} more`); }}
+          onConfirm={(later, seen, status) => {
+            later.forEach(saveLater);
+            if (seen.length) addToBoard(related[0].listId, seen.map(toItem), status);
+            notify([later.length && `${later.length} added to Plan to Watch`, seen.length && `${seen.length} added to your list`].filter(Boolean).join(', '));
+          }}
           onClose={() => setRelated((q) => q.slice(1))} />
       )}
       {help && (

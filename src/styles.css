@@ -425,3 +425,5 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
   .ranking .what p { display: none; }
   nav button { font-size: .55rem; overflow: hidden; }
 }
+.looking { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 30; margin: 0; padding: 8px 16px; width: max-content; max-width: 92vw; font-size: .85rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--pill); box-shadow: var(--shadow); }
+@media (max-width: 860px) { .looking { bottom: calc(84px + env(safe-area-inset-bottom)); } }

@@ -29,7 +29,7 @@ Known limits: PNG export of the board is not built, and there is no accessibilit
 The Library has poster and row views, grouping, bulk actions and CSV export.
 For you has a spotlight pick, mood filters and themed shelves. Plan to Watch never goes onto a tier list; it lives on the watch-later shelf.
 Titles are shown in English where MyAnimeList or AniList has one; the original name stays searchable.
-Adding a show (or saving it for later) puts its sequels and prequels on Plan to Watch and offers OVAs, specials and side stories to tick.
+Adding a show or saving it for later asks before putting its sequels and prequels on Plan to Watch; OVAs, specials and side stories are offered after adding it as watched.
 The Library includes Plan to Watch; removing a show from it also removes a Plan to Watch entry from MyAnimeList.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page (MyAnimeList statistics, collection summary, achievements, data download).
