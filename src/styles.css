@@ -420,6 +420,9 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
   .ranking .what p { display: none; }
   nav button { font-size: .55rem; overflow: hidden; }
 }
+/* Seven labels share the bar: no side padding or gaps, so the longest words fit even at 320px. */
+@media (max-width: 860px) { nav { gap: 0; padding-inline: 3px; } nav button { padding-inline: 0; letter-spacing: -.02em; overflow: visible; text-overflow: clip; } nav button .ic svg { width: 18px; height: 18px; } }
+@media (max-width: 400px) { nav button { font-size: .52rem; } }
 .looking { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 30; margin: 0; padding: 8px 16px; width: max-content; max-width: 92vw; font-size: .85rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--pill); box-shadow: var(--shadow); }
 @media (max-width: 860px) { .looking { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 
@@ -1093,3 +1096,12 @@ main:is([data-view='stats'], [data-view='profile'], [data-view='foryou'], [data-
 dialog[open] { animation: rise 220ms var(--ease); }
 button, .file, .chip, .segmented button { transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast), box-shadow var(--fast); }
 @media (prefers-reduced-motion: reduce) { * , *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+/* Phones: the editor toolbar is the counts line, then one row of buttons, then the season switch, instead of four rows. */
+@media (max-width: 600px) {
+  .toolbar { gap: 6px; }
+  .toolbar .counts { order: -1; }
+  .toolbar > button, .toolbar .segmented button { padding: 5px 11px; font-size: .8rem; min-height: 34px; }
+  .toolbar .segmented { flex: 1 1 100%; display: flex; order: 5; }
+  .toolbar .segmented button { flex: 1; }
+}
