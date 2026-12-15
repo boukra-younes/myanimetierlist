@@ -28,14 +28,18 @@ export function buildSeries(records, ids) {
   const chain = sets();
   const format = new Map();
   const sides = new Map(); // id -> relation types it has
+  for (const [id, r] of records) sides.set(id, new Set(r.e.map(([type]) => type)));
+  // Two parts of a story that each have sequels or prequels of their own, and are linked as alternative versions,
+  // are one story (Steins;Gate continues into Steins;Gate 0 only through an OVA listed as its alternative version).
+  const storyPart = (id) => [...(sides.get(id) ?? [])].some((type) => CHAIN.has(type));
   for (const [id, r] of records) {
     if (r.f) format.set(id, r.f);
-    sides.set(id, new Set(r.e.map(([type]) => type)));
     for (const [type, other, f] of r.e) {
       if (f && !format.has(other)) format.set(other, f);
-      if (!JOINS.has(type)) continue;
+      const bridge = type === 'ALTERNATIVE' && storyPart(id) && storyPart(other);
+      if (!JOINS.has(type) && !bridge) continue;
       all.join(id, other);
-      if (CHAIN.has(type)) chain.join(id, other);
+      if (CHAIN.has(type) || bridge) chain.join(id, other);
     }
   }
   // The main story of a series is its chain with the most TV seasons, then the longest chain.

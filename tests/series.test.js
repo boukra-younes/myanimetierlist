@@ -98,3 +98,27 @@ describe('series board', () => {
     expect(clean.settings.series).toBe(true);
   });
 });
+
+describe('stories joined through an alternative version', () => {
+  // Steins;Gate (1) continues into Steins;Gate 0 (3) only through an OVA (2) that is its alternative version.
+  const gate = new Map(Object.entries({
+    1: rec('TV', ['SEQUEL', '5', 'OVA'], ['ALTERNATIVE', '2', 'OVA']),
+    2: rec('OVA', ['ALTERNATIVE', '1', 'TV'], ['SEQUEL', '3', 'TV']),
+    3: rec('TV', ['PREQUEL', '2', 'OVA']),
+    5: rec('OVA', ['PREQUEL', '1', 'TV']),
+  }));
+  it('puts the sequel in the same series and its main story', () => {
+    const s = buildSeries(gate, ['1', '3']);
+    expect(s.groupOf.get('1')).toBe(s.groupOf.get('3'));
+    expect(s.canon.has('3')).toBe(true);
+  });
+  it('keeps an alternative version apart when it has no story of its own', () => {
+    const lone = new Map(Object.entries({
+      1: rec('TV', ['SEQUEL', '5', 'OVA'], ['ALTERNATIVE', '9', 'MOVIE']),
+      5: rec('OVA', ['PREQUEL', '1', 'TV']),
+      9: rec('MOVIE', ['ALTERNATIVE', '1', 'TV']),
+    }));
+    const s = buildSeries(lone, ['1', '9']);
+    expect(s.groupOf.get('1')).not.toBe(s.groupOf.get('9'));
+  });
+});
