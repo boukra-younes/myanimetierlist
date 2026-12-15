@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Details from './components/Details.jsx';
 import Login from './components/Login.jsx';
@@ -13,7 +13,7 @@ import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
 import Watching from './components/Watching.jsx';
-import { keepTogether, moveSeries, seriesBoard } from './lib/series.js';
+import { byItem, collect, keepTogether, moveSeries, seriesBoard } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
@@ -97,6 +97,16 @@ function Editor({ auth, onLogout, onSignIn }) {
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
   const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
+  // How many parts of its series are on the list, for the shows being watched.
+  const partsOf = useMemo(() => {
+    const out = {};
+    if (!grouped || !series) return out;
+    for (const members of collect([...Object.keys(list.items)], series, (id) => list.items[id], list.same)) {
+      const n = byItem(members, list.same).length;
+      for (const id of members) out[id] = n;
+    }
+    return out;
+  }, [grouped, series, list.items, list.same]);
 
   const notify = useCallback((text, error = false) => setToast({ text, error }), []);
   const live = useRef({});
@@ -491,7 +501,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : (
           <div ref={boardRef} className="editor">
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
-            <Watching list={list} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
+            <Watching list={list} parts={partsOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
             <div className="row toolbar">
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>

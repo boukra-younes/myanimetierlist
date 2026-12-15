@@ -19,7 +19,7 @@ export function standing(item, airing) {
   return { episodes, progress, next, caughtUp, done };
 }
 
-function WatchCard({ item, airing, onEdit, onDetails, onFinished }) {
+function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
   const { episodes, progress, next, caughtUp, done } = standing(item, airing);
   const marks = milestones(episodes, progress).filter((m) => m.at !== episodes);
   const reached = marks.filter((m) => m.at <= progress).slice(-2);
@@ -27,7 +27,10 @@ function WatchCard({ item, airing, onEdit, onDetails, onFinished }) {
   const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
   return (
     <article className="watch" aria-label={item.title}>
-      <button className="watch-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}><Cover item={item} /></button>
+      <button className="watch-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
+        <Cover item={item} />
+        {parts > 1 && <span className="parts-count" title={`${parts} parts on your list`}><Icon name="cards" /> {parts}</span>}
+      </button>
       <div className="watch-body">
         <strong className="watch-title" title={item.title}>{item.title}</strong>
         <span className="muted watch-count">Episode {progress}{episodes ? ` of ${episodes}` : ''}{next ? (caughtUp ? ' · caught up' : ' · airing') : ''}</span>
@@ -104,7 +107,7 @@ export function Tracker({ item, onEdit, onFinished }) {
 }
 
 /** Shows being watched, with their progress and milestones. */
-export default function Watching({ list, onEdit, onDetails, onFinished }) {
+export default function Watching({ list, parts = {}, onEdit, onDetails, onFinished }) {
   const shows = Object.values(list.items).filter((i) => i.status === 'watching')
     .sort((a, b) => (b.progress ?? 0) / (b.episodes || 1e4) - (a.progress ?? 0) / (a.episodes || 1e4) || a.title.localeCompare(b.title));
   const ids = shows.map((s) => s.id);
@@ -121,7 +124,7 @@ export default function Watching({ list, onEdit, onDetails, onFinished }) {
       <h2>Currently watching <span className="muted">{shows.length}</span></h2>
       {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
       <div className="watch-strip">
-        {shows.map((item) => <WatchCard key={item.id} item={item} airing={airing[item.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />)}
+        {shows.map((item) => <WatchCard key={item.id} item={item} airing={airing[item.id]} parts={parts[item.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />)}
       </div>
     </section>
   );

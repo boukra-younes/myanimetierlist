@@ -647,6 +647,27 @@ test('one card per series: movies join, the score counts only the main story, ea
   await expect(page.getByRole('dialog', { name: 'Show 1' })).toContainText('Movies and extras');
 });
 
+test('a series being watched shows how many of its parts are on the list, on the board and in Currently watching', async ({ page }) => {
+  const ws = workspace(4);
+  const list = Object.values(ws.lists)[0];
+  Object.assign(list.items['2'], { status: 'watching', progress: 3, episodes: 12 });
+  const node = (relationType, idMal) => ({ relationType, node: { type: 'ANIME', idMal, format: 'TV', relations: { edges: [] } } });
+  const links = { 1: [node('SEQUEL', 2)], 2: [node('PREQUEL', 1)] };
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const found = query.includes('idMal format relations')
+      ? variables.ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: links[id] ?? [] } })) : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  const strip = page.getByRole('region', { name: 'Currently watching' });
+  await expect(strip.locator('.parts-count')).toHaveCount(0); // seasons are separate until grouped
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
+  await expect(strip.locator('.parts-count')).toHaveText('2', { timeout: 15_000 });
+  await expect(page.locator('.board .card, .pool .card').filter({ hasText: 'Watching' }).locator('.parts')).toHaveText('2');
+});
+
 test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
   const items = [
     { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },
