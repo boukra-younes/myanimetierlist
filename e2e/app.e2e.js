@@ -684,6 +684,13 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   const details = page.getByRole('dialog', { name: 'Just Started' });
   const ratings = details.getByRole('region', { name: 'Episode ratings' });
   await expect(details.getByRole('region', { name: 'Milestones' })).toContainText('1 of 3 episodes');
+  const tracker = details.getByRole('region', { name: 'Episode tracking' });
+  await expect(tracker).toContainText('Episode 1 of 3');
+  await tracker.getByRole('button', { name: '+1 episode' }).click();
+  await expect(tracker).toContainText('Episode 2 of 3');
+  await expect.poll(() => writes.at(-1)).toEqual({ id: '5001', progress: 2, onlyIfMissing: false });
+  await tracker.getByRole('button', { name: 'Back one episode' }).click();
+  await expect(tracker).toContainText('Episode 1 of 3');
   await expect(ratings.getByLabel('Season 1 episode 1, 8.4 from 900 votes')).toHaveText('8.4');
   await expect(ratings.getByLabel('Season 1 episode 2, hidden')).toHaveText('');
   await expect(ratings).toContainText('2 episodes you have not watched are hidden.');

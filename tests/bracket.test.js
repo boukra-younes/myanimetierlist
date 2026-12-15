@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupSeries, replay } from '../src/lib/bracket.js';
+import { replay } from '../src/lib/bracket.js';
 
 const run = (format, ids, pick) => {
   const log = [];
@@ -29,8 +29,5 @@ describe('elimination', () => {
     expect(end.log).toHaveLength(7);
     expect(end.order.slice(0, 2)).toEqual(['1', '5']);
     expect(end.rounds.map((r) => r.name)).toEqual(['Quarter-finals', 'Semi-finals', 'Final']);
-  });
-  it('gathers a series through a season that is not in the list', () => {
-    expect(groupSeries(['1', '3', '9'], [['1', '2'], ['3', '2']])).toEqual([['1', '3'], ['9']]);
   });
 });

@@ -56,6 +56,53 @@ function WatchCard({ item, airing, onEdit, onDetails, onFinished }) {
   );
 }
 
+/** Counting episodes of one show, in its details. */
+export function Tracker({ item, onEdit, onFinished }) {
+  const [airing, setAiring] = useState(null);
+  const [jump, setJump] = useState('');
+  useEffect(() => {
+    let live = true;
+    getAiring([item.id]).then((a) => live && setAiring(a[item.id]), () => {});
+    return () => { live = false; };
+  }, [item.id]);
+  const { episodes, progress, next, caughtUp, done } = standing(item, airing);
+  const marks = milestones(episodes, progress).filter((m) => m.at !== episodes);
+  const ahead = nextMilestone(episodes, progress);
+  const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
+  const set = (value) => {
+    const n = Math.max(0, Math.min(episodes || 9999, Math.round(value)));
+    if (!Number.isFinite(n) || n === progress) return;
+    onEdit(item.id, { progress: n });
+    if (episodes && n >= episodes) onFinished?.(item);
+  };
+  return (
+    <section className="tracker" aria-label="Episode tracking">
+      <h3 className="d-label">Episode tracking</h3>
+      <div className="tracker-top">
+        <strong>Episode {progress}{episodes ? <span className="muted"> of {episodes}</span> : ''}</strong>
+        <span className="muted">{done ? 'Finished' : caughtUp ? 'Caught up' : ahead ? `${ahead.label} in ${ahead.at - progress}` : ''}</span>
+      </div>
+      {episodes > 0 && (
+        <div className="watch-bar" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label="Progress">
+          <i style={{ width: `${share}%` }} />
+          {episodes <= 100 && marks.map((m) => <b key={m.at} style={{ left: `${(m.at / episodes) * 100}%` }} />)}
+        </div>
+      )}
+      {caughtUp && next && <span className="chip"><Icon name="seasonal" /> Episode {next.episode} {inDays(next.at)}</span>}
+      {onEdit ? (
+        <div className="row">
+          <button disabled={progress <= 0} onClick={() => set(progress - 1)} aria-label="Back one episode">−1</button>
+          <button className="primary" disabled={caughtUp || done} title={caughtUp ? 'The next episode has not aired yet' : undefined} onClick={() => set(progress + 1)}>+1 episode</button>
+          <form className="tracker-set" onSubmit={(e) => { e.preventDefault(); set(Number(jump)); setJump(''); }}>
+            <input type="number" min="0" max={episodes || undefined} value={jump} onChange={(e) => setJump(e.target.value)} placeholder="Episode" aria-label="Jump to episode" />
+            <button disabled={jump === ''}>Set</button>
+          </form>
+        </div>
+      ) : <p className="muted">Log in with MyAnimeList to count episodes.</p>}
+    </section>
+  );
+}
+
 /** Shows being watched, with their progress and milestones. */
 export default function Watching({ list, onEdit, onDetails, onFinished }) {
   const shows = Object.values(list.items).filter((i) => i.status === 'watching')

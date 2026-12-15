@@ -8,7 +8,7 @@ import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 import EpisodeRatings from './EpisodeRatings.jsx';
-import { Timeline } from './Watching.jsx';
+import { Timeline, Tracker } from './Watching.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -36,7 +36,7 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onRelatives, onEdit, onClose }) {
+export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -133,6 +133,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
             {info.status === 'error' && <p role="alert">{info.error} <button onClick={() => setAttempt((a) => a + 1)}>Retry</button></p>}
             {data && <Synopsis key={id} text={data.synopsis} />}
           </section>
+          {item?.status === 'watching' && <div className="d-section"><Tracker item={item} onEdit={onEdit} onFinished={onFinished} /></div>}
           {item && item.status !== 'plan_to_watch' && <div className="d-section"><Timeline item={item} /></div>}
           {!['MOVIE', 'MUSIC'].includes(show.format) && <div className="d-section"><EpisodeRatings key={id} id={id} item={item} /></div>}
         </div>

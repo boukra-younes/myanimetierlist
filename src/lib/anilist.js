@@ -236,7 +236,7 @@ export async function getSeriesRecords(ids, onProgress = () => {}) {
     for (let i = 0; i < ask.length; i += 50) {
       const batch = ask.slice(i, i + 50);
       if (round === 0) onProgress(Math.min(i + 50, ask.length), ask.length);
-      const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format relations{edges{${STEP} relations{edges{${STEP}}}}}}}}}}`, { ids: batch.map(Number) });
+      const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format relations{edges{${STEP} relations{edges{${STEP}}}}}}}}}}`, { ids: batch.map(Number) }, true); // urgent: someone is waiting on the grouping
       for (const m of data.Page.media) {
         if (!m.idMal) continue;
         seriesMemo.set(String(m.idMal), record(m));
@@ -277,8 +277,9 @@ export const getAiring = (ids) => cached(`airing1:${[...ids].sort().join(',')}`,
 });
 
 /** IMDb episode ratings, from this app's server. */
-export const getEpisodeRatings = (id) => cached(`imdb1:${id}`, 12 * 3600 * 1000, async () => {
+// While the server is still reading English names (`partial`), nothing is kept: the next look asks again.
+export const getEpisodeRatings = (id, force = false) => cached(`imdb3:${id}`, (v) => (v?.partial ? 0 : 12 * 3600 * 1000), async () => {
   const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
   return res.json();
-});
+}, force);

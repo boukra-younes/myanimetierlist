@@ -47,6 +47,20 @@ export function unique(rows) {
   return [...out.values()];
 }
 
+const ENGLISH_REGIONS = new Set(['US', 'GB', 'CA', 'AU']);
+
+/**
+ * title.akas.tsv: titleId ordering title region language types attributes isOriginalTitle.
+ * Returns { imdb, title, rank } for an English name of one of `episodes` (rank 0 is best), else null.
+ */
+export function englishName(line, episodes) {
+  const [imdb, , title, region, language, , , original] = line.split('\t');
+  if (!episodes.has(imdb) || !title) return null;
+  if (language === 'en') return { imdb, title: title.slice(0, 300), rank: original === '1' ? 1 : 0 };
+  if (language === '\\N' && ENGLISH_REGIONS.has(region)) return { imdb, title: title.slice(0, 300), rank: 2 };
+  return null;
+}
+
 async function* lines(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -99,6 +113,15 @@ async function main() {
     const title = cell(line.split('\t')[2])?.slice(0, 300) ?? null;
     if (ep) ep.title = title; else series.set(tconst, title);
   }
+
+  // IMDb's main title is often the Japanese one in romaji: an English alternative name wins when there is one.
+  const english = new Map();
+  for await (const line of lines(`${IMDB}/title.akas.tsv.gz`)) {
+    const found = englishName(line, episodes);
+    if (found && (!english.has(found.imdb) || found.rank < english.get(found.imdb).rank)) english.set(found.imdb, found);
+  }
+  for (const [imdb, found] of english) episodes.get(imdb).title = found.title;
+  console.log(`${english.size} episodes have an English name`);
 
   // Only series IMDb lists episodes for: films and the rest have nothing to chart.
   const withEpisodes = new Set([...episodes.values()].map((e) => e.parent));
