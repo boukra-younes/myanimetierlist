@@ -4,7 +4,7 @@ import { getDetails, getMalFacts, toItem } from '../lib/anilist.js';
 import { locationOf } from '../lib/tierState.js';
 import { twinsOf } from '../lib/same.js';
 import { Cover } from './AnimeCard.jsx';
-import Dialog from './Dialog.jsx';
+import Dialog, { Confirm } from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
@@ -38,12 +38,13 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, onMove, onSame, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
+export default function Details({ list, id: startId, watchlist, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
   const [mal, setMal] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -71,7 +72,9 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
   const onList = item || watchlist[id];
   const alternatives = data?.relations.filter((r) => r.type === 'ALTERNATIVE') ?? [];
 
+  const lockedHere = !!here && !!list.tiers.find((t) => t.id === here)?.locked;
   return (
+    <>
     <Dialog title={title} onClose={onClose} className="full details-dialog">
       <div className={`d-hero${data?.banner ? ' has-banner' : ''}`}>
         {backdrop && <img className="d-backdrop" src={backdrop} alt="" aria-hidden="true" />}
@@ -126,6 +129,9 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
           )}
           {onList && (
             <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
+          )}
+          {item && onRemove && (
+            <button className="danger" disabled={lockedHere} title={lockedHere ? 'Unlock its tier first' : undefined} onClick={() => setRemoving(true)}><Icon name="x" /> Remove from list</button>
           )}
         </section>
 
@@ -194,5 +200,10 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
         </aside>
       </div>
     </Dialog>
+    {removing && (
+      <Confirm title={`Remove “${title}” from your list?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
+        message={`It comes off your tier list but stays on your MyAnimeList, and you can undo this in the Editor.${item.status === 'completed' || item.status === 'watching' ? ` Its status here is ${STATUS_LABELS[item.status]}, so check that is what you want.` : ''}`} />
+    )}
+    </>
   );
 }

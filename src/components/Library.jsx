@@ -16,7 +16,7 @@ const PAGE = 120;
 const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
 const fetching = new Set(); // lists whose details are being loaded
 
-const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit, onAdd, onLater }) {
+const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit, onAdd, onLater, onRemove }) {
   const locked = tiers.find((t) => t.id === tierId)?.locked;
   return (
     <li className={`entry${checked ? ' selected' : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
@@ -25,6 +25,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
         {item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
         <span className={`tier-badge${tierColor ? '' : ' none'}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
       </button>
+ {!item.planned && <button className="entry-remove" disabled={!!locked} title={locked ? 'Unlock its tier first' : 'Remove from your list'} aria-label={`Remove ${item.title} from your list`} onClick={() => onRemove(item)}><Icon name="x" /></button>}
       <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
       <div className="info">
         <strong className="name" title={item.title}>{item.title}</strong>
@@ -82,6 +83,7 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
   const [limit, setLimit] = useState(PAGE);
   const [checked, setChecked] = useState(() => new Set());
   const [removing, setRemoving] = useState(false);
+  const [removeOne, setRemoveOne] = useState(null);
   const [malBulk, setMalBulk] = useState(null);
   const [progress, setProgress] = useState('');
   const more = useRef(null);
@@ -182,6 +184,7 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
       });
     },
     move: (id, to) => latest.current.act({ type: 'move', ids: [id], to }),
+    remove: (item) => setRemoveOne(item),
     details: (id) => latest.current.onDetails(id),
     add: (item, status) => latest.current.onAdd(item, status),
     later: (item) => latest.current.onLater(item),
@@ -252,7 +255,7 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
             {(bySeries ? collect(s.items.map((i) => i.id), series, (id) => list.items[id], list.same).map((members) => list.items[members[0]] && (members.length > 1 ? { members, item: list.items[members[0]] } : { item: list.items[members[0]] })) : s.items.map((item) => ({ item }))).map(({ item, members }) => {
               if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} same={list.same} series={series} tierOf={tierOf} onOpen={onSeries} />;
               const tier = tierOf.get(item.id);
-              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} />;
+              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} onRemove={handlers.remove} />;
             })}
           </ul>
         </section>
@@ -291,6 +294,23 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
           <div className="row end">
             <button onClick={() => setMalBulk(null)}>Cancel</button>
             <button className="primary" onClick={() => { onBoard.forEach((id) => onEdit(id, malBulk)); setMalBulk(null); }}>Change them</button>
+          </div>
+        </Dialog>
+      )}
+      {removeOne && (
+        <Dialog title={`Remove “${removeOne.title}”?`} onClose={() => setRemoveOne(null)}>
+          <p>{removeOne.planned
+            ? 'It is removed from Plan to Watch and from your MyAnimeList, and that cannot be undone.'
+            : 'It comes off your tier list but stays on your MyAnimeList. You can undo this in the Editor.'}</p>
+          <div className="row end">
+            <button onClick={() => setRemoveOne(null)}>Cancel</button>
+            <button className="danger" onClick={() => {
+              if (removeOne.planned) onLater(removeOne, false);
+              else act({ type: 'remove', ids: [removeOne.id] });
+              onRemoved([removeOne]);
+              setChecked((c) => { const n = new Set(c); n.delete(removeOne.id); return n; });
+              setRemoveOne(null);
+            }}>Remove from list</button>
           </div>
         </Dialog>
       )}

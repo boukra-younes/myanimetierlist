@@ -918,3 +918,10 @@ button.bad { border-color: var(--danger); background: color-mix(in srgb, var(--d
 .alt-join { display: inline-flex; color: var(--muted); }
 .alt-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 @media (max-width: 560px) { .alt-list li { grid-template-columns: 1fr; } .alt-join { display: none; } .alt-action { justify-content: flex-start; } }
+
+/* A small remove button in the corner of a Library card. */
+.library .entry-remove { position: absolute; top: 8px; right: 8px; z-index: 2; display: grid; place-items: center; width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .4); }
+.library .entry-remove:not(:disabled):hover, .library .entry-remove:focus-visible { background: var(--danger, #c62828); }
+.library .entry-remove:disabled { opacity: .45; }
+.library .entry-remove svg { width: 12px; height: 12px; }
+.library.rows .entry-remove { top: 6px; right: auto; left: 40px; }

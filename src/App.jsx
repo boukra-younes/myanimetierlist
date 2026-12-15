@@ -217,6 +217,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     setLooking((l) => l.filter((t) => t !== root.title));
   }, [malIds, notify]);
 
+  const onAList = (id) => Object.values(wsRef.current.lists).some((l) => l.items[id]);
   // After a removal, offers the sequels and prequels that are still on Plan to Watch.
   const offerRemoval = useCallback(async (roots) => {
     const label = roots.length === 1 ? roots[0].title : `${roots.length} removed shows`;
@@ -228,7 +229,8 @@ function Editor({ auth, onLogout, onSignIn }) {
         const chain = [...found.main, ...found.upcoming, ...found.extras.filter((c) => c.kind === 'Sequel' || c.kind === 'Prequel').map((c) => c.show)];
         for (const show of chain) {
           const saved = wsRef.current.watchlist[show.id];
-          if (saved && !roots.some((r) => r.id === show.id)) rows.set(show.id, { show: { ...show, title: saved.title } });
+          // Only shows saved for later. Anything watched or being watched stays.
+          if (saved && !onAList(show.id) && !roots.some((r) => r.id === show.id)) rows.set(show.id, { show: { ...show, title: saved.title } });
         }
       }
       if (rows.size) {
@@ -240,6 +242,13 @@ function Editor({ auth, onLogout, onSignIn }) {
     }
     setLooking((l) => l.filter((t) => t !== label));
   }, [notify]);
+
+  // Takes one show off the list (it stays on MyAnimeList), then offers its saved sequels and prequels.
+  const removeShow = useCallback((item) => {
+    act({ type: 'remove', ids: [item.id] });
+    setDetails(null);
+    offerRemoval([item]);
+  }, [act, offerRemoval]);
 
   const unsave = useCallback((id) => {
     dispatch({ type: 'watch', id, remove: true });
@@ -552,7 +561,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on MyAnimeList? You can score it next.</p>
@@ -581,8 +590,9 @@ function Editor({ auth, onLogout, onSignIn }) {
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}
           onConfirm={(rows) => {
-            rows.forEach((r) => unsave(r.show.id));
-            notify(`Removed ${rows.length} more from Plan to Watch`);
+            const gone = rows.filter((r) => !onAList(r.show.id));
+            gone.forEach((r) => unsave(r.show.id));
+            notify(`Removed ${gone.length} more from Plan to Watch`);
           }}
           onClose={() => setRelated((q) => q.slice(1))} />
       )}

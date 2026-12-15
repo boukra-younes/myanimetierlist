@@ -764,3 +764,53 @@ test('alternative versions: the review in Settings lists the pairs AniList names
   await dialog.getByRole('button', { name: 'Separate them' }).click();
   await expect(dialog.getByText('Counts as one', { exact: true })).toHaveCount(0);
 });
+
+test('remove: from the Library card and from the details, each after a confirmation; undo brings it back', async ({ page }) => {
+  await seed(page, workspace(12));
+  await page.goto('/');
+  await nav(page, 'Library');
+  const entry = page.locator('.library .entry').filter({ hasText: 'Show 3' }).first();
+  await entry.getByRole('button', { name: 'Remove Show 3 from your list' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove “Show 3”?' });
+  await expect(confirm).toContainText('stays on your MyAnimeList');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(entry).toBeVisible();
+  await entry.getByRole('button', { name: 'Remove Show 3 from your list' }).click();
+  await confirm.getByRole('button', { name: 'Remove from list' }).click();
+  await expect(page.locator('.library .entry').filter({ hasText: 'Show 3' })).toHaveCount(0);
+
+  await nav(page, 'Editor');
+  await page.getByRole('button', { name: /^Show 4,/ }).click();
+  const details = page.getByRole('dialog', { name: 'Show 4' });
+  await details.getByRole('button', { name: 'Remove from list' }).click();
+  const ask = page.getByRole('dialog', { name: 'Remove “Show 4” from your list?' });
+  await ask.getByRole('button', { name: 'Remove from list' }).click();
+  await expect(page.getByRole('button', { name: /^Show 4,/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: /^Show 4,/ })).toHaveCount(1);
+});
+
+test('removing a show only offers its saved sequels, never ones that are watched or being watched', async ({ page }) => {
+  const ws = workspace(12, { pooled: 0 });
+  const list = Object.values(ws.lists)[0];
+  list.items['8002'] = { id: '8002', title: 'Saga 8002', status: 'watching', score: 0, en: true };
+  list.pool.push('8002');
+  ws.watchlist['8000'] = { id: '8000', title: 'Saga 8000', at: 1, en: true };
+  ws.watchlist['8002'] = { id: '8002', title: 'Saga 8002', at: 1, en: true }; // stale copy of a show that is on the list
+  list.items['8001'] = { id: '8001', title: 'Saga 8001', status: 'completed', score: 0, en: true };
+  list.pool.push('8001');
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { variables } = r.request().postDataJSON();
+    const found = variables.ids?.includes(8001) ? [{ idMal: 8001, relations: { edges: [{ relationType: 'SEQUEL', node: media(8002) }, { relationType: 'PREQUEL', node: media(8000) }] } }] : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Saga 8001,/ }).click();
+  await page.getByRole('dialog', { name: 'Saga 8001' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('dialog', { name: 'Remove “Saga 8001” from your list?' }).getByRole('button', { name: 'Remove from list' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Also remove from “Saga 8001”?' });
+  await expect(dialog.getByRole('checkbox')).toHaveCount(1, { timeout: 15_000 });
+  await expect(dialog.getByRole('checkbox', { name: /Saga 8000/ })).toBeChecked();
+  await expect(page.getByRole('button', { name: /^Saga 8002,/ })).toHaveCount(1); // still on the list, still watching
+});
