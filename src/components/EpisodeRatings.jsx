@@ -3,18 +3,40 @@ import { getEpisodeRatings } from '../lib/anilist.js';
 import { bySeason, hereOf, seenTest } from '../lib/episodes.js';
 import { pref } from '../lib/storage.js';
 
-// One blue, light to dark: a low rating is pale, a high one deep.
-const RAMP = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e'];
-const LOW = 6.5, HIGH = 9.5;
-const step = (r) => Math.max(0, Math.min(RAMP.length - 1, Math.round(((r - LOW) / (HIGH - LOW)) * (RAMP.length - 1))));
-const fill = (r) => RAMP[step(r)];
-const ink = (r) => (step(r) >= 6 ? '#fff' : '#17171a');
+// Red through amber and yellow to green. Every cell also prints its number, so colour is never the only signal.
+const STOPS = [[6.5, [214, 69, 80]], [7.5, [239, 138, 67]], [8.3, [242, 208, 75]], [8.9, [134, 196, 104]], [9.5, [31, 157, 107]]];
+const LOW = STOPS[0][0], HIGH = STOPS.at(-1)[0];
+const rgb = (r) => {
+  const v = Math.max(LOW, Math.min(HIGH, r));
+  const i = Math.max(0, STOPS.findIndex(([at]) => at >= v) - 1);
+  const [a, ca] = STOPS[i], [b, cb] = STOPS[i + 1];
+  const t = (v - a) / (b - a);
+  return ca.map((c, k) => Math.round(c + (cb[k] - c) * t));
+};
+const lum = (c) => { const [r, g, b] = c.map((x) => { const v = x / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const fill = (r) => `rgb(${rgb(r).join(',')})`;
+// Whichever of near-black and white reads better on the cell.
+const ink = (r) => { const l = lum(rgb(r)); return (l + 0.05) / 0.058 >= 1.05 / (l + 0.05) ? '#17171a' : '#fff'; };
+const SCALE = `linear-gradient(90deg, ${STOPS.map(([at, c]) => `rgb(${c.join(',')}) ${Math.round(((at - LOW) / (HIGH - LOW)) * 100)}%`).join(', ')})`;
 const label = (e) => `S${e.season} E${e.n}${e.title && !/^Episode #?\d/.test(e.title) ? ` · ${e.title}` : ''}`;
 const about = (e) => (e.rating ? `${e.rating.toFixed(1)} from ${e.votes.toLocaleString()} votes` : 'Not rated on IMDb yet');
 
-function Grid({ seasons, seen, hide, here, current, tip }) {
+function Cell({ e, hide, seen, here, tip }) {
+  const masked = hide && !seen(e.season, e.n);
+  return (
+    <span
+      className={`ep${masked ? ' masked' : ''}${e === here ? ' here' : ''}${!e.rating && !masked ? ' unrated' : ''}`}
+      style={!masked && e.rating ? { background: fill(e.rating), color: ink(e.rating) } : undefined}
+      onMouseMove={(ev) => tip(ev, masked ? `S${e.season} E${e.n} · not watched yet` : `${label(e)} · ${about(e)}`)}
+      onMouseLeave={() => tip(null)}
+      aria-label={masked ? `Season ${e.season} episode ${e.n}, hidden` : `Season ${e.season} episode ${e.n}, ${about(e)}`}
+    >{masked ? '' : e.rating ? e.rating.toFixed(1) : '–'}</span>
+  );
+}
+
+/** Seasons as columns: the classic grid, for series that are not too tall. */
+function Columns({ seasons, current, ...rest }) {
   const rows = Math.max(...seasons.map((s) => s.episodes.length));
-  const hidden = (e) => hide && !seen(e.season, e.n);
   return (
     <div className="ep-scroll">
       <table className="ep-grid">
@@ -23,28 +45,33 @@ function Grid({ seasons, seen, hide, here, current, tip }) {
           {Array.from({ length: rows }, (_, i) => (
             <tr key={i}>
               <th scope="row">E{i + 1}</th>
-              {seasons.map((s) => {
-                const e = s.episodes[i];
-                if (!e) return <td key={s.season} />;
-                const masked = hidden(e);
-                return (
-                  <td key={s.season}>
-                    <span
-                      className={`ep${masked ? ' masked' : ''}${e === here ? ' here' : ''}${!e.rating && !masked ? ' unrated' : ''}`}
-                      style={!masked && e.rating ? { background: fill(e.rating), color: ink(e.rating) } : undefined}
-                      onMouseMove={(ev) => tip(ev, masked ? `S${e.season} E${e.n} · not watched yet` : `${label(e)} · ${about(e)}`)}
-                      onMouseLeave={() => tip(null)}
-                      aria-label={masked ? `Season ${e.season} episode ${e.n}, hidden` : `Season ${e.season} episode ${e.n}, ${about(e)}`}
-                    >{masked ? '' : e.rating ? e.rating.toFixed(1) : '–'}</span>
-                  </td>
-                );
-              })}
+              {seasons.map((s) => <td key={s.season}>{s.episodes[i] && <Cell e={s.episodes[i]} {...rest} />}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   );
+}
+
+/** Seasons as rows of small cells that wrap: long series stay wide instead of a thousand rows tall. */
+function Flow({ seasons, current, ...rest }) {
+  const average = (s) => { const r = s.episodes.filter((e) => e.rating && (!rest.hide || rest.seen(e.season, e.n))).map((e) => e.rating); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
+  return (
+    <div className="ep-scroll ep-flow">
+      {seasons.map((s) => (
+        <section key={s.season} aria-label={`Season ${s.season}`}>
+          <h4 className={s.season === current ? 'mine' : ''}>Season {s.season} <span className="muted">{s.episodes.length} episodes{average(s) ? ` · average ${average(s).toFixed(1)}` : ''}</span></h4>
+          <div className="ep-cells">{s.episodes.map((e) => <Cell key={e.n} e={e} {...rest} />)}</div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Grid(props) {
+  const rows = Math.max(...props.seasons.map((s) => s.episodes.length));
+  return rows > 26 || props.seasons.length > 14 ? <Flow {...props} /> : <Columns {...props} />;
 }
 
 function Line({ seasons, seen, hide, here, tip }) {
@@ -86,9 +113,9 @@ function Line({ seasons, seen, hide, here, tip }) {
           </g>
         ))}
         <path d={d} className="trend" />
-        {all.length <= 150 && shown.map((e) => <circle key={`${e.season}:${e.n}`} cx={x(index.get(e))} cy={y(e.rating)} r="4" className="point" />)}
+        {all.length <= 150 && shown.map((e) => <circle key={`${e.season}:${e.n}`} cx={x(index.get(e))} cy={y(e.rating)} r="4" className="point" style={{ fill: fill(e.rating) }} />)}
         {here && <g><line x1={x(index.get(here))} x2={x(index.get(here))} y1={T} y2={H - B} className="here-line" />{(() => { const hx = x(index.get(here)); const flip = hx > W - 90; return <text x={flip ? hx - 5 : hx + 5} y={T - 4} textAnchor={flip ? 'end' : 'start'} className="here-text">You are here</text>; })()}</g>}
-        {hover && <circle cx={x(index.get(hover))} cy={y(hover.rating)} r="6" className="point hover" />}
+        {hover && <circle cx={x(index.get(hover))} cy={y(hover.rating)} r="6" className="point hover" style={{ fill: fill(hover.rating) }} />}
       </svg>
     </div>
   );
@@ -141,7 +168,7 @@ export default function EpisodeRatings({ id, item }) {
         : <Line seasons={seasons} seen={seen} hide={hide} here={here} tip={tip} />}
       {view === 'grid' && (
         <div className="ep-key" aria-hidden="true">
-          <span style={{ background: fill(LOW) }} /> {LOW} or lower <span style={{ background: fill(8) }} /> 8 <span style={{ background: fill(HIGH) }} /> {HIGH} and up
+          {LOW} or lower <span className="scale" style={{ background: SCALE }} /> {HIGH} and up
           {hide && <><span className="masked-key" /> not watched yet</>}
         </div>
       )}

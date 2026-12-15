@@ -552,7 +552,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on MyAnimeList? You can score it next.</p>

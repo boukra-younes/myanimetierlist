@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
-import { episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
+import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
 import { episodes } from '../server/episodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
@@ -94,5 +94,15 @@ describe('/api/episodes', () => {
     expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, fake({}))).json()).toEqual({ found: false });
     expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, fake({}))).status).toBe(400);
     expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, fake({}))).status).toBe(503);
+  });
+});
+
+describe('english episode names', () => {
+  const eps = new Map([['tt1', {}]]);
+  it('takes English names, preferring the language over the region', () => {
+    expect(englishName('tt1\t1\tThe Fall\tUS\ten\t\\N\t\\N\t0', eps)).toEqual({ imdb: 'tt1', title: 'The Fall', rank: 0 });
+    expect(englishName('tt1\t2\tThe Fall\tGB\t\\N\t\\N\t\\N\t0', eps)?.rank).toBe(2);
+    expect(englishName('tt1\t3\tShukuteki\tJP\tja\t\\N\t\\N\t0', eps)).toBeNull();
+    expect(englishName('tt9\t1\tOther\tUS\ten\t\\N\t\\N\t0', eps)).toBeNull();
   });
 });
