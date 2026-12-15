@@ -29,6 +29,32 @@ export async function jikanTitles(malId, fetchImpl, until, maxPages = 12) {
   return out;
 }
 
+/**
+ * English episode names from AniList's streaming listings ("Episode 3 - City of Heresy"): Map of MAL id -> Map of number -> title.
+ * Not every episode is listed; the rest keep their other names.
+ */
+export async function anilistTitles(malIds, fetchImpl, until) {
+  const out = new Map();
+  if (!malIds.length || Date.now() >= until) return out;
+  try {
+    const res = await fetchImpl('https://graphql.anilist.co', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:10){media(idMal_in:$ids,type:ANIME){idMal streamingEpisodes{title}}}}', variables: { ids: malIds.slice(0, 10) } }),
+      signal: AbortSignal.timeout(Math.max(500, Math.min(4000, until - Date.now()))),
+    });
+    if (!res.ok) return out;
+    for (const m of (await res.json())?.data?.Page?.media ?? []) {
+      const names = new Map();
+      for (const e of m.streamingEpisodes ?? []) {
+        const hit = /^\s*(?:Episode|Ep\.?|E)\s*(\d+)\s*[-–—:.]\s*(\S.*)$/i.exec(e?.title ?? '');
+        if (hit && !names.has(Number(hit[1]))) names.set(Number(hit[1]), hit[2].trim().slice(0, 300));
+      }
+      if (m.idMal && names.size) out.set(m.idMal, names);
+    }
+  } catch { /* fewer names, nothing more */ }
+  return out;
+}
+
 export async function episodes(request, env, fetchImpl = fetch) {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
@@ -54,6 +80,9 @@ export async function episodes(request, env, fetchImpl = fetch) {
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
     const named = new Map(); // "season:episode" -> English title
+    const listed = await anilistTitles(entries.filter((e) => e.season != null).map((e) => e.mal_id), fetchImpl, until);
+    for (const entry of entries) for (const [n, title] of listed.get(entry.mal_id) ?? []) named.set(`${entry.season}:${n}`, title);
+    // Jikan is checked after, and wins where it has a name.
     for (const entry of entries) {
       if (entry.season == null || Date.now() >= until) continue;
       for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, until)) named.set(`${entry.season}:${n}`, title);

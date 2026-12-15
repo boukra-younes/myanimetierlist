@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
-import { episodes, jikanTitles } from '../server/episodes.js';
+import { anilistTitles, episodes, jikanTitles } from '../server/episodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
@@ -133,5 +133,16 @@ describe('English names from Jikan', () => {
     };
     const body = await (await episodes(new Request('https://x/api/episodes?id=5'), env, fake)).json();
     expect(body.episodes.map((e) => e[4])).toEqual(['English One', 'Two']);
+  });
+});
+
+describe('English names from AniList streaming listings', () => {
+  it('reads "Episode N - Title" and ignores the rest', async () => {
+    const reply = { data: { Page: { media: [{ idMal: 5114, streamingEpisodes: [{ title: 'Episode 1 - Fullmetal Alchemist' }, { title: 'Episode 3 - City of Heresy' }, { title: 'Special' }, { title: 'Episode 4' }] }] } } };
+    const got = await anilistTitles([5114], async () => new Response(JSON.stringify(reply), { status: 200 }), Date.now() + 5000);
+    expect([...got.get(5114)]).toEqual([[1, 'Fullmetal Alchemist'], [3, 'City of Heresy']]);
+  });
+  it('gives nothing when AniList fails', async () => {
+    expect((await anilistTitles([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
   });
 });
