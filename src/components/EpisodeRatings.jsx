@@ -131,8 +131,15 @@ export default function EpisodeRatings({ id, item }) {
   useEffect(() => {
     let live = true;
     setState({ status: 'loading' });
-    getEpisodeRatings(id).then((data) => live && setState({ status: 'ok', data }), (e) => live && setState({ status: 'error', error: e.message }));
-    return () => { live = false; };
+    let timer;
+    // The server reads English names a little at a time on long series: ask again until it is finished.
+    const load = (tries, force) => getEpisodeRatings(id, force).then((data) => {
+      if (!live) return;
+      setState({ status: 'ok', data });
+      if (data.partial && tries < 12) timer = setTimeout(() => load(tries + 1, true), 1200);
+    }, (e) => live && setState((s) => (s.status === 'ok' ? s : { status: 'error', error: e.message })));
+    load(0, false);
+    return () => { live = false; clearTimeout(timer); };
   }, [id]);
 
   if (state.status === 'loading') return <section className="ep-ratings" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading IMDb ratings…</p></section>;

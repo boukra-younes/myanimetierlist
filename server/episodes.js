@@ -55,6 +55,49 @@ export async function anilistTitles(malIds, fetchImpl, until) {
   return out;
 }
 
+const KITSU = 'https://kitsu.io/api/edge';
+const KITSU_HEADERS = { accept: 'application/vnd.api+json' };
+const PAGE = 20; // Kitsu gives at most 20 episodes a page
+
+/**
+ * One step of reading English episode names from Kitsu for a MyAnimeList entry. `state` is what was done so far:
+ * { kitsu_id, total, next_offset, done }. Returns { titles: Map(number -> title), state }; never throws.
+ * Several pages are read at once; only an unbroken run from the saved offset counts, so nothing is skipped.
+ */
+export async function kitsuStep(malId, state, fetchImpl, until, pages = 4) {
+  const next = { kitsu_id: null, total: null, next_offset: 0, done: false, ...state };
+  const titles = new Map();
+  const timeout = () => AbortSignal.timeout(Math.max(500, Math.min(3000, until - Date.now())));
+  try {
+    if (next.kitsu_id == null) {
+      const res = await fetchImpl(`${KITSU}/mappings?filter%5BexternalSite%5D=myanimelist%2Fanime&filter%5BexternalId%5D=${malId}&include=item&fields%5Banime%5D=canonicalTitle`, { headers: KITSU_HEADERS, signal: timeout() });
+      if (!res.ok) return { titles, state: next, failed: true };
+      const id = Number((await res.json())?.included?.[0]?.id);
+      if (!Number.isInteger(id)) return { titles, state: { ...next, done: true } };
+      next.kitsu_id = id;
+    }
+    const got = await Promise.all(Array.from({ length: pages }, async (_, i) => {
+      try {
+        const res = await fetchImpl(`${KITSU}/anime/${next.kitsu_id}/episodes?page%5Blimit%5D=${PAGE}&page%5Boffset%5D=${next.next_offset + i * PAGE}&fields%5Bepisodes%5D=number,titles`, { headers: KITSU_HEADERS, signal: timeout() });
+        return res.ok ? res.json() : null;
+      } catch { return null; }
+    }));
+    for (const body of got) {
+      if (!body) return { titles, state: next, failed: titles.size === 0 && next.next_offset === (state?.next_offset ?? 0) };
+      if (Number.isInteger(body.meta?.count)) next.total = body.meta.count;
+      const rows = Array.isArray(body.data) ? body.data : [];
+      for (const e of rows) {
+        const t = e?.attributes?.titles ?? {};
+        const title = typeof t.en_us === 'string' ? t.en_us.trim().slice(0, 300) : '';
+        if (Number.isInteger(e?.attributes?.number) && title && title !== t.en_jp && title !== t.ja_jp) titles.set(e.attributes.number, title);
+      }
+      next.next_offset += PAGE;
+      if (rows.length < PAGE || (next.total != null && next.next_offset >= next.total)) { next.done = true; break; }
+    }
+  } catch { return { titles, state: next, failed: true }; }
+  return { titles, state: next };
+}
+
 export async function episodes(request, env, fetchImpl = fetch) {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
@@ -86,22 +129,62 @@ export async function episodes(request, env, fetchImpl = fetch) {
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
     const named = new Map(); // "season:episode" -> English title
-    const listed = await anilistTitles(entries.filter((e) => e.season != null).map((e) => e.mal_id), fetchImpl, until);
-    for (const entry of entries) for (const [n, title] of listed.get(entry.mal_id) ?? []) named.set(`${entry.season}:${n}`, title);
-    // Jikan is checked after, and wins where it has a name.
-    const health = { down: false };
-    const jikanUntil = Math.min(until, Date.now() + 3000);
-    for (const entry of entries) {
-      if (entry.season == null || health.down || Date.now() >= jikanUntil) continue;
-      const have = rows.filter((r) => r.season === entry.season && named.has(`${entry.season}:${r.episode}`)).length;
-      if (have && have >= rows.filter((r) => r.season === entry.season).length) continue; // AniList already named them all
-      for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) named.set(`${entry.season}:${n}`, title);
+    const seasoned = entries.filter((e) => e.season != null);
+    const put = (entry, n, title) => named.set(`${entry.season}:${n}`, title);
+
+    // Kitsu's English names are kept in the database as they are read, so a long series fills in over a few visits.
+    const ids = seasoned.map((e) => e.mal_id);
+    const inList = `in.(${ids.join(',')})`;
+    const states = new Map();
+    try {
+      for (const row of await get(`episode_title_state?mal_id=${inList}&select=mal_id,kitsu_id,total,next_offset,done`)) states.set(row.mal_id, row);
+      for (let at = 0; at < 10000; at += 1000) {
+        const part = await get(`episode_titles?mal_id=${inList}&select=mal_id,episode,title&order=mal_id.asc,episode.asc&limit=1000&offset=${at}`);
+        for (const r of part) { const entry = seasoned.find((e) => e.mal_id === r.mal_id); if (entry) put(entry, r.episode, r.title); }
+        if (part.length < 1000) break;
+      }
+    } catch { /* not stored yet: the steps below start from nothing */ }
+    const save = async (table, body, conflict) => {
+      try { await fetchImpl(`${base}/${table}?on_conflict=${conflict}`, { method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) }); } catch { /* it will be read again next time */ }
+    };
+    const kitsuUntil = Math.min(until, Date.now() + 4500);
+    let partial = false;
+    let kitsuDown = false;
+    for (const entry of seasoned) {
+      let state = states.get(entry.mal_id) ?? {};
+      for (let step_ = 0; step_ < 8 && !state.done && !kitsuDown && Date.now() < kitsuUntil; step_++) {
+        const step = await kitsuStep(entry.mal_id, state, fetchImpl, kitsuUntil);
+        if (step.failed) { kitsuDown = true; break; }
+        for (const [n, title] of step.titles) put(entry, n, title);
+        state = step.state;
+        states.set(entry.mal_id, state);
+        await Promise.all([
+          step.titles.size ? save('episode_titles', [...step.titles].map(([episode, title]) => ({ mal_id: entry.mal_id, episode, title })), 'mal_id,episode') : null,
+          save('episode_title_state', [{ mal_id: entry.mal_id, kitsu_id: state.kitsu_id, total: state.total, next_offset: state.next_offset, done: !!state.done, updated_at: new Date().toISOString() }], 'mal_id'),
+        ]);
+      }
+      if (!state.done && !kitsuDown) partial = true;
+    }
+
+    // AniList's streaming listings name some episodes too, and win where they have a name.
+    const listed = await anilistTitles(ids, fetchImpl, until);
+    for (const entry of seasoned) for (const [n, title] of listed.get(entry.mal_id) ?? []) put(entry, n, title);
+    // Jikan is only asked when Kitsu could not be reached.
+    if (kitsuDown) {
+      const health = { down: false };
+      const jikanUntil = Math.min(until, Date.now() + 3000);
+      for (const entry of seasoned) {
+        if (health.down || Date.now() >= jikanUntil) break;
+        for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) if (!named.has(`${entry.season}:${n}`)) put(entry, n, title);
+      }
     }
     return json({
       found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
       // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
       episodes: rows.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, named.get(`${r.season}:${r.episode}`) ?? r.title, r.imdb]),
-    }, 200, cache);
+      // More English names are still being read: ask again soon.
+      ...(partial && { partial: true }),
+    }, 200, partial ? {} : cache);
   } catch {
     return json({ error: 'could not load the ratings' }, 502);
   }
