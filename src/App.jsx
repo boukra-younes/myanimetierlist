@@ -12,6 +12,7 @@ import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
+import SequelReview from './components/SequelReview.jsx';
 import Watching from './components/Watching.jsx';
 import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
@@ -100,9 +101,11 @@ function Editor({ auth, onLogout, onSignIn }) {
   // How many parts of its series are on the list, for the shows being watched.
   // Sequels of finished shows that are nowhere on the list: only told about, never added without asking.
   const [seenSequels, setSeenSequels] = useState(() => pref.get('seq-seen') ?? '');
+  const [skippedSequels, setSkippedSequels] = useState(() => { try { return JSON.parse(pref.get('seq-skip') || '[]'); } catch { return []; } }); // this device only
+  const [reviewing, setReviewing] = useState(false);
   const newSequels = useMemo(
-    () => (seriesRecords ? unseenSequels(list, seriesRecords, new Set([...Object.keys(ws.watchlist), ...Object.keys(ws.dismissed)])) : []),
-    [seriesRecords, list, ws.watchlist, ws.dismissed],
+    () => (seriesRecords ? unseenSequels(list, seriesRecords, new Set([...Object.keys(ws.watchlist), ...Object.keys(ws.dismissed), ...skippedSequels])) : []),
+    [seriesRecords, list, ws.watchlist, ws.dismissed, skippedSequels],
   );
   const sequelKey = newSequels.map((s) => s.to).sort().join(',');
   const { partsOf, keyOf } = useMemo(() => {
@@ -513,7 +516,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               <section className="panel sequel-notice" aria-label="New sequels">
                 <p>{newSequels.length === 1 ? 'A sequel of a show you watched is' : `${newSequels.length} sequels of shows you watched are`} not on your list.</p>
                 <div className="row">
-                  <button className="primary" onClick={() => setSeriesOpen(newSequels[0].from)}>Look at {newSequels.length === 1 ? 'it' : 'them'}</button>
+                  <button className="primary" onClick={() => setReviewing(true)}>Choose which to add</button>
                   <button onClick={() => { pref.set('seq-seen', sequelKey); setSeenSequels(sequelKey); }}>Not now</button>
                 </div>
               </section>
@@ -588,6 +591,11 @@ function Editor({ auth, onLogout, onSignIn }) {
             <button className="primary" onClick={() => { editMal(finished.id, { status: 'completed' }); setDetails(finished.id); setFinished(null); }}>Mark Completed</button>
           </div>
         </Dialog>
+      )}
+      {reviewing && (
+        <SequelReview found={newSequels} list={list} onClose={() => setReviewing(false)}
+          onAdd={(shows) => { shows.forEach((s) => watchLater(s, false)); if (shows.length) notify(`Saved ${shows.length} ${shows.length === 1 ? 'sequel' : 'sequels'} to Plan to Watch`); }}
+          onSkip={(ids) => { const next = [...new Set([...skippedSequels, ...ids])].slice(-500); pref.set('seq-skip', JSON.stringify(next)); setSkippedSequels(next); }} />
       )}
       {seriesOpen && (() => {
         const group = series?.groupOf.get(seriesOpen) ?? seriesOpen;

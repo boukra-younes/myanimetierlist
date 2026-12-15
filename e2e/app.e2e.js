@@ -691,27 +691,37 @@ test('currently watching: two seasons of one series share a card when grouped, a
   await expect(strip.locator('article.watch')).toHaveCount(2);
 });
 
-test('a sequel of a finished show that is not on the list is mentioned once, and only mentioned', async ({ page }) => {
+test('sequels of finished shows: choose which to save, skip the rest, and the skipped are not mentioned again', async ({ page }) => {
   const ws = workspace(3);
-  const edge = (relationType, idMal) => ({ relationType, node: { type: 'ANIME', idMal, format: 'TV', relations: { edges: [] } } });
-  const links = { 1: [edge('SEQUEL', 99)] };
+  const edge = (relationType, idMal, title) => ({ relationType, node: { type: 'ANIME', idMal, format: 'TV', title: { romaji: title }, relations: { edges: [] } } });
+  const links = { 1: [edge('SEQUEL', 99, 'Sequel 99')], 2: [edge('SEQUEL', 98, 'Sequel 98')] };
   await seed(page, ws);
   await page.route('https://graphql.anilist.co/**', (r) => {
     const { query, variables } = r.request().postDataJSON();
-    const found = query.includes('idMal format relations')
-      ? variables.ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: links[id] ?? [] } })) : [];
+    const ids = variables.ids ?? [];
+    let found = [];
+    if (query.includes('idMal format relations')) found = ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: (links[id] ?? []).map((e) => ({ ...e, node: { ...e.node, title: undefined } })) } }));
+    else if (query.includes('title{romaji english}')) found = ids.map((id) => ({ idMal: id, title: { romaji: `Show ${id}` }, format: 'TV', relations: { edges: links[id] ?? [] } }));
     return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
   });
   await page.goto('/');
   const notice = page.getByRole('region', { name: 'New sequels' });
   await expect(notice).toHaveCount(0); // nothing is looked up until the series are grouped
   await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
-  await expect(notice).toContainText('A sequel of a show you watched is not on your list', { timeout: 15_000 });
-  await notice.getByRole('button', { name: 'Not now' }).click();
-  await expect(notice).toHaveCount(0);
+  await expect(notice).toContainText('2 sequels of shows you watched are not on your list', { timeout: 15_000 });
+  await notice.getByRole('button', { name: 'Choose which to add' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sequels not on your list' });
+  await expect(dialog.getByRole('checkbox', { name: 'Add Sequel 99' })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: 'Add Sequel 98' })).toBeChecked();
+  await dialog.getByRole('checkbox', { name: 'Add the sequels of Show 2' }).uncheck(); // skip everything after Show 2
+  await expect(dialog.getByRole('checkbox', { name: 'Add Sequel 98' })).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Add 1 to Plan to Watch' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mal-tierlist-workspace-v2')).watchlist))).toEqual(['99']);
+  await expect(notice).toHaveCount(0); // the saved one and the skipped one are both settled
   await page.reload();
-  await expect(page.locator('.board')).toBeVisible();
-  await page.waitForTimeout(800);
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click().catch(() => {});
+  await page.waitForTimeout(1000);
   await expect(page.getByRole('region', { name: 'New sequels' })).toHaveCount(0);
 });
 
