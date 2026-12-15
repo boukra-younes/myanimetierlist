@@ -3,6 +3,7 @@ import { getSeriesRecords } from '../lib/anilist.js';
 import { replay } from '../lib/bracket.js';
 import { buildSeries, collect } from '../lib/series.js';
 import { distribute, nextPair, ranked, targetFor } from '../lib/tournament.js';
+import { seedOrder, tierRank } from '../lib/games.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
 import { Confirm } from './Dialog.jsx';
@@ -31,16 +32,60 @@ function entrant(items) {
   return { id: first.id, title: first.title, img: first.img, members: items.map((i) => i.id) };
 }
 
+const FORMAT_NAMES = { TV: 'TV', TV_SHORT: 'TV short', MOVIE: 'Movie', ONA: 'ONA', OVA: 'OVA', SPECIAL: 'Special' };
+const decadeOf = (item) => (item.year ? `${Math.floor(item.year / 10) * 10}s` : '');
+const FILTERS = {
+  genre: ['Genre', (i) => i.genres ?? []],
+  decade: ['Decade', (i) => [decadeOf(i)]],
+  studio: ['Studio', (i) => [i.studio]],
+  format: ['Format', (i) => [i.format]],
+};
+
+/** Past champions, newest first. */
+export function champions() {
+  try { const all = JSON.parse(pref.get('champions')); return Array.isArray(all) ? all : []; } catch { return []; }
+}
+function crown(entry) {
+  pref.set('champions', JSON.stringify([entry, ...champions()].slice(0, 30)));
+}
+
+function Hall() {
+  const all = champions();
+  if (!all.length) return null;
+  return (
+    <section className="panel hall" aria-labelledby="hall-title">
+      <h2 id="hall-title"><Icon name="trophy" /> Hall of champions</h2>
+      <ol className="plain hall-list">
+        {all.map((c) => (
+          <li key={c.at}>
+            <span className="g-mini"><Cover item={c} /></span>
+            <span><strong>{c.title}</strong><span className="muted">{[FORMATS[c.format]?.[0], `${c.size} titles`, c.theme, new Date(c.at).toLocaleDateString()].filter(Boolean).join(' · ')}</span></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 function Setup({ list, onStart }) {
   const [format, setFormat] = useState(() => (FORMATS[pref.get('cup-format')] ? pref.get('cup-format') : 'knockout'));
   const [grouped, setGrouped] = useState(() => pref.get('cup-series') !== 'no');
   const [scope, setScope] = useState('all');
   const [max, setMax] = useState(16);
+  const [seeding, setSeeding] = useState(() => (pref.get('cup-seeding') === 'tiers' ? 'tiers' : 'random'));
+  const [filter, setFilter] = useState({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const locked = new Set(list.tiers.filter((t) => t.locked).flatMap((t) => t.items));
-  const ids = (scope === 'pool' ? list.pool : scope === 'all' ? Object.keys(list.items) : list.tiers.find((t) => t.id === scope)?.items ?? [])
-    .filter((id) => !locked.has(id));
+  const inScope = (scope === 'pool' ? list.pool : scope === 'all' ? Object.keys(list.items) : list.tiers.find((t) => t.id === scope)?.items ?? [])
+    .filter((id) => !locked.has(id) && list.items[id]);
+  const facets = Object.fromEntries(Object.entries(FILTERS).map(([key, [, values]]) => {
+    const count = new Map();
+    for (const id of inScope) for (const v of values(list.items[id])) if (v) count.set(v, (count.get(v) ?? 0) + 1);
+    return [key, [...count].filter(([, n]) => n >= 2).sort((a, b) => (key === 'decade' ? b[0].localeCompare(a[0]) : b[1] - a[1] || a[0].localeCompare(b[0])))];
+  }));
+  const ids = inScope.filter((id) => Object.entries(filter).every(([key, v]) => !v || FILTERS[key][1](list.items[id]).includes(v)));
+  const theme = Object.entries(filter).filter(([, v]) => v).map(([key, v]) => (key === 'format' ? FORMAT_NAMES[v] ?? v : v)).join(', ');
 
   async function start(e) {
     e.preventDefault();
@@ -56,11 +101,20 @@ function Setup({ list, onStart }) {
     if (groups.length < 2) return setError('These shows all belong to one series. Treat every show separately to compare them.');
     pref.set('cup-format', format);
     pref.set('cup-series', grouped ? 'yes' : 'no');
-    const picked = shuffle(groups).slice(0, Math.max(2, max || groups.length));
-    onStart({ format, log: [], entrants: picked.map((g) => entrant(g.map((id) => list.items[id]))) });
+    pref.set('cup-seeding', seeding);
+    let picked = shuffle(groups).slice(0, Math.max(2, max || groups.length));
+    if (seeding === 'tiers' && format !== 'duels') {
+      // Best tier first, then your score: the strongest get the byes and meet the weakest.
+      const rank = tierRank(list);
+      const strength = (g) => [Math.min(...g.map(rank)), -Math.max(...g.map((id) => list.items[id].score || 0))];
+      const keyed = picked.map((g) => [strength(g), g]).sort(([a], [b]) => a[0] - b[0] || a[1] - b[1]);
+      picked = seedOrder(keyed.map(([, g]) => g));
+    }
+    onStart({ format, log: [], startedAt: Date.now(), theme, seeding, entrants: picked.map((g) => entrant(g.map((id) => list.items[id]))) });
   }
 
   return (
+    <>
     <form className="panel cup-setup" onSubmit={start}>
       <h2>New tournament</h2>
       <fieldset className="cup-formats">
@@ -95,11 +149,36 @@ function Setup({ list, onStart }) {
             <option value={0}>Everyone</option>
           </select>
         </label>
+        {format !== 'duels' && (
+          <label>Seeding{' '}
+            <select value={seeding} onChange={(e) => setSeeding(e.target.value)}>
+              <option value="random">Random draw</option>
+              <option value="tiers">By your tiers</option>
+            </select>
+          </label>
+        )}
       </div>
+      <fieldset className="cup-theme">
+        <legend>Theme (optional)</legend>
+        <div className="row">
+          {Object.entries(FILTERS).map(([key, [name]]) => (
+            <label key={key}>{name}{' '}
+              <select value={filter[key] ?? ''} onChange={(e) => setFilter((f) => ({ ...f, [key]: e.target.value }))} aria-label={`${name} theme`}>
+                <option value="">Any</option>
+                {facets[key].map(([v, n]) => <option key={v} value={v}>{key === 'format' ? FORMAT_NAMES[v] ?? v : v} ({n})</option>)}
+              </select>
+            </label>
+          ))}
+          {theme && <button type="button" className="link" onClick={() => setFilter({})}>Clear theme</button>}
+        </div>
+        <p className="muted">{ids.length} {ids.length === 1 ? 'show matches' : 'shows match'}.</p>
+      </fieldset>
       {ids.length < 2 && <p className="muted">This needs at least 2 shows outside locked tiers.</p>}
       {error && <p className="warning" role="alert">{error}</p>}
       <button className="primary" disabled={ids.length < 2 || !!busy}>{busy || 'Start'}</button>
     </form>
+    <Hall />
+    </>
   );
 }
 
@@ -213,6 +292,14 @@ export default function Tournament({ list, act, notify }) {
     else if (r === 'a' || r === 'b') save({ ...game, log: [...game.log, pair[r === 'a' ? 0 : 1]] });
   };
   const undo = () => game.log.length && save({ ...game, log: game.log.slice(0, -1) });
+  // Each finished tournament goes into the hall of champions once.
+  const record = (winnerId) => {
+    if (game.crowned || !game.startedAt) return;
+    const w = byId.get(winnerId);
+    crown({ id: w.id, title: w.title, img: w.img, format: game.format, size: ids.length, theme: game.theme || '', at: Date.now() });
+    save({ ...game, crowned: true });
+  };
+  useEffect(() => { if (cup?.champion) record(cup.champion); }, [cup?.champion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (view !== 'duel') return undefined;
@@ -235,6 +322,8 @@ export default function Tournament({ list, act, notify }) {
     <>
       <p className="cup-status" role="status">
         <strong>{FORMATS[game.format][0]}</strong>
+        {game.theme && ` · ${game.theme}`}
+        {game.seeding === 'tiers' && ' · seeded by tiers'}
         {duels ? ` · ${done} of about ${target} choices` : champion ? ' · Finished' : ` · ${cup.match.round}, match ${cup.match.number} of ${cup.match.of}`}
         {skipped > 0 && ` · ${skipped} skipped`}
       </p>
@@ -259,7 +348,7 @@ export default function Tournament({ list, act, notify }) {
       )}
       {cup && <Bracket rounds={cup.rounds} byId={byId} />}
       {view === 'review' && (
-        <Review list={list} order={order} byId={byId} onApply={(placements) => { act({ type: 'applyRanking', placements }); notify('Ranking applied. Undo in the Editor reverses it.'); setView('stopped'); }} />
+        <Review list={list} order={order} byId={byId} onApply={(placements) => { if (duels) record(order[0].id); act({ type: 'applyRanking', placements }); notify('Ranking applied. Undo in the Editor reverses it.'); setView('stopped'); }} />
       )}
       {discard && <Confirm title="Discard tournament?" message="Your choices are lost. Your board is not changed." action="Discard" onClose={() => setDiscard(false)} onConfirm={() => { save(null); setView('setup'); }} />}
     </>

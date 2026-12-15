@@ -11,6 +11,13 @@ const patched = (item, patch, now) => {
   return next;
 };
 
+// Episodes watched since the last known progress, for Anime Wrapped.
+const episodeEvent = (item, next, now) => {
+  const n = Number.isInteger(item.progress) && Number.isInteger(next.progress) ? next.progress - item.progress : 0;
+  return n > 0 ? { t: now, k: 'e', id: item.id, n } : null;
+};
+const logged = (activity, events) => (events.length ? [...(activity ?? []), ...events].slice(-LIMITS.activity) : activity);
+
 // The previous name stays searchable.
 const retitle = (item, title) => ({ title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].filter((t) => t !== title).slice(0, 10) });
 
@@ -94,7 +101,9 @@ export function storeReducer(state, action, now = Date.now()) {
         const l = lists[listId];
         const item = l?.items[action.id];
         if (!item || !Object.entries(patch).some(([k, v]) => item[k] !== v)) continue;
-        lists[listId] = { ...l, items: { ...l.items, [action.id]: patched(item, patch, now) }, updatedAt: now };
+        const next = patched(item, patch, now);
+        const ev = episodeEvent(item, next, now);
+        lists[listId] = { ...l, items: { ...l.items, [action.id]: next }, updatedAt: now, activity: logged(l.activity, ev ? [ev] : []) };
         changed = true;
       }
       return changed ? { ws: { ...ws, lists }, history } : state;
@@ -108,12 +117,18 @@ export function storeReducer(state, action, now = Date.now()) {
       for (const l of Object.values(ws.lists)) {
         const items = { ...l.items };
         let touched = false;
+        const watchedEvents = [];
         for (const [id, it] of Object.entries(items)) {
           const mal = incoming.get(id);
           if (!mal || skip.has(id)) continue;
           const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }), ...(mal.en && it.title !== mal.title && retitle(it, mal.title)),
             ...(mal.progress !== undefined && { progress: mal.progress }), ...(mal.episodes && { episodes: mal.episodes }) };
-          if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) { items[id] = patched(it, patch, now); touched = true; }
+          if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) {
+            items[id] = patched(it, patch, now);
+            const ev = episodeEvent(it, items[id], now);
+            if (ev) watchedEvents.push(ev);
+            touched = true;
+          }
         }
         const statuses = action.targets[l.id];
         const added = [];
@@ -130,7 +145,7 @@ export function storeReducer(state, action, now = Date.now()) {
           }
         }
         if (!touched && !added.length) continue;
-        lists[l.id] = { ...l, items, pool: [...l.pool, ...added], updatedAt: now };
+        lists[l.id] = { ...l, items, pool: [...l.pool, ...added], updatedAt: now, activity: logged(l.activity, watchedEvents) };
         changed = true;
         if (added.length && history[l.id]) {
           // Undoing an earlier move must not throw the newly loaded shows away.

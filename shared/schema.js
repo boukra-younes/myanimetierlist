@@ -122,7 +122,7 @@ export function sanitizeList(raw, now = Date.now()) {
     // Shows the person removed, so loading from MyAnimeList does not bring them back.
     excluded: (Array.isArray(raw.excluded) ? raw.excluded : []).map(String).filter((id) => ID.test(id) && !items[id]).slice(-LIMITS.items),
     activity: (Array.isArray(raw.activity) ? raw.activity : [])
-      .filter((e) => isObj(e) && Number.isFinite(e.t) && (e.k === 'r' || e.k === 'u') && ID.test(String(e.id)))
+      .filter((e) => isObj(e) && Number.isFinite(e.t) && (e.k === 'r' || e.k === 'u' || (e.k === 'e' && Number.isInteger(e.n) && e.n > 0 && e.n <= 5000)) && ID.test(String(e.id)))
       .slice(-LIMITS.activity),
   };
 }

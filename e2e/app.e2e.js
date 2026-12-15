@@ -89,6 +89,7 @@ test('tournament: stop, resume after reload, review and apply', async ({ page })
   await seed(page, workspace(6, { pooled: 6 }));
   await page.goto('/');
   await nav(page, 'Play');
+  await page.getByRole('button', { name: /^Tournament/ }).click();
   await page.getByRole('radio', { name: /Ranking duels/ }).check();
   await page.getByRole('radio', { name: /Every show on its own/ }).check();
   await page.getByRole('button', { name: 'Start' }).click();
@@ -578,6 +579,7 @@ test('tournament: knockout runs to a champion and turns into tiers', async ({ pa
   await seed(page, workspace(8, { pooled: 8 }));
   await page.goto('/');
   await nav(page, 'Play');
+  await page.getByRole('button', { name: /^Tournament/ }).click();
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByText(/Quarter-finals, match 1 of 4|Round of/)).toBeVisible();
   for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowLeft');

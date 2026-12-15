@@ -46,14 +46,17 @@ export default function Wrapped({ list, notify }) {
       {!data.hasData ? <p className="panel">There is no recorded activity in this period.</p> : (
         <>
           <ul className="tiles">
-            {[['Added', data.added], ['Ranked', data.ranked], ['Moves', data.moves]].map(([k, v]) => <li key={k} className="panel"><span>{k}</span><strong>{v}</strong></li>)}
+            {[['Added', data.added], ['Ranked', data.ranked], ['Moves', data.moves], data.episodes > 0 && ['Episodes watched', data.episodes], data.finished.length > 0 && ['Series finished', data.finished.length]].filter(Boolean).map(([k, v]) => <li key={k} className="panel"><span>{k}</span><strong>{v}</strong></li>)}
           </ul>
           <div className="stat-grid">
             <Panel title="Activity by month" rows={data.months.map((m) => [m.key, m.count])} />
             <Panel title="Tiers you used" rows={data.tierUse.map((t) => [t.key, t.count])} />
             <Panel title="Highlights" rows={[data.busiest && ['Busiest day', `${data.busiest.key} (${data.busiest.count})`], data.fullest && ['Fullest tier now', `${data.fullest.name} (${data.fullest.count})`]].filter(Boolean)} />
+            {data.milestones.length > 0 && <Panel title="Milestones reached" rows={data.milestones.slice(0, 8).map((m) => [`${m.item.title}: ${m.label}`, new Date(m.t).toLocaleDateString()])} />}
+            {data.finished.length > 0 && <Panel title="Finished" rows={data.finished.slice(0, 8).map((i) => [i.title, i.episodes ? `${i.episodes} episodes` : ''])} />}
             <Panel title="Highest scores" rows={data.best.map((i) => [i.title, i.score])} empty="No scored shows." />
             <Panel title="Genres" rows={data.genres.map((g) => [g.key, g.count])} empty="No genre details. Use “Fetch missing details” in the Library." />
+            <Panel title="Studios" rows={data.studios.map((g) => [g.key, g.count])} empty="No studio details." />
             <Panel title="Decades" rows={data.decades.map((d) => [`${d.key}s`, d.count])} empty="No release years known." />
           </div>
           <button className="primary" disabled={!!progress} onClick={save}>{progress || 'Save as image'}</button>

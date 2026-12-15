@@ -22,14 +22,16 @@ export async function wrappedImage(title, period, data, onProgress) {
   };
   text('Anime Wrapped', 72, 140, 88, '#fff', 700);
   text(`${title} · ${period}`, 72, 200, 34, '#c9c4ee');
-  [['Added', data.added], ['Ranked', data.ranked], ['Moves', data.moves]].forEach(([label, v], i) => {
+  const big = data.episodes > 0 ? [['Episodes', data.episodes], ['Ranked', data.ranked], ['Finished', data.finished.length]] : [['Added', data.added], ['Ranked', data.ranked], ['Moves', data.moves]];
+  big.forEach(([label, v], i) => {
     text(String(v), 72 + i * 320, 340, 96, '#ff8fc6', 700);
     text(label, 72 + i * 320, 390, 32, '#c9c4ee');
   });
   let y = 480;
-  const section = (label, value) => { if (value) { text(label, 72, y, 28, '#c9c4ee'); text(value, 72, y + 46, 38); y += 120; } };
+  const section = (label, value) => { if (value && y <= 840) { text(label, 72, y, 28, '#c9c4ee'); text(value, 72, y + 46, 38); y += 120; } };
   section('Highest scored', data.best.slice(0, 2).map((i) => `${i.title} (${i.score})`).join(', '));
   section('Top genres', data.genres.slice(0, 3).map((g) => g.key).join(', '));
+  section('Top studio', data.studios[0]?.key);
   section('Busiest day', data.busiest && `${data.busiest.key} · ${data.busiest.count} actions`);
   section('Fullest tier now', data.fullest && `${data.fullest.name} · ${data.fullest.count} shows`);
 
