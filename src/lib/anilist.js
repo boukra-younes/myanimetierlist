@@ -172,12 +172,34 @@ export const getDiscover = ({ genre, year, format }, page, urgent) => cached(`di
   return { shows: data.Page.media.map(toShow).filter(Boolean), more: data.Page.pageInfo.hasNextPage };
 });
 
+// ---- a second source for relations ----
+// AniList sometimes lacks a link between two seasons. This app's server asks Kitsu as well (and remembers the answer).
+const LINK_TYPES = new Set(['SEQUEL', 'PREQUEL', 'SIDE_STORY', 'PARENT', 'SPIN_OFF', 'SUMMARY', 'ALTERNATIVE']);
+const LINK_FORMATS = new Set(['TV', 'TV_SHORT', 'MOVIE', 'OVA', 'ONA', 'SPECIAL', 'MUSIC']);
+
+/** What the second source knows: { id: [[type, other id, format or null], ...] }, for the shows it could answer. */
+export async function otherLinks(ids) {
+  const out = {};
+  for (let i = 0; i < ids.length; i += 20) {
+    try {
+      const res = await fetch(`/api/anime?links=${ids.slice(i, i + 20).join(',')}`);
+      if (!res.ok) continue;
+      for (const [id, edges] of Object.entries((await res.json()).links ?? {})) {
+        if (!/^\d{1,8}$/.test(id) || !Array.isArray(edges)) continue;
+        out[id] = edges.filter((e) => Array.isArray(e) && LINK_TYPES.has(e[0]) && /^\d{1,8}$/.test(String(e[1])) && (e[2] == null || LINK_FORMATS.has(e[2])))
+          .map(([type, other, format]) => [type, String(other), format ?? null]);
+      }
+    } catch { /* AniList alone is still good */ }
+  }
+  return out;
+}
+
 // AniList leaves relations empty from the third nesting level down, so only the asked shows and their
 // direct neighbours come back complete. Anything further is asked for again.
 const NEAR = `relations{edges{relationType node{type ${CARD} relations{edges{relationType node{type ${CARD}}}}}}}`;
 
 /** For each id and its neighbours, [{ id, relations: [{ type, show }] }]. */
-export const getRelations = (ids) => cached(`relations4:${[...ids].sort().join(',')}`, DAY, async () => {
+export const getRelations = (ids) => cached(`relations5:${[...ids].sort().join(',')}`, DAY, async () => {
   const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${NEAR}}}}`, { ids: ids.map(Number) }, true);
   const found = new Map();
   const record = (m) => {
@@ -187,6 +209,28 @@ export const getRelations = (ids) => cached(`relations4:${[...ids].sort().join('
   // Asked-for shows first: they are the complete ones.
   for (const m of data.Page.media) record(m);
   for (const m of data.Page.media) for (const e of m.relations.edges) if (e.node?.type === 'ANIME') record(e.node);
+  // Links only the second source has, for the shows that were asked about.
+  const extra = await otherLinks(ids.map(String));
+  const wanted = new Set();
+  const adds = [];
+  for (const [id, edges] of Object.entries(extra)) {
+    const entry = found.get(id);
+    if (!entry) continue;
+    for (const [type, other] of edges) {
+      if (entry.relations.some((r) => r.type === type && r.show.id === other)) continue;
+      adds.push([entry, type, other]);
+      wanted.add(other);
+    }
+  }
+  if (wanted.size) {
+    const shows = new Map();
+    try {
+      const list = [...wanted].slice(0, 50);
+      const more = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD}}}}`, { ids: list.map(Number) }, true);
+      for (const m of more.Page.media) { const s = toShow(m); if (s) shows.set(s.id, s); }
+    } catch { /* AniList alone is still good */ }
+    for (const [entry, type, other] of adds) if (shows.has(other)) entry.relations.push({ type, show: shows.get(other) });
+  }
   return [...found.values()];
 });
 
@@ -221,7 +265,34 @@ const STEP = 'relationType node{type idMal format';
  * Records for `ids` and for the seasons between them, so a gap in a list still joins a series.
  * Each answer also carries the neighbours' links, so one request reaches two steps.
  */
-export async function getSeriesRecords(ids, onProgress = () => {}) {
+// The second source's links are added to the saved records once, marked with `k`. They are asked for one batch at a time.
+let topping = Promise.resolve();
+async function topUp(ids, until = Infinity) {
+  const changed = [];
+  const run = async () => {
+    const need = ids.filter((id) => seriesMemo.has(id) && !seriesMemo.get(id).k);
+    for (let i = 0; i < need.length && Date.now() < until; i += 20) {
+      const got = await otherLinks(need.slice(i, i + 20));
+      for (const [id, edges] of Object.entries(got)) {
+        const rec = seriesMemo.get(id);
+        if (!rec || rec.k) continue;
+        const have = new Set(rec.e.map(([t, o]) => `${t}:${o}`));
+        seriesMemo.set(id, { ...rec, e: [...rec.e, ...edges.filter(([t, o]) => !have.has(`${t}:${o}`))], k: true });
+        changed.push(id);
+      }
+    }
+    await writeMany(changed.map((id) => [`series1:${id}`, seriesMemo.get(id)]));
+  };
+  topping = topping.then(run, run);
+  await topping;
+  return changed;
+}
+
+/**
+ * `onLater(records)`: when given, the second source is read after the records are returned (it can take a while the
+ * first time) and the better records are handed over then. Without it, it is waited for, for a few seconds.
+ */
+export async function getSeriesRecords(ids, onProgress = () => {}, onLater) {
   const record = (m) => ({ f: m.format ?? null, e: (m.relations?.edges ?? []).filter((e) => e.node?.type === 'ANIME' && e.node.idMal).map((e) => [e.relationType, String(e.node.idMal), e.node.format ?? null]) });
   const asked = new Set();
   let level = [...new Set(ids.map(String))];
@@ -252,6 +323,7 @@ export async function getSeriesRecords(ids, onProgress = () => {}) {
       for (const id of batch) if (!seriesMemo.has(id)) { seriesMemo.set(id, { f: null, e: [] }); fresh.push(id); }
     }
     await writeMany(fresh.map((id) => [`series1:${id}`, seriesMemo.get(id)]));
+    if (!onLater) await topUp(touched, Date.now() + 6000).catch(() => {});
     // Seasons these point to: the next round looks them up, so a gap of several seasons still joins.
     const next = new Set();
     for (const id of [...touched, ...fresh]) for (const [type, other] of seriesMemo.get(id)?.e ?? []) {
@@ -259,6 +331,7 @@ export async function getSeriesRecords(ids, onProgress = () => {}) {
     }
     level = [...next].slice(0, 400);
   }
+  if (onLater) topUp([...asked]).then((changed) => { if (changed.length) onLater(new Map(seriesMemo)); }, () => {});
   return new Map(seriesMemo);
 }
 

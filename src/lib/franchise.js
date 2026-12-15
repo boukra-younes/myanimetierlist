@@ -3,6 +3,8 @@
 const MAIN_FORMATS = ['TV', 'TV_SHORT', 'ONA', 'MOVIE'];
 const EXTRA = { SIDE_STORY: 'Side story', SPIN_OFF: 'Spin-off', ALTERNATIVE: 'Alternative version', SUMMARY: 'Recap' };
 const MAX = 40;
+const isChain = (type) => type === 'SEQUEL' || type === 'PREQUEL';
+const hasStory = (media) => !!media?.relations.some((r) => isChain(r.type));
 
 /** `fetchLevel(ids)` -> [{ id, relations: [{ type, show }] }]; it may answer for more ids than asked. */
 export async function franchise(rootId, fetchLevel) {
@@ -19,11 +21,14 @@ export async function franchise(rootId, fetchLevel) {
     for (const media of level.map((id) => known.get(id)).filter(Boolean)) {
       for (const { type, show } of media.relations) {
         if (show.id === rootId) continue;
-        const chain = type === 'SEQUEL' || type === 'PREQUEL';
+        // An alternative version that is part of a story of its own, reached from a show that is too, carries the
+        // story on: Steins;Gate 0 follows Steins;Gate only through an OVA listed as its alternative version.
+        const bridge = type === 'ALTERNATIVE' && hasStory(media) && hasStory(known.get(show.id));
+        const chain = isChain(type) || bridge;
         if (!chain && !EXTRA[type]) continue;
         if (show.airing === 'NOT_YET_RELEASED') upcoming.set(show.id, show);
         else if (chain && MAIN_FORMATS.includes(show.format)) main.set(show.id, show);
-        else extras.set(show.id, { show, kind: chain ? (type === 'SEQUEL' ? 'Sequel' : 'Prequel') : EXTRA[type] });
+        else extras.set(show.id, { show, kind: bridge ? EXTRA.ALTERNATIVE : chain ? (type === 'SEQUEL' ? 'Sequel' : 'Prequel') : EXTRA[type] });
         if (chain && !seen.has(show.id)) { seen.add(show.id); next.push(show.id); }
       }
     }

@@ -41,3 +41,31 @@ describe('story specials', () => {
     expect(found.extras.map((c) => c.show.id)).toEqual(['4']);
   });
 });
+
+describe('stories that continue through an alternative version', () => {
+  const show = (id, format = 'TV') => ({ id, title: id, format, year: 2000 + Number(id), airing: 'FINISHED' });
+  const rel = (type, id, format) => ({ type, show: show(id, format) });
+  // 1 -> OVA 2 (sequel), and 1 lists OVA 3 as an alternative version; 3 leads on to 4.
+  const gate = {
+    1: [rel('SEQUEL', '2', 'OVA'), rel('ALTERNATIVE', '3', 'OVA')],
+    2: [rel('PREQUEL', '1')],
+    3: [rel('ALTERNATIVE', '1'), rel('SEQUEL', '4')],
+    4: [rel('PREQUEL', '3', 'OVA')],
+  };
+  const everything = (table) => async (ids) => Object.keys(table).map((id) => ({ id, relations: table[id] }));
+  it('finds the show that follows the alternative version, whose OVAs stay choices', async () => {
+    const found = await franchise('1', everything(gate));
+    expect(found.main.map((s) => s.id)).toEqual(['4']);
+    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['2', '3']); // both OVAs stay choices
+  });
+  it('does not join a separate adaptation that has no story links of its own', async () => {
+    const table = {
+      1: [rel('SEQUEL', '2'), rel('ALTERNATIVE', '5')],
+      2: [rel('PREQUEL', '1')],
+      5: [rel('ALTERNATIVE', '1'), rel('SIDE_STORY', '6', 'OVA')],
+    };
+    const found = await franchise('1', everything(table));
+    expect(found.main.map((s) => s.id)).toEqual(['2']);
+    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['5']);
+  });
+});

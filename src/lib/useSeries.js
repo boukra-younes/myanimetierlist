@@ -10,7 +10,7 @@ export function useSeries(ids, enabled, same) {
     if (!key) return undefined;
     let live = true;
     setState((s) => ({ ...s, error: '' }));
-    getSeriesRecords(key.split(','), (done, total) => live && setState((s) => ({ ...s, busy: `Grouping series ${done} of ${total}…` })))
+    getSeriesRecords(key.split(','), (done, total) => live && setState((s) => ({ ...s, busy: `Grouping series ${done} of ${total}…` })), (records) => live && setState((s) => ({ ...s, records })))
       .then((records) => live && setState({ records, busy: '', error: '' }))
       .catch(() => live && setState((s) => ({ ...s, busy: '', error: 'Could not reach AniList to group the series. Showing what is known.' })));
     return () => { live = false; };
