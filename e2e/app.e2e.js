@@ -370,7 +370,7 @@ test('profile: avatar menu opens the profile and log out works', async ({ page }
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Profile' }).click();
   await expect(page.getByRole('region', { name: 'MyAnimeList' })).toContainText('42.5');
-  await expect(page.getByRole('region', { name: 'Hall of fame' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Hall of fame/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Achievements' })).toContainText('First steps');
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
@@ -598,8 +598,8 @@ test('profile: numbers and bars open the matching shows in the Library', async (
   await page.goto('/');
   await page.getByRole('button', { name: 'Account' }).first().click();
   await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
-  await expect(page.getByText('4 unranked')).toBeVisible();
-  await page.getByRole('button', { name: /Show Action in the Library/ }).click();
+  await expect(page.getByText('4 unranked').first()).toBeVisible();
+  await page.getByRole('list', { name: 'Favourite genres' }).getByRole('button').first().click();
   await expect(page.getByText('10 of 10 anime match')).toBeVisible();
 });
 

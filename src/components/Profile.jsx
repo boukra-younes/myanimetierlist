@@ -1,33 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { collection, uniqueItems } from '../lib/stats.js';
+import { pref } from '../lib/storage.js';
+import { useCards } from '../lib/useCards.js';
+import {
+  GOALS, achievements, continueWatching, gameRecords, goalProgress, level, nextUp, parseGoals, recentActivity, staleWatching, tasteFacts,
+} from '../lib/profile.js';
+import { breakdown, community, duration, enrich, heatmap, overview, activity as activityOf, scoreStats, summaryText } from '../lib/watchStats.js';
 import { Cover } from './AnimeCard.jsx';
 import { Face } from './Avatar.jsx';
+import { Bars, Heatmap, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
 import YourData from './YourData.jsx';
 
-const TITLES = [[500, 'Living legend'], [250, 'Connoisseur'], [100, 'Veteran'], [50, 'Regular'], [10, 'Explorer'], [0, 'Newcomer']];
+const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-account', 'Your data']];
+const fixed = (v, digits = 1) => (v === null || v === undefined ? '–' : v.toFixed(digits));
+const ago = (t, now = Date.now()) => {
+  const days = Math.floor((now - t) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 31) return `${days} days ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: days > 330 ? 'numeric' : undefined });
+};
 
-/** With `onPick`, each row opens those shows in the Library. */
-function Bars({ rows, onPick }) {
-  const top = Math.max(1, ...rows.map((r) => r.count));
+function Section({ id, title, note, children }) {
   return (
-    <ul className="plain bars">
-      {rows.map((r) => {
-        const inner = <><span>{r.label ?? r.key}</span><i style={{ width: `${(r.count / top) * 100}%` }} /><b>{r.count}</b></>;
-        return <li key={r.key}>{onPick && r.count > 0 ? <button onClick={() => onPick(r.key)} aria-label={`Show ${r.label ?? r.key} in the Library, ${r.count}`}>{inner}</button> : inner}</li>;
-      })}
-    </ul>
+    <section id={id} className="p-section" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>{title} {note && <span className="muted">{note}</span>}</h2>
+      {children}
+    </section>
   );
-}
-
-/** A short text of one's taste, to paste anywhere. */
-function summary(name, items, best, stats) {
-  return [
-    `${name}: ${items.length} anime${stats.average ? `, average score ${stats.average.toFixed(1)}` : ''}`,
-    best.length > 0 && `Top tier: ${best.slice(0, 5).map((i) => i.title).join(', ')}`,
-    stats.genres.length > 0 && `Favourite genres: ${stats.genres.slice(0, 3).map((g) => g.key).join(', ')}`,
-  ].filter(Boolean).join('\n');
 }
 
 function Posters({ items, onDetails }) {
@@ -39,6 +40,55 @@ function Posters({ items, onDetails }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+function Goals({ list, notify }) {
+  const year = new Date().getFullYear();
+  const [saved, setSaved] = useState(() => parseGoals(pref.get('goals'), year));
+  const [draft, setDraft] = useState(() => Object.fromEntries(GOALS.map(([k]) => [k, String(saved?.[k] ?? '')])));
+  const rows = useMemo(() => goalProgress(list, saved), [list, saved]);
+  const save = (event) => {
+    event.preventDefault();
+    const next = { year };
+    for (const [k] of GOALS) {
+      const n = Number(draft[k]);
+      if (draft[k] !== '' && (!Number.isInteger(n) || n < 1 || n > 99999)) return notify('Goals are whole numbers from 1 to 99999', true);
+      if (draft[k] !== '') next[k] = n;
+    }
+    const has = GOALS.some(([k]) => next[k]);
+    pref.set('goals', has ? JSON.stringify(next) : '');
+    setSaved(has ? next : null);
+    notify(has ? `Goals for ${year} saved` : 'Goals cleared');
+  };
+  const wording = { done: 'Reached', ahead: 'Ahead of pace', 'on pace': 'On pace', behind: 'Behind pace' };
+  return (
+    <>
+      {rows.length > 0 && (
+        <ul className="goal-list">
+          {rows.map((g) => (
+            <li key={g.key} className={`panel goal ${g.state.replace(' ', '-')}`}>
+              <div className="goal-top"><strong>{g.label}</strong><span>{g.value} of {g.target}</span></div>
+              <progress value={g.value} max={g.target} aria-label={g.label} />
+              <small className="muted">
+                {wording[g.state]}{g.state !== 'done' && g.perWeek > 0 && ` · about ${g.perWeek} a week from now to make it`}
+                {g.state !== 'done' && g.projected !== null && ` · at this rate ${g.projected} by the end of the year`}
+              </small>
+            </li>
+          ))}
+        </ul>
+      )}
+      <details className="panel goal-form" open={!rows.length}>
+        <summary>{rows.length ? 'Change my goals' : `Set goals for ${year}`}</summary>
+        <form onSubmit={save}>
+          {GOALS.map(([k, label]) => (
+            <label key={k}>{label}<input type="number" inputMode="numeric" min="1" max="99999" value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} placeholder="No goal" /></label>
+          ))}
+          <button className="primary" type="submit">Save goals</button>
+        </form>
+        <p className="muted">Counted from what you track here this year: the last episode of a show, episodes counted, and shows you rank. Goals follow your account.</p>
+      </details>
+    </>
   );
 }
 
@@ -54,48 +104,57 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
     return () => { live = false; };
   }, [user]);
 
-  const lists = Object.values(ws.lists);
-  const items = uniqueItems(lists);
-  const stats = collection(items);
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const ranked = new Set(lists.flatMap((l) => l.tiers.flatMap((t) => t.items)));
-  const best = [...new Set(lists.flatMap((l) => l.tiers[0]?.items ?? []))].map((id) => byId.get(id)).filter(Boolean);
-  const recent = lists.flatMap((l) => l.tiers.flatMap((t) => t.items.map((id) => l.items[id]))).filter((i) => i.rankedAt)
-    .sort((a, b) => b.rankedAt - a.rankedAt).filter((i, n, all) => all.findIndex((x) => x.id === i.id) === n).slice(0, 12);
-  const later = Object.values(ws.watchlist).sort((a, b) => b.at - a.at);
-  const title = TITLES.find(([n]) => items.length >= n)[1];
-  const badges = [
-    ['First steps', 'Rank your first show', ranked.size, 1],
-    ['Tier master', 'Rank 100 shows', ranked.size, 100],
-    ['Collector', 'Have 250 shows', items.length, 250],
-    ['Critic', 'Score 50 shows', stats.scored, 50],
-    ['All-rounder', 'Watch 12 genres', stats.genres.length, 12],
-    ['Time traveller', 'Watch 4 decades', stats.decades.length, 4],
-    ['Planner', 'Save 10 for later', later.length, 10],
-  ];
-  const s = mal?.statistics;
-  // A third value makes the tile a way in.
-  const tiles = (entries) => (
-    <ul className="tiles">
-      {entries.map(([label, value, open]) => {
-        const inner = <><strong>{value}</strong><span className="muted">{label}</span></>;
-        return <li key={label} className="panel">{open ? <button onClick={open}>{inner}</button> : inner}</li>;
-      })}
-    </ul>
-  );
-  const here = Object.values(list.items);
-  const inTier = new Set(list.tiers.flatMap((t) => t.items));
-  const unranked = here.filter((i) => !inTier.has(i.id)).length;
-  const unscored = here.filter((i) => i.status === 'completed' && !i.score).length;
+  const later = useMemo(() => Object.values(ws.watchlist).sort((a, b) => b.at - a.at), [ws.watchlist]);
+  const saved = useMemo(() => later.filter((w) => !list.items[w.id]), [later, list.items]);
+  const loaded = useCards(useMemo(() => [...Object.keys(list.items), ...saved.map((w) => w.id)], [list.items, saved]));
+  const items = useMemo(() => enrich(Object.values(list.items), loaded.cards), [list.items, loaded.cards]);
+  const savedItems = useMemo(() => enrich(saved.map((w) => ({ id: w.id, title: w.title, status: 'plan_to_watch', score: 0 })), loaded.cards), [saved, loaded.cards]);
+
+  const o = useMemo(() => overview(items, savedItems), [items, savedItems]);
+  const stats = useMemo(() => scoreStats(items), [items]);
+  const crowd = useMemo(() => community(items), [items]);
+  const active = useMemo(() => activityOf(list), [list]);
+  const lvl = level(items.length);
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+  const inTier = useMemo(() => new Set(list.tiers.flatMap((t) => t.items)), [list]);
+  const best = (list.tiers[0]?.items ?? []).map((id) => byId.get(id)).filter(Boolean);
+  const recent = useMemo(() => list.tiers.flatMap((t) => t.items.map((id) => byId.get(id))).filter((i) => i?.rankedAt).sort((a, b) => b.rankedAt - a.rankedAt).slice(0, 12), [list, byId]);
+  const watching = useMemo(() => continueWatching(items), [items]);
+  const stale = useMemo(() => staleWatching(items, list), [items, list]);
+  const facts = useMemo(() => tasteFacts(items, crowd), [items, crowd]);
+  const records = gameRecords((k) => pref.get(k));
+  const champs = useMemo(() => { try { const c = JSON.parse(pref.get('champions')); return Array.isArray(c) ? c : []; } catch { return []; } }, []);
+  const all = useMemo(() => achievements({ items, ranked: inTier.size, later: later.length, records, active }), [items, inTier, later.length, active]);
+  const earned = all.filter((a) => a.earned);
+  const groups = [...new Set(all.map((a) => a.group))];
+  const feed = useMemo(() => recentActivity(list), [list]);
+  const weeks = useMemo(() => heatmap(active.days, Date.now(), 26), [active.days]);
+
+  const unranked = items.filter((i) => !inTier.has(i.id)).length;
+  const unscored = items.filter((i) => i.status === 'completed' && !i.score).length;
+  const year = new Date().getFullYear();
+  const goalsSet = !!parseGoals(pref.get('goals'), year);
+  const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const todo = [
-    !here.length && ['Your list is empty', 'Bring in the shows you have watched.', 'Open the editor', () => onGo('editor')],
+    !items.length && ['Your list is empty', 'Bring in the shows you have watched.', 'Open the editor', () => onGo('editor')],
+    stale.length > 0 && [`${stale.length} not moved in 60 days`, `${stale[0].title}${stale.length > 1 ? ` and ${stale.length - 1} more` : ''} still say Watching.`, 'Review them', () => onDrill({ status: 'watching' })],
     unranked > 0 && [`${unranked} unranked`, 'A tournament sorts them quickly.', 'Play a tournament', () => onGo('play')],
     unscored > 0 && [`${unscored} finished without a score`, 'Scores make your recommendations better.', 'Score them', () => onDrill({ score: 'none', status: 'completed' })],
     later.length > 0 && [`${later.length} waiting to be watched`, `Next up: ${later[0].title}`, 'See the queue', () => onDrill({ status: 'plan_to_watch' })],
+    !goalsSet && items.length > 0 && [`No goals for ${year}`, 'A target makes the year easier to track.', 'Set goals', () => go('p-goals')],
     ['Find something new', 'Swipe through picks made for you.', 'Start swiping', () => onGo('discover')],
-  ].filter(Boolean).slice(0, 4);
-  const share = () => navigator.clipboard.writeText(summary(user?.name ?? 'My anime', items, best, stats))
+  ].filter(Boolean).slice(0, 5);
+
+  const share = () => navigator.clipboard.writeText(summaryText(user?.name ?? 'My anime', o, stats, 'Everything'))
     .then(() => notify('Summary copied. Paste it anywhere.'), () => notify('This browser would not let the site copy', true));
+  const s = mal?.statistics;
+  const since = mal?.joined ? new Date(mal.joined).getFullYear() : null;
+  const tile = (label, value, note, open) => {
+    const inner = <><span className="muted">{label}</span><strong>{value}</strong>{note && <small className="muted">{note}</small>}</>;
+    return <li key={label} className="panel">{open ? <button onClick={open}>{inner}</button> : inner}</li>;
+  };
+  const rows = (dimension, take = 8) => breakdown(items, dimension, 'count').sort((a, b) => b.count - a.count || String(a.key).localeCompare(String(b.key))).slice(0, take)
+    .map((r) => ({ key: String(r.key), label: dimension === 'decade' ? `${r.key}s` : String(r.key), value: r.count, text: `${r.count}${r.average ? ` · ${r.average.toFixed(1)}` : ''}`}));
 
   return (
     <div className="profile">
@@ -103,8 +162,14 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         <Face user={user} />
         <div>
           <h1>{user?.name ?? 'Guest'}</h1>
-          <p><span className="match">{title}</span> <span className="muted">{badge}</span></p>
-          {mal?.joined && <p className="muted">On MyAnimeList since {new Date(mal.joined).getFullYear()}{mal.location && ` · ${mal.location}`}</p>}
+          <p><span className="match">{lvl.title}</span> <span className="muted">{badge}</span></p>
+          {lvl.next && (
+            <p className="level">
+              <progress value={Math.round(lvl.progress * 100)} max="100" aria-label={`Progress to ${lvl.next}`} />
+              <small className="muted">{lvl.remaining} more {lvl.remaining === 1 ? 'show' : 'shows'} to {lvl.next}</small>
+            </p>
+          )}
+          {since && <p className="muted">On MyAnimeList since {since} ({Math.max(0, new Date().getFullYear() - since)} years){mal.location && ` · ${mal.location}`}</p>}
         </div>
         <div className="row">
           {user && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
@@ -115,61 +180,164 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         </div>
       </header>
 
-      <section aria-label="What next">
-        <h2>What next</h2>
-        <ul className="todo">
+      <div className="p-jump" role="group" aria-label="Jump to a section">
+        {SECTIONS.map(([id, label]) => <button key={id} className="chip" onClick={() => go(id)}>{label}</button>)}
+      </div>
+
+      <Section id="p-overview" title="At a glance">
+        <ul className="tiles p-tiles">
+          {tile('Watch time', o.minutes ? duration(o.minutes) : '–', `${o.episodes} episodes${o.timeOf > o.timeKnown ? ` · ${o.timeKnown} of ${o.timeOf} shows with a known length` : ''}`, () => onGo('stats'))}
+          {tile('Anime', items.length, `${o.completed} completed · ${o.watching} watching`, () => onDrill({}))}
+          {tile('Ranked', `${inTier.size} (${percent(inTier.size, items.length)})`, `${unranked} unranked`, () => onDrill({ ranked: 'yes' }))}
+          {tile('Average score', fixed(stats.average), stats.count ? `${stats.count} scored · median ${fixed(stats.median, stats.median % 1 ? 1 : 0)}` : 'no scores yet')}
+          {tile('Day streak', active.current, `longest ${active.longest} · ${active.activeDays} active days`, () => go('p-activity'))}
+          {tile('Still to watch', o.backlog.minutes ? duration(o.backlog.minutes) : '–', `${o.backlog.shows} shows`, () => onDrill({ status: 'plan_to_watch' }))}
+        </ul>
+        {loaded.total > 0 && loaded.done < loaded.total && <p className="muted" role="status">Loading details: {loaded.done} of {loaded.total}. Watch time and taste fill in as they arrive.</p>}
+        <h3>What next</h3>
+        <ul className="todo" aria-label="What next">
           {todo.map(([head, about, action, run]) => (
             <li key={head} className="panel"><strong>{head}</strong><span className="muted">{about}</span><button onClick={run}>{action}</button></li>
           ))}
         </ul>
-      </section>
+      </Section>
 
-      {user && !mal && <p role="status" className="muted">Loading your MyAnimeList details…</p>}
-      {mal?.error && <p className="warning">{mal.error}</p>}
-      {s && (
-        <section aria-label="MyAnimeList">
-          <h2>On MyAnimeList</h2>
-          {tiles([['Days watched', s.days], ['Episodes', s.episodes], ['Mean score', s.meanScore || '–'], ['Shows', s.items], ['Rewatched', s.rewatched]])}
-          <div className="panel"><Bars rows={Object.entries(STATUS_LABELS).map(([key, label]) => ({ key, label, count: s.statuses[key] ?? 0 }))} /></div>
-        </section>
+      <Section id="p-watching" title="Watching now" note={watching.length ? `${watching.length} in progress` : undefined}>
+        {watching.length ? (
+          <ul className="strip">
+            {watching.map(({ item, progress, episodes, share: part }) => (
+              <li key={item.id}>
+                <button onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
+                {part !== null && <progress value={progress} max={episodes} aria-label={`${item.title}: episode ${progress} of ${episodes}`} />}
+                <small>{episodes ? `Ep ${progress} of ${episodes}` : `Ep ${progress}`}</small>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="panel muted">Nothing is marked as Watching.</p>}
+        {later.length > 0 && <><h3>Up next <span className="muted">from Plan to Watch</span></h3><Posters items={later.slice(0, 12)} onDetails={onDetails} /></>}
+      </Section>
+
+      <Section id="p-taste" title="Your taste" note="from your list and what is known about each show">
+        {facts.length > 0 ? (
+          <ul className="facts">
+            {facts.map((f) => (
+              <li key={f.key} className="panel">
+                {f.filter ? <button onClick={() => onDrill(f.filter)}><span className="muted">{f.label}</span><strong>{f.value}</strong><small className="muted">{f.detail}</small></button>
+                  : <><span className="muted">{f.label}</span><strong>{f.value}</strong><small className="muted">{f.detail}</small></>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="panel muted">Taste appears once your shows have genres, years and scores. They load in the background.</p>}
+        <div className="tool-grid">
+          {rows('genre').length > 0 && <section className="panel"><h3>Favourite genres</h3><Bars label="Favourite genres" rows={rows('genre')} onPick={(genre) => onDrill({ genre })} /></section>}
+          {rows('studio').length > 0 && <section className="panel"><h3>Favourite studios</h3><Bars label="Favourite studios" rows={rows('studio')} onPick={(studio) => onDrill({ studio })} /></section>}
+          {rows('decade').length > 0 && <section className="panel"><h3>Eras</h3><Bars label="Eras" rows={rows('decade', 6)} onPick={(decade) => onDrill({ decade })} /></section>}
+          {stats.count > 0 && <section className="panel"><h3>How you score</h3><Bars label="Scores" rows={[...Array(10)].map((_, i) => 10 - i).map((n) => ({ key: String(n), label: String(n), value: items.filter((i) => i.score === n).length, text: items.filter((i) => i.score === n).length }))} onPick={(n) => onDrill({ score: `=${n}` })} /></section>}
+        </div>
+        {best.length > 0 && <><h3>Hall of fame <span className="muted">your top tier</span></h3><Posters items={best.slice(0, 24)} onDetails={onDetails} /></>}
+        {recent.length > 0 && <><h3>Recently ranked</h3><Posters items={recent} onDetails={onDetails} /></>}
+        <p><button className="link" onClick={() => onGo('stats')}>All the numbers are in Statistics <Icon name="right" /></button></p>
+      </Section>
+
+      <Section id="p-goals" title={`Goals for ${year}`}>
+        <Goals list={list} notify={notify} />
+      </Section>
+
+      {user && (
+        <Section id="p-mal" title="On MyAnimeList">
+          {!mal && <p role="status" className="muted">Loading your MyAnimeList details…</p>}
+          {mal?.error && <p className="warning">{mal.error}</p>}
+          {s && (
+            <>
+              <ul className="tiles p-tiles">
+                {tile('Days watched', s.days)}{tile('Episodes', s.episodes, s.episodes !== o.episodes ? `${o.episodes} counted here` : undefined)}
+                {tile('Mean score', s.meanScore || '–', stats.average ? `${fixed(stats.average)} here` : undefined)}
+                {tile('Shows', s.items, `${items.length} here`)}{tile('Rewatched', s.rewatched)}
+              </ul>
+              <div className="panel">
+                <Bars label="Status on MyAnimeList" rows={Object.entries(STATUS_LABELS).map(([key, label]) => ({ key, label, value: s.statuses[key] ?? 0, text: s.statuses[key] ?? 0, color: `var(--st-${key})` }))} max={Math.max(1, ...Object.values(s.statuses).map((n) => n ?? 0))} />
+              </div>
+              {s.items !== items.length && <p className="muted">MyAnimeList has {s.items} shows and this list has {items.length}. “Sync now” brings them level.</p>}
+            </>
+          )}
+        </Section>
       )}
 
-      <section aria-label="Your collection">
-        <h2>Your collection here</h2>
-        {tiles([
-          ['Anime', items.length, () => onDrill({})], ['Ranked', ranked.size, () => onDrill({ ranked: 'yes' })],
-          ['Average score', stats.average?.toFixed(1) ?? '–'],
-          ['Saved for later', later.length, () => onDrill({ status: 'plan_to_watch' })],
-        ])}
-        <p className="muted">Choose a number or a bar to see those shows in “{list.title}”.</p>
-      </section>
+      <Section id="p-achievements" title="Achievements" note={`${earned.length} of ${all.length}`}>
+        {nextUp(all).length > 0 && (
+          <>
+            <h3>Closest to earning</h3>
+            <ul className="badges-grid next">
+              {nextUp(all).map((a) => (
+                <li key={a.name} className="panel">
+                  <strong><Icon name="starOutline" /> {a.name}</strong><span className="muted">{a.how}</span>
+                  <progress value={Math.min(a.have, a.need)} max={a.need} aria-label={a.name} /><small>{Math.min(a.have, a.need)} / {a.need}</small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {groups.map((g) => (
+          <div key={g}>
+            <h3>{g} <span className="muted">{all.filter((a) => a.group === g && a.earned).length} of {all.filter((a) => a.group === g).length}</span></h3>
+            <ul className="badges-grid">
+              {all.filter((a) => a.group === g).map((a) => (
+                <li key={a.name} className={`panel${a.earned ? ' earned' : ''}`}>
+                  <strong><Icon name={a.earned ? 'star' : 'starOutline'} /> {a.name}</strong>
+                  <span className="muted">{a.how}</span>
+                  <progress value={Math.min(a.have, a.need)} max={a.need} aria-label={`${a.name} progress`} />
+                  <small>{Math.min(a.have, a.need)} / {a.need}</small>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </Section>
 
-      {best.length > 0 && <section aria-label="Hall of fame"><h2>Hall of fame <span className="muted">your top tier</span></h2><Posters items={best.slice(0, 24)} onDetails={onDetails} /></section>}
-      {recent.length > 0 && <section aria-label="Recently ranked"><h2>Recently ranked</h2><Posters items={recent} onDetails={onDetails} /></section>}
-      {later.length > 0 && <section aria-label="Up next"><h2>Up next</h2><Posters items={later.slice(0, 12)} onDetails={onDetails} /></section>}
+      <Section id="p-records" title="Play records">
+        {records.daily + records.champions + records.blind + records.higherLower + records.episodes + records.guess > 0 ? (
+          <ul className="tiles p-tiles">
+            {records.champions > 0 && tile('Tournaments won', records.champions)}
+            {records.daily > 0 && tile('Best daily streak', `${records.daily} days`)}
+            {records.blind > 0 && tile('Best blind match', `${records.blind}%`, 'with your tiers')}
+            {records.higherLower > 0 && tile('Higher or lower', records.higherLower, 'best streak')}
+            {records.episodes > 0 && tile('Episode quiz', records.episodes, 'best score')}
+            {records.guess > 0 && tile('Guess the show', records.guess, 'best points')}
+          </ul>
+        ) : <p className="panel muted">Play a game and your records will be kept here. <button className="link" onClick={() => onGo('play')}>Open Play</button></p>}
+        {champs.length > 0 && (
+          <>
+            <h3>Hall of champions</h3>
+            <ol className="plain hall-list panel">
+              {champs.slice(0, 6).map((c) => (
+                <li key={c.at}>
+                  <span className="g-mini"><Cover item={c} /></span>
+                  <span><strong>{c.title}</strong><span className="muted">{[`${c.size} titles`, c.theme, new Date(c.at).toLocaleDateString()].filter(Boolean).join(' · ')}</span></span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </Section>
 
-      <div className="tool-grid">
-        {stats.genres.length > 0 && <section className="panel"><h2>Favourite genres</h2><Bars rows={stats.genres.slice(0, 8)} onPick={(genre) => onDrill({ genre })} /></section>}
-        {stats.studios.length > 0 && <section className="panel"><h2>Favourite studios</h2><Bars rows={stats.studios.slice(0, 8)} onPick={(studio) => onDrill({ studio })} /></section>}
-        {stats.scored > 0 && <section className="panel"><h2>How you score</h2><Bars rows={[...stats.histogram].reverse()} onPick={(n) => onDrill({ score: `=${n}` })} /></section>}
-        {stats.decades.length > 0 && <section className="panel"><h2>Eras</h2><Bars rows={stats.decades.map((d) => ({ ...d, label: `${d.key}s` }))} onPick={(decade) => onDrill({ decade: String(decade) })} /></section>}
-      </div>
+      <Section id="p-activity" title="Recent activity">
+        {active.dated > 0 && <div className="panel"><Heatmap weeks={weeks} /></div>}
+        {feed.length > 0 ? (
+          <ul className="feed panel">
+            {feed.map((e, n) => (
+              <li key={`${e.id}${e.t}${n}`}>
+                <button className="link" onClick={() => onDetails(e.id)}>{e.title}</button>
+                <span className="muted">{e.text}</span>
+                <time className="muted" dateTime={new Date(e.t).toISOString()}>{ago(e.t)}</time>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="panel muted">Nothing recorded yet. Ranking shows, counting episodes and adding anime all show up here.</p>}
+      </Section>
 
-      <section aria-label="Achievements">
-        <h2>Achievements <span className="muted">{badges.filter(([, , have, need]) => have >= need).length} of {badges.length}</span></h2>
-        <ul className="badges-grid">
-          {badges.map(([name, how, have, need]) => (
-            <li key={name} className={`panel${have >= need ? ' earned' : ''}`}>
-              <strong><Icon name={have >= need ? 'star' : 'starOutline'} /> {name}</strong>
-              <span className="muted">{how}</span>
-              <progress value={Math.min(have, need)} max={need} aria-label={name} />
-              <small>{Math.min(have, need)} / {need}</small>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
+      <Section id="p-account" title="Account and data">
+        <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
+      </Section>
     </div>
   );
 }

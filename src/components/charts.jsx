@@ -115,7 +115,7 @@ export function Heatmap({ weeks }) {
   let lastMonth = '';
   return (
     <div className="ss-heat-scroll">
-      <svg className="ss-heat" viewBox={`0 0 ${width} ${TOP + 7 * (CELL + GAP)}`} role="img" aria-label="Activity per day over the last year">
+      <svg className="ss-heat" style={{ minWidth: Math.min(640, width * 1.2), maxWidth: width * 1.6 }} viewBox={`0 0 ${width} ${TOP + 7 * (CELL + GAP)}`} role="img" aria-label="Activity per day over the last year">
         {names.map((n, d) => n && <text key={d} x="0" y={TOP + d * (CELL + GAP) + CELL - 1} className="ss-heat-label">{n}</text>)}
         {weeks.map((week, w) => {
           const month = week[0].day.slice(0, 7);

@@ -6,7 +6,7 @@ const withPrefs = (prefs) => ({ ...emptyWorkspace(), prefs });
 
 describe('preferences that follow the account', () => {
   it('knows which keys the account keeps', () => {
-    for (const k of ['seq-skip', 'seq-seen', 'lib-view', 'skipped', 'guess-best-cover', 'tournament:abc123']) expect(isSyncedPref(k)).toBe(true);
+    for (const k of ['seq-skip', 'seq-seen', 'lib-view', 'skipped', 'goals', 'guess-best-cover', 'tournament:abc123']) expect(isSyncedPref(k)).toBe(true);
     for (const k of ['guest', 'username', 'titles', 'guess-best-', 'tournament:', 'x', '__proto__', 'tournament:a/b']) expect(isSyncedPref(k)).toBe(false);
   });
   it('keeps known keys with text values and drops the rest', () => {
