@@ -27,7 +27,7 @@ import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
 import { syncTargets } from './lib/malSync.js';
 import { fetchCovers, fetchMalList, fetchTitles } from './lib/mal.js';
-import { recoverable, saveSnapshot, readSnapshots, shouldSnapshot } from './lib/snapshots.js';
+import { recoverable, saveSnapshot, snapshotDue } from './lib/snapshots.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
@@ -143,7 +143,7 @@ function Editor({ auth, onLogout, onSignIn }) {
 
   // Local copy first, then the account.
   useEffect(() => {
-    if (saved.current !== ws && shouldSnapshot(readSnapshots(keyFor(user?.id)), saved.current, ws)) saveSnapshot(keyFor(user?.id), saved.current);
+    if (saved.current !== ws && snapshotDue(keyFor(user?.id), saved.current, ws)) saveSnapshot(keyFor(user?.id), saved.current);
     saved.current = ws;
     setStorageFull(!saveWorkspace(user?.id, ws));
     engine.current?.changed();
@@ -473,7 +473,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <AvatarMenu className="in-nav" {...account} />
       </nav>
 
-      <main key={prefEpoch}>
+      <main key={prefEpoch} data-view={view}>
         {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
         {lost && (
           <p className="warning" role="alert">Your saved list is missing, but this device has a snapshot from {new Date(lost.at).toLocaleString()} with {lost.items} anime.{' '}

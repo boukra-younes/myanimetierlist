@@ -5,7 +5,7 @@ import Icon from './Icon.jsx';
 export function Cover({ item }) {
   const [failed, setFailed] = useState(null);
   return item.img && failed !== item.img
-    ? <img src={item.img} alt="" loading="lazy" draggable="false" onError={() => setFailed(item.img)} />
+    ? <img src={item.img} alt="" loading="lazy" decoding="async" draggable="false" onError={() => setFailed(item.img)} />
     : <span className="nocover">{item.title}</span>;
 }
 

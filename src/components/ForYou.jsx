@@ -152,7 +152,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
 
       {hero && (
         <article className="hero" aria-label="Spotlight">
-          {hero.show.banner && <img className="hero-bg" src={hero.show.banner} alt="" />}
+          {hero.show.banner && <img className="hero-bg" src={hero.show.banner} alt="" decoding="async" />}
           <div className="hero-cover"><Cover item={hero.show} /></div>
           <div className="hero-text">
             <span className="match">{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>

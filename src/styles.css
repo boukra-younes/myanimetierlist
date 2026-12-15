@@ -74,7 +74,7 @@ main { grid-area: main; padding: 12px 16px 80px; max-width: 1280px; width: 100%;
 .pill { font: 600 .75rem Inter, sans-serif; border-radius: 99px; padding: 2px 8px; background: var(--brand); color: var(--on-brand); }
 
 dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 0; width: min(560px, calc(100vw - 24px)); }
-dialog::backdrop { background: rgb(5 5 15 / .65); backdrop-filter: blur(4px); }
+dialog::backdrop { background: rgb(5 5 15 / .65); backdrop-filter: blur(4px); animation: fade 200ms ease; }
 .dialog-body { padding: 16px; }
 .dialog-body > header { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
 .dialog-body label { display: block; margin-bottom: 10px; } .dialog-body label input, .dialog-body textarea { display: block; width: 100%; }
@@ -177,7 +177,9 @@ progress { width: 100%; accent-color: var(--accent); }
 input[type='number'] { width: 90px; }
 
 /* Look: neutral surfaces, a floating pill bar, white active pills, large rounded cards. */
-body { font-family: Inter, system-ui, sans-serif; background: radial-gradient(900px 520px at 8% -8%, rgb(122 82 255 / .16), transparent 70%), radial-gradient(900px 520px at 92% 0%, rgb(61 242 200 / .09), transparent 70%), var(--bg) fixed; }
+body { font-family: Inter, system-ui, sans-serif; background: var(--bg); }
+/* The glow sits on its own fixed layer: a fixed body background is repainted on every scroll frame. */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(900px 520px at 8% -8%, rgb(122 82 255 / .16), transparent 70%), radial-gradient(900px 520px at 92% 0%, rgb(61 242 200 / .09), transparent 70%); }
 h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: -.02em; margin: 8px 0 16px; }
 .app { grid-template: 'nav' auto 'top' auto 'main' 1fr / minmax(0, 1fr); align-content: start; }
 nav { flex-direction: row; flex-wrap: wrap; align-items: center; justify-self: center; gap: 2px; margin: 14px 16px 0; padding: 6px; background: var(--glass); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: 32px; box-shadow: var(--shadow); max-width: calc(100% - 32px); }
@@ -226,7 +228,7 @@ button.bar-row { padding: 3px 6px; }
 .tiles li { padding: 18px; }
 .tiles strong { color: var(--text); }
 summary::marker { color: var(--muted); }
-dialog { border-radius: 24px; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(20px); }
+dialog { border-radius: 24px; background: color-mix(in srgb, var(--surface) 94%, transparent); }
 dialog[open] { animation: rise 180ms ease; }
 .toast { border-radius: var(--pill); animation: fade 180ms ease; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
@@ -260,7 +262,7 @@ dialog[open] { animation: rise 180ms ease; }
 .more > summary::-webkit-details-marker { display: none; }
 .more .tools { position: absolute; right: 0; top: 100%; z-index: 3; width: max-content; max-width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px; }
 .add-tier { display: block; margin: 0 auto 10px; }
-.pool { position: sticky; bottom: 8px; z-index: 2; margin-bottom: 0; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(18px); box-shadow: var(--shadow); }
+.pool { position: sticky; bottom: 8px; z-index: 2; margin-bottom: 0; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow); }
 .pool > .row { margin: 0 0 8px; }
 .pool .zone { max-height: calc(var(--card) * 1.42 + 20px); overflow-y: auto; }
 .pool.tall .zone { max-height: 55vh; }
@@ -317,7 +319,7 @@ input.grow { flex: 1; min-width: 180px; }
 .library.rows .score { right: 3px; bottom: 3px; padding: 0 5px; font-size: .65rem; }
 .library.rows .name { min-height: 0; }
 .library.rows .tier-pick { flex: 0 0 auto; }
-.bulk { position: sticky; bottom: 10px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; padding: 12px 16px; background: color-mix(in srgb, var(--surface) 96%, transparent); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.bulk { position: sticky; bottom: 10px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; padding: 12px 16px; background: color-mix(in srgb, var(--surface) 96%, transparent); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 @media (max-width: 860px) { .bulk { bottom: calc(78px + env(safe-area-inset-bottom)); } .bulk select, .bulk button { font-size: .8rem; padding: 4px 10px; } }
 /* Messages appear at the top so they never cover the docked tray or the selection bar. */
 .toast, .toast.error { top: 84px; bottom: auto; }
@@ -1066,3 +1068,28 @@ i.st-completed, i.st-watching, i.st-on_hold, i.st-dropped, i.st-plan_to_watch { 
   .feed li { grid-template-columns: 1fr auto; } .feed li > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; font-size: .8rem; }
   .goal-form input { width: 100%; } .goal-form label { flex: 1 1 100%; }
 }
+
+/* Motion: short, on the compositor (opacity and transform only), and off for people who ask for less. */
+:root { --ease: cubic-bezier(.2, .7, .2, 1); }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+@keyframes pop { from { opacity: 0; transform: scale(.5); } }
+main:is([data-view='stats'], [data-view='profile'], [data-view='foryou'], [data-view='seasonal'], [data-view='discover'], [data-view='play']) > :not([role='alert']) { animation: page-in 260ms var(--ease) both; }
+.toast { animation: toast-in 220ms var(--ease); }
+.ss .stat-grid > *, .ss .tiles > li, .profile .tiles > li, .profile .p-section > .panel, .profile .goal-list > li, .profile .facts > li { animation: page-in 320ms var(--ease) both; }
+.ss .stat-grid > :nth-child(2), .ss .tiles > li:nth-child(2), .profile .tiles > li:nth-child(2) { animation-delay: 40ms; }
+.ss .stat-grid > :nth-child(3), .ss .tiles > li:nth-child(3), .profile .tiles > li:nth-child(3) { animation-delay: 80ms; }
+.ss .stat-grid > :nth-child(4), .ss .tiles > li:nth-child(4), .profile .tiles > li:nth-child(4) { animation-delay: 120ms; }
+.ss .stat-grid > :nth-child(n+5), .ss .tiles > li:nth-child(n+5), .profile .tiles > li:nth-child(n+5) { animation-delay: 160ms; }
+.ss .bar-track i, .profile .bar-track i { transform-origin: left; animation: grow-x 600ms var(--ease) both; }
+.ss-col i, .ss .histogram i { transform-origin: bottom; animation: grow-y 600ms var(--ease) both; }
+.donut svg, .ss-scatter, .ss-heat { animation: page-in 500ms var(--ease) both; }
+.ss-stack i { transform-origin: left; animation: grow-x 600ms var(--ease) both; }
+.card .tick { animation: pop 160ms var(--ease); }
+.card .card-progress i { transition: width 300ms var(--ease); }
+.badges-grid progress, .goal progress, .level progress { transition: none; }
+dialog[open] { animation: rise 220ms var(--ease); }
+button, .file, .chip, .segmented button { transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast), box-shadow var(--fast); }
+@media (prefers-reduced-motion: reduce) { * , *::before, *::after, dialog::backdrop { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
