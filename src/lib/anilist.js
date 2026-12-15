@@ -277,7 +277,7 @@ export const getAiring = (ids) => cached(`airing1:${[...ids].sort().join(',')}`,
 });
 
 /** IMDb episode ratings, from this app's server. */
-export const getEpisodeRatings = (id) => cached(`imdb1:${id}`, 12 * 3600 * 1000, async () => {
+export const getEpisodeRatings = (id) => cached(`imdb2:${id}`, 12 * 3600 * 1000, async () => {
   const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
   return res.json();
