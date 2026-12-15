@@ -393,9 +393,9 @@ nav .avatar-menu button { flex: none; justify-content: flex-start; font-size: .8
 .posters li { margin: 0; }
 .posters button { display: block; width: 100%; aspect-ratio: 225 / 320; padding: 0; border-radius: 12px; overflow: hidden; }
 .posters img, .posters .nocover { width: 100%; height: 100%; object-fit: cover; }
-.bars li { display: grid; grid-template-columns: 100px 1fr 40px; gap: 8px; align-items: center; font-size: .85rem; margin: 4px 0; }
-.bars i { height: 8px; border-radius: var(--pill); background: var(--accent); min-width: 2px; }
-.bars b { text-align: right; }
+.profile .bars li { display: grid; grid-template-columns: 100px 1fr 40px; gap: 8px; align-items: center; font-size: .85rem; margin: 4px 0; }
+.profile .bars i { height: 8px; border-radius: var(--pill); background: var(--accent); min-width: 2px; }
+.profile .bars b { text-align: right; }
 .badges-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
 .badges-grid li { display: flex; flex-direction: column; gap: 4px; margin: 0; opacity: .7; }
 .badges-grid li.earned { opacity: 1; border-color: var(--accent); }
@@ -821,3 +821,8 @@ dialog.details-dialog { background: var(--surface); backdrop-filter: none; }
 .tracker .watch-bar { height: 10px; }
 .tracker-set { display: inline-flex; align-items: center; gap: 6px; }
 .tracker-set input { width: 5.5em; }
+
+/* Spacing: panels hug their content, and text inside cards keeps to the card's own gap. */
+.profile .tool-grid { align-items: start; margin-top: 0; }
+.d-card p, .tracker p, .d-section p.muted { margin: 0; }
+.tracker-top strong { line-height: 1.1; }
