@@ -2,6 +2,33 @@
 // The data is copied from IMDb's datasets once a day (scripts/imdb-sync.mjs); it is public, so no login is needed.
 import { json } from './http.js';
 
+const JIKAN = 'https://api.jikan.moe/v4';
+
+/**
+ * English episode names of one MyAnimeList entry from Jikan: Map of episode number -> title.
+ * MyAnimeList lists the romaji or Japanese name separately, so a title that is only that is not English.
+ * Stops at `until` (a time), keeping what it has; any failure just means fewer names.
+ */
+export async function jikanTitles(malId, fetchImpl, until, maxPages = 12) {
+  const out = new Map();
+  for (let page = 1; page <= maxPages && Date.now() < until; page++) {
+    let body;
+    try {
+      const res = await fetchImpl(`${JIKAN}/anime/${malId}/episodes?page=${page}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(4000, until - Date.now()))) });
+      if (!res.ok) break;
+      body = await res.json();
+    } catch { break; }
+    for (const e of Array.isArray(body?.data) ? body.data : []) {
+      const title = typeof e?.title === 'string' ? e.title.trim().slice(0, 300) : '';
+      if (!Number.isInteger(e?.mal_id) || !title || title === e.title_romanji || title === e.title_japanese) continue;
+      out.set(e.mal_id, title);
+    }
+    if (!body?.pagination?.has_next_page) break;
+    await new Promise((r) => setTimeout(r, 380)); // Jikan allows about 3 requests a second
+  }
+  return out;
+}
+
 export async function episodes(request, env, fetchImpl = fetch) {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
@@ -19,10 +46,22 @@ export async function episodes(request, env, fetchImpl = fetch) {
     if (!link) return json({ found: false }, 200, cache);
     const [series] = await get(`imdb_series?imdb=eq.${link.imdb}&select=title,updated_at`);
     const rows = await get(`imdb_episodes?parent=eq.${link.imdb}&select=season,episode,imdb,title,rating,votes&order=season.asc,episode.asc&limit=5000`);
+    // English names from Jikan for this entry (and the other seasons IMDb lumps into the same series), within a time limit.
+    const until = Date.now() + 6500;
+    const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
+    try {
+      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=6`);
+      entries.push(...others);
+    } catch { /* the asked show alone is enough */ }
+    const named = new Map(); // "season:episode" -> English title
+    for (const entry of entries) {
+      if (entry.season == null || Date.now() >= until) continue;
+      for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, until)) named.set(`${entry.season}:${n}`, title);
+    }
     return json({
       found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
       // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
-      episodes: rows.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, r.title, r.imdb]),
+      episodes: rows.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, named.get(`${r.season}:${r.episode}`) ?? r.title, r.imdb]),
     }, 200, cache);
   } catch {
     return json({ error: 'could not load the ratings' }, 502);

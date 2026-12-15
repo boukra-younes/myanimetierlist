@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
-import { episodes } from '../server/episodes.js';
+import { episodes, jikanTitles } from '../server/episodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
@@ -104,5 +104,34 @@ describe('english episode names', () => {
     expect(englishName('tt1\t2\tThe Fall\tGB\t\\N\t\\N\t\\N\t0', eps)?.rank).toBe(2);
     expect(englishName('tt1\t3\tShukuteki\tJP\tja\t\\N\t\\N\t0', eps)).toBeNull();
     expect(englishName('tt9\t1\tOther\tUS\ten\t\\N\t\\N\t0', eps)).toBeNull();
+  });
+});
+
+describe('English names from Jikan', () => {
+  const page = (data, next = false) => new Response(JSON.stringify({ pagination: { has_next_page: next }, data }), { status: 200 });
+  it('keeps English titles, skips ones that are only romaji or Japanese, and follows pages', async () => {
+    const pages = [
+      page([{ mal_id: 1, title: 'Fullmetal Alchemist', title_romanji: 'Hagane no Renkinjutsushi', title_japanese: '鋼の錬金術師' }, { mal_id: 2, title: 'Hajimari no Hi', title_romanji: 'Hajimari no Hi' }], true),
+      page([{ mal_id: 3, title: 'City of Heresy', title_romanji: 'Jakyou no Machi' }]),
+    ];
+    const urls = [];
+    const got = await jikanTitles(5114, async (url) => { urls.push(url); return pages.shift(); }, Date.now() + 5000);
+    expect([...got]).toEqual([[1, 'Fullmetal Alchemist'], [3, 'City of Heresy']]);
+    expect(urls[1]).toContain('page=2');
+  });
+  it('gives up quietly when Jikan fails', async () => {
+    expect((await jikanTitles(1, async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
+    expect((await jikanTitles(1, async () => new Response('{}', { status: 429 }), Date.now() + 5000)).size).toBe(0);
+  });
+  it('replaces IMDb names with the English ones in the answer, and keeps the rest', async () => {
+    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+    const fake = async (url) => {
+      if (url.includes('api.jikan.moe')) return page([{ mal_id: 1, title: 'English One', title_romanji: 'Romaji One' }]);
+      const table = new URL(url).pathname.split('/').pop();
+      const tables = { mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }], imdb_series: [{ title: 'Show' }], imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'Romaji One', rating: 8, votes: 5 }, { season: 1, episode: 2, imdb: 'b', title: 'Two', rating: 9, votes: 5 }] };
+      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
+    };
+    const body = await (await episodes(new Request('https://x/api/episodes?id=5'), env, fake)).json();
+    expect(body.episodes.map((e) => e[4])).toEqual(['English One', 'Two']);
   });
 });
