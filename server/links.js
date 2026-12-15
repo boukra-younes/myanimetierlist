@@ -86,7 +86,25 @@ export async function kitsuLinks(malIds, fetchImpl, until) {
   return out;
 }
 
-export async function links(params, env, fetchImpl = fetch) {
+// Best effort, per server instance: how many answers that need Kitsu one visitor may ask for in a minute, and all
+// visitors together. Over the limit, Kitsu is simply not asked; answers already saved still come back.
+const PER_VISITOR = 40;
+const ALL = 400;
+const asked = new Map(); // visitor -> times of their lookups in the last minute
+export function allowKitsu(who, now = Date.now()) {
+  for (const [key, times] of asked) {
+    const recent = times.filter((t) => now - t < 60000);
+    if (recent.length) asked.set(key, recent); else asked.delete(key);
+  }
+  const mine = asked.get(who) ?? [];
+  const everyone = [...asked.values()].reduce((n, times) => n + times.length, 0);
+  if (mine.length >= PER_VISITOR || everyone >= ALL) return false;
+  asked.set(who, [...mine, now]);
+  return true;
+}
+export const forgetAsked = () => asked.clear();
+
+export async function links(params, env, fetchImpl = fetch, request) {
   const ids = [...new Set((params.get('links') ?? '').split(',').filter(Boolean))];
   if (!ids.length || ids.length > MAX_IDS || ids.some((id) => !/^\d{1,8}$/.test(id))) return json({ error: 'bad ids' }, 400);
   const db = env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
@@ -100,7 +118,8 @@ export async function links(params, env, fetchImpl = fetch) {
     } catch { /* asked again below */ }
   }
   const need = ids.filter((id) => !(id in found));
-  if (need.length) {
+  const who = (request?.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
+  if (need.length && allowKitsu(who)) {
     try {
       const got = await kitsuLinks(need, fetchImpl, Date.now() + 7000);
       for (const [id, edges] of got) found[id] = edges;

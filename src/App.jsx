@@ -13,7 +13,7 @@ import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
 import Watching from './components/Watching.jsx';
-import { byItem, collect, keepTogether, moveSeries, seriesBoard } from './lib/series.js';
+import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
@@ -95,17 +95,25 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [finished, setFinished] = useState(null); // a show whose last episode was just counted
   const grouped = !!list.settings.series;
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
-  const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
+  const { series, records: seriesRecords, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
   // How many parts of its series are on the list, for the shows being watched.
-  const partsOf = useMemo(() => {
-    const out = {};
-    if (!grouped || !series) return out;
+  // Sequels of finished shows that are nowhere on the list: only told about, never added without asking.
+  const [seenSequels, setSeenSequels] = useState(() => pref.get('seq-seen') ?? '');
+  const newSequels = useMemo(
+    () => (seriesRecords ? unseenSequels(list, seriesRecords, new Set([...Object.keys(ws.watchlist), ...Object.keys(ws.dismissed)])) : []),
+    [seriesRecords, list, ws.watchlist, ws.dismissed],
+  );
+  const sequelKey = newSequels.map((s) => s.to).sort().join(',');
+  const { partsOf, keyOf } = useMemo(() => {
+    const parts = {};
+    const key = {};
+    if (!grouped || !series) return { partsOf: parts, keyOf: key };
     for (const members of collect([...Object.keys(list.items)], series, (id) => list.items[id], list.same)) {
       const n = byItem(members, list.same).length;
-      for (const id of members) out[id] = n;
+      for (const id of members) { parts[id] = n; key[id] = members[0]; }
     }
-    return out;
+    return { partsOf: parts, keyOf: key };
   }, [grouped, series, list.items, list.same]);
 
   const notify = useCallback((text, error = false) => setToast({ text, error }), []);
@@ -501,7 +509,16 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : (
           <div ref={boardRef} className="editor">
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
-            <Watching list={list} parts={partsOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
+            {newSequels.length > 0 && sequelKey !== seenSequels && (
+              <section className="panel sequel-notice" aria-label="New sequels">
+                <p>{newSequels.length === 1 ? 'A sequel of a show you watched is' : `${newSequels.length} sequels of shows you watched are`} not on your list.</p>
+                <div className="row">
+                  <button className="primary" onClick={() => setSeriesOpen(newSequels[0].from)}>Look at {newSequels.length === 1 ? 'it' : 'them'}</button>
+                  <button onClick={() => { pref.set('seq-seen', sequelKey); setSeenSequels(sequelKey); }}>Not now</button>
+                </div>
+              </section>
+            )}
+            <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
             <div className="row toolbar">
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>

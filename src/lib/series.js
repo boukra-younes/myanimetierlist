@@ -199,3 +199,23 @@ export function moveSeries(board, keys, to, before) {
   }
   return out;
 }
+
+/**
+ * Sequels of shows that were watched (or are being watched) that are not on the list, the saved shows or the
+ * ones the person said no to. Only the main story counts. Returns [{ from, to }]; the same sequel is named once.
+ * `records` as in buildSeries; `skip` is a Set of ids to leave out.
+ */
+export function unseenSequels(list, records, skip = new Set()) {
+  const out = [];
+  const named = new Set();
+  const known = new Set([...Object.keys(list.items), ...(list.excluded ?? []), ...skip]);
+  for (const [from, item] of Object.entries(list.items)) {
+    if (item.status !== 'completed' && item.status !== 'watching') continue;
+    for (const [type, to, format] of records.get(from)?.e ?? []) {
+      if (type !== 'SEQUEL' || known.has(to) || named.has(to) || (format && !STORY_FORMATS.has(format))) continue;
+      named.add(to);
+      out.push({ from, to });
+    }
+  }
+  return out;
+}

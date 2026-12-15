@@ -16,7 +16,7 @@ function AnimeCard({ item, selected, twin, showTitle, showScore }) {
       aria-label={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}${twin ? ', counts as one item with its neighbour' : ''}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
     >
       <Cover item={item} />
-      {item.status !== 'completed' && <span className="status">{STATUS_LABELS[item.status]}</span>}
+      {item.status !== 'completed' && <span className={`status s-${item.status}`} title={STATUS_LABELS[item.status]}><span className="status-text">{STATUS_LABELS[item.status]}</span></span>}
       {showScore && item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
       {twin && <span className="twin-badge" title="Counts as one item with the show beside it"><Icon name="link" /></span>}
       {item.parts > 1 && <span className="parts" title={`${item.parts} parts`}><Icon name="cards" /> {item.parts}</span>}

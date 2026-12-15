@@ -122,3 +122,23 @@ describe('stories joined through an alternative version', () => {
     expect(s.groupOf.get('1')).not.toBe(s.groupOf.get('9'));
   });
 });
+
+describe('unseenSequels', () => {
+  const rec = (e) => ({ f: 'TV', e });
+  const records = new Map([
+    ['1', rec([['SEQUEL', '2', 'TV'], ['SEQUEL', '7', 'OVA'], ['SIDE_STORY', '8', 'TV']])],
+    ['2', rec([['PREQUEL', '1', 'TV'], ['SEQUEL', '3', 'MOVIE']])],
+    ['4', rec([['SEQUEL', '5', 'TV']])],
+    ['6', rec([['SEQUEL', '9', 'TV']])],
+  ]);
+  const list = { items: { 1: { status: 'completed' }, 2: { status: 'watching' }, 4: { status: 'dropped' }, 6: { status: 'completed' } }, excluded: [] };
+  it('names the main-story sequels of finished and watched shows that are nowhere on the list', async () => {
+    const { unseenSequels } = await import('../src/lib/series.js');
+    // 2 is on the list; 7 is an OVA and 8 a side story; 4 was dropped, so its sequel is not news.
+    expect(unseenSequels({ ...list, items: { ...list.items } }, records)).toEqual([{ from: '2', to: '3' }, { from: '6', to: '9' }]);
+  });
+  it('leaves out saved, dismissed and removed ones', async () => {
+    const { unseenSequels } = await import('../src/lib/series.js');
+    expect(unseenSequels({ ...list, excluded: ['3'] }, records, new Set(['9']))).toEqual([]);
+  });
+});

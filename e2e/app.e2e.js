@@ -668,6 +668,53 @@ test('a series being watched shows how many of its parts are on the list, on the
   await expect(page.locator('.board .card, .pool .card').filter({ hasText: 'Watching' }).locator('.parts')).toHaveText('2');
 });
 
+test('currently watching: two seasons of one series share a card when grouped, and fold out on request', async ({ page }) => {
+  const ws = workspace(4);
+  const list = Object.values(ws.lists)[0];
+  Object.assign(list.items['1'], { status: 'watching', progress: 5, episodes: 12 });
+  Object.assign(list.items['2'], { status: 'watching', progress: 2, episodes: 12 });
+  const node = (relationType, idMal) => ({ relationType, node: { type: 'ANIME', idMal, format: 'TV', relations: { edges: [] } } });
+  const links = { 1: [node('SEQUEL', 2)], 2: [node('PREQUEL', 1)] };
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const found = query.includes('idMal format relations')
+      ? variables.ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: links[id] ?? [] } })) : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  const strip = page.getByRole('region', { name: 'Currently watching' });
+  await expect(strip.locator('article.watch')).toHaveCount(2);
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
+  await expect(strip.locator('article.watch')).toHaveCount(1, { timeout: 15_000 });
+  await strip.getByRole('button', { name: /Also watching 1 more season/ }).click();
+  await expect(strip.locator('article.watch')).toHaveCount(2);
+});
+
+test('a sequel of a finished show that is not on the list is mentioned once, and only mentioned', async ({ page }) => {
+  const ws = workspace(3);
+  const edge = (relationType, idMal) => ({ relationType, node: { type: 'ANIME', idMal, format: 'TV', relations: { edges: [] } } });
+  const links = { 1: [edge('SEQUEL', 99)] };
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const found = query.includes('idMal format relations')
+      ? variables.ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: links[id] ?? [] } })) : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  const notice = page.getByRole('region', { name: 'New sequels' });
+  await expect(notice).toHaveCount(0); // nothing is looked up until the series are grouped
+  await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click();
+  await expect(notice).toContainText('A sequel of a show you watched is not on your list', { timeout: 15_000 });
+  await notice.getByRole('button', { name: 'Not now' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.board')).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.getByRole('region', { name: 'New sequels' })).toHaveCount(0);
+});
+
 test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
   const items = [
     { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },

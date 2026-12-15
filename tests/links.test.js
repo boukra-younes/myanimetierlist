@@ -81,3 +81,28 @@ describe('otherLinks in the browser', () => {
     expect(await otherLinks(['9253'])).toEqual({});
   });
 });
+
+describe('limit on Kitsu lookups', () => {
+  it('stops asking Kitsu for one visitor over the limit, but still answers from what is saved', async () => {
+    const { allowKitsu, forgetAsked } = await import('../server/links.js');
+    forgetAsked();
+    const t = 1_000_000;
+    const results = Array.from({ length: 41 }, () => allowKitsu('1.2.3.4', t));
+    expect(results.slice(0, 40).every(Boolean)).toBe(true);
+    expect(results[40]).toBe(false);
+    expect(allowKitsu('5.6.7.8', t)).toBe(true); // another visitor is not held back
+    expect(allowKitsu('1.2.3.4', t + 61000)).toBe(true); // a minute later it is open again
+    forgetAsked();
+  });
+  it('does not call Kitsu at all when the limit is used up', async () => {
+    const { allowKitsu, forgetAsked } = await import('../server/links.js');
+    forgetAsked();
+    for (let i = 0; i < 40; i++) allowKitsu('9.9.9.9');
+    let called = 0;
+    const request = new Request('https://x/api/anime?links=9253', { headers: { 'x-forwarded-for': '9.9.9.9' } });
+    const body = await (await links(new URLSearchParams({ links: '9253' }), {}, async () => { called++; throw new Error('no'); }, request)).json();
+    expect(called).toBe(0);
+    expect(body).toEqual({ links: {}, missing: ['9253'] });
+    forgetAsked();
+  });
+});

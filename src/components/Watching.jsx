@@ -107,11 +107,22 @@ export function Tracker({ item, onEdit, onFinished }) {
 }
 
 /** Shows being watched, with their progress and milestones. */
-export default function Watching({ list, parts = {}, onEdit, onDetails, onFinished }) {
+export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDetails, onFinished }) {
   const shows = Object.values(list.items).filter((i) => i.status === 'watching')
     .sort((a, b) => (b.progress ?? 0) / (b.episodes || 1e4) - (a.progress ?? 0) / (a.episodes || 1e4) || a.title.localeCompare(b.title));
   const ids = shows.map((s) => s.id);
   const [airing, setAiring] = useState({});
+  const [open, setOpen] = useState({}); // series whose other watched seasons are shown too
+  // With one card per series, seasons being watched together share a card; the others fold under it.
+  const stacks = [];
+  const at = new Map();
+  for (const item of shows) {
+    const key = seriesOf[item.id];
+    if (key && at.has(key)) { at.get(key).rest.push(item); continue; }
+    const stack = { key, item, rest: [] };
+    stacks.push(stack);
+    if (key) at.set(key, stack);
+  }
   useEffect(() => {
     if (!ids.length) return undefined;
     let live = true;
@@ -124,7 +135,15 @@ export default function Watching({ list, parts = {}, onEdit, onDetails, onFinish
       <h2>Currently watching <span className="muted">{shows.length}</span></h2>
       {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
       <div className="watch-strip">
-        {shows.map((item) => <WatchCard key={item.id} item={item} airing={airing[item.id]} parts={parts[item.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />)}
+        {stacks.flatMap(({ key, item, rest }) => {
+          const card = (s) => <WatchCard key={s.id} item={s} airing={airing[s.id]} parts={parts[s.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />;
+          const more = rest.length ? (
+            <button key={`${item.id}-more`} className="watch-more" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
+              {open[key] ? 'Hide' : `Also watching ${rest.length} more season${rest.length > 1 ? 's' : ''} of ${item.title}`}
+            </button>
+          ) : null;
+          return [card(item), ...(open[key] ? rest.map(card) : []), more].filter(Boolean);
+        })}
       </div>
     </section>
   );

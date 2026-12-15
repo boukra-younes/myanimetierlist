@@ -930,3 +930,19 @@ button.bad { border-color: var(--danger); background: color-mix(in srgb, var(--d
 .watch-cover { position: relative; }
 .watch-cover .parts-count { position: absolute; top: 4px; left: 4px; display: inline-flex; align-items: center; gap: 3px; font-size: .65rem; font-weight: 600; background: var(--brand); color: var(--on-brand); border-radius: var(--pill); padding: 0 6px; }
 .watch-cover .parts-count svg { width: .8em; height: .8em; }
+
+/* seasons of one series being watched together fold under one card */
+.watch-more { flex: 0 0 auto; align-self: stretch; max-width: 150px; font-size: .8rem; text-align: left; white-space: normal; }
+
+/* On a phone the cards are too narrow for the word ("Wa.."): a dot in the status colour stands for it. */
+@media (max-width: 600px) {
+  .card .status { width: 12px; height: 12px; padding: 0; border-radius: 50%; background: var(--st-plan_to_watch); border: 2px solid rgb(0 0 0 / .6); box-sizing: content-box; }
+  .card .status.s-watching { background: var(--st-watching); }
+  .card .status.s-on_hold { background: var(--st-on_hold); }
+  .card .status.s-dropped { background: var(--st-dropped); }
+  .card .status .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .card:has(.parts) .status, .card:has(.twin-badge) .status { top: 22px; }
+}
+
+.sequel-notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.sequel-notice p { margin: 0; }

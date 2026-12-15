@@ -17,5 +17,5 @@ export function useSeries(ids, enabled, same) {
   }, [key]);
   const sameKey = JSON.stringify(same ?? []);
   const series = useMemo(() => (key && state.records ? buildSeries(state.records, key.split(','), JSON.parse(sameKey)) : null), [key, state.records, sameKey]);
-  return { series, busy: enabled ? state.busy : '', error: enabled ? state.error : '' };
+  return { series, records: key ? state.records : null, busy: enabled ? state.busy : '', error: enabled ? state.error : '' };
 }
