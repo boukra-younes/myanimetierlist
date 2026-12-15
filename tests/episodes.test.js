@@ -146,3 +146,19 @@ describe('English names from AniList streaming listings', () => {
     expect((await anilistTitles([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
   });
 });
+
+describe('long series', () => {
+  it('reads every page of episodes, not just the first thousand', async () => {
+    const all = Array.from({ length: 2300 }, (_, i) => ({ season: 1, episode: i + 1, imdb: `t${i}`, title: `E${i + 1}`, rating: 8, votes: 1 }));
+    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+    const fake = async (url) => {
+      const u = new URL(url);
+      const table = u.pathname.split('/').pop();
+      if (table !== 'imdb_episodes') return new Response(JSON.stringify(table === 'mal_imdb' ? (url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }]) : []), { status: 200 });
+      const at = Number(u.searchParams.get('offset') ?? 0);
+      return new Response(JSON.stringify(all.slice(at, at + Math.min(1000, Number(u.searchParams.get('limit'))))), { status: 200 });
+    };
+    const body = await (await episodes(new Request('https://x/api/episodes?id=21'), env, fake)).json();
+    expect(body.episodes).toHaveLength(2300);
+  });
+});

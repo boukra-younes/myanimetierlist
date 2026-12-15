@@ -71,7 +71,13 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const [link] = await get(`mal_imdb?mal_id=eq.${id}&select=imdb,season`);
     if (!link) return json({ found: false }, 200, cache);
     const [series] = await get(`imdb_series?imdb=eq.${link.imdb}&select=title,updated_at`);
-    const rows = await get(`imdb_episodes?parent=eq.${link.imdb}&select=season,episode,imdb,title,rating,votes&order=season.asc,episode.asc&limit=5000`);
+    // The database answers at most 1000 rows at a time, and long series have more (One Piece has over 1100).
+    const rows = [];
+    for (let at = 0; at < 10000; at += 1000) {
+      const part = await get(`imdb_episodes?parent=eq.${link.imdb}&select=season,episode,imdb,title,rating,votes&order=season.asc,episode.asc&limit=1000&offset=${at}`);
+      rows.push(...part);
+      if (part.length < 1000) break;
+    }
     // English names from Jikan for this entry (and the other seasons IMDb lumps into the same series), within a time limit.
     const until = Date.now() + 6500;
     const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
