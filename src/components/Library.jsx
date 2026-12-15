@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { download } from '../lib/download.js';
 import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap, toCSV } from '../lib/filters.js';
@@ -102,10 +102,12 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
       .map((w) => ({ ...extra[w.id], ...w, addedAt: w.at, status: 'plan_to_watch', score: 0, planned: true }));
     return { ...board, items: { ...board.items, ...Object.fromEntries(planned.map((p) => [p.id, p])) }, pool: [...board.pool, ...planned.map((p) => p.id)] };
   }, [board, watchlist, extra]);
-  const all = Object.values(list.items);
-  const shown = filterItems(list, query, filters, sort, reverse);
-  const tierOf = tierOfMap(list);
-  const { genres, years, formats, studios } = facets(list);
+  // Sorting and filtering thousands of shows is not redone for a checkbox or the next page; typing stays ahead of the results.
+  const all = useMemo(() => Object.values(list.items), [list]);
+  const deferredQuery = useDeferredValue(query);
+  const shown = useMemo(() => filterItems(list, deferredQuery, filters, sort, reverse), [list, deferredQuery, filters, sort, reverse]);
+  const tierOf = useMemo(() => tierOfMap(list), [list]);
+  const { genres, years, formats, studios } = useMemo(() => facets(list), [list]);
   const selected = [...checked].filter((id) => list.items[id]);
   const onBoard = selected.filter((id) => board.items[id]);
   const plannedSelected = selected.filter((id) => !board.items[id]);

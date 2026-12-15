@@ -107,7 +107,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
     <>
     <Dialog title={title} onClose={onClose} className="full details-dialog">
       <div className={`d-hero${data?.banner ? ' has-banner' : ''}`}>
-        {backdrop && <img className="d-backdrop" src={backdrop} alt="" aria-hidden="true" />}
+        {backdrop && <img className="d-backdrop" src={backdrop} alt="" aria-hidden="true" decoding="async" />}
         {trail.length > 1 && <button className="d-back" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
         <div className="d-head">
           <div className="d-poster"><Cover item={{ ...show, title }} /></div>

@@ -134,7 +134,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
   const unscored = items.filter((i) => i.status === 'completed' && !i.score).length;
   const year = new Date().getFullYear();
   const goalsSet = !!parseGoals(pref.get('goals'), year);
-  const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   const todo = [
     !items.length && ['Your list is empty', 'Bring in the shows you have watched.', 'Open the editor', () => onGo('editor')],
     stale.length > 0 && [`${stale.length} not moved in 60 days`, `${stale[0].title}${stale.length > 1 ? ` and ${stale.length - 1} more` : ''} still say Watching.`, 'Review them', () => onDrill({ status: 'watching' })],
