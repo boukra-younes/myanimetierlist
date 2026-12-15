@@ -69,3 +69,21 @@ describe('stories that continue through an alternative version', () => {
     expect(found.extras.map((c) => c.show.id).sort()).toEqual(['5']);
   });
 });
+
+describe('alternative versions whose own links are not known yet', () => {
+  it('asks for them before deciding, so a story carried on through one is not missed', async () => {
+    const show = (id, format = 'TV') => ({ id, title: id, format, year: 2000 + Number(id), airing: 'FINISHED' });
+    const rel = (type, id, format) => ({ type, show: show(id, format) });
+    const table = {
+      1: [rel('SEQUEL', '2', 'OVA'), rel('ALTERNATIVE', '3', 'OVA')],
+      2: [rel('PREQUEL', '1')],
+      3: [rel('ALTERNATIVE', '1'), rel('SEQUEL', '4')],
+      4: [rel('PREQUEL', '3', 'OVA')],
+    };
+    const asked = [];
+    // Like the database: answers only for the shows asked about, never for their neighbours.
+    const found = await franchise('1', async (ids) => { asked.push(ids); return ids.map((id) => ({ id, relations: table[id] ?? [] })); });
+    expect(found.main.map((s) => s.id)).toEqual(['4']);
+    expect(asked.flat()).toContain('3');
+  });
+});

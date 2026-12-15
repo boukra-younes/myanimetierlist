@@ -19,6 +19,9 @@ export async function franchise(rootId, fetchLevel) {
     const missing = level.filter((id) => !known.has(id));
     if (missing.length) for (const media of await fetchLevel(missing)) known.set(media.id, media);
     for (const media of level.map((id) => known.get(id)).filter(Boolean)) {
+      // To tell whether an alternative version carries the story on, its own links must be known.
+      const probe = hasStory(media) ? media.relations.filter((r) => r.type === 'ALTERNATIVE' && !known.has(r.show.id)).map((r) => r.show.id) : [];
+      if (probe.length) for (const m of await fetchLevel([...new Set(probe)])) known.set(m.id, m);
       for (const { type, show } of media.relations) {
         if (show.id === rootId) continue;
         // An alternative version that is part of a story of its own, reached from a show that is too, carries the

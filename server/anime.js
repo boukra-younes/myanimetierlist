@@ -1,4 +1,5 @@
 import { json } from './http.js';
+import { graph } from './graph.js';
 import { links } from './links.js';
 
 const RANKINGS = ['all', 'airing', 'upcoming', 'tv', 'movie', 'ova', 'special', 'bypopularity', 'favorite'];
@@ -47,6 +48,7 @@ export async function anime(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   if (params.has('ranking') || params.has('q')) return browse(params, env, fetchImpl);
   if (params.has('links')) return links(params, env, fetchImpl, request);
+  if (params.has('graph') || params.has('related')) return graph(request, env, fetchImpl);
   const id = params.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'invalid id' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);

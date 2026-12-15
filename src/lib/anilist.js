@@ -1,6 +1,7 @@
 // All AniList requests share one queue, at most 30 a minute.
 import { followsOf } from './swipeDeck.js';
 import { cached, readMany, writeMany } from './cache.js';
+import { englishName } from '../../shared/animeCard.js';
 
 const GAP = 2000;
 const waiting = [];
@@ -73,10 +74,7 @@ export function versionsOf(m) {
 
 export const plain = (html) => (html ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim();
 
-// Unreleased and obscure shows often have no official English title, only an alternative name.
-// Plain Latin text with an English word in it, so French or Spanish names are not picked.
-export const englishName = (m) => m.title?.english
-  || (m.synonyms ?? []).find((s) => /^[\x20-\x7e]+$/.test(s) && /\b(the|of|where|with|and|my|your)\b/i.test(s));
+export { englishName };
 
 /** AniList media -> the shape the app uses. Unknown values are left out, never invented. */
 export function toShow(m) {
@@ -198,8 +196,54 @@ export async function otherLinks(ids) {
 // direct neighbours come back complete. Anything further is asked for again.
 const NEAR = `relations{edges{relationType node{type ${CARD} relations{edges{relationType node{type ${CARD}}}}}}}`;
 
+// ---- this app's own database of relations (see server/graph.js) ----
+// Asked before AniList; whatever it could not answer is asked of AniList directly, as before.
+const TYPE = /^[A-Z_]{3,24}$/;
+const MAL_ID = /^\d{1,8}$/;
+const FORMAT = /^[A-Z_]{2,16}$/;
+
+/** { id: { f, e, k } } for the shows the database answered. */
+export async function databaseGraph(ids) {
+  const out = new Map();
+  try {
+    const res = await fetch(`/api/anime?graph=${ids.join(',')}`);
+    if (!res.ok) return out;
+    for (const [id, rec] of Object.entries((await res.json()).g ?? {})) {
+      if (!MAL_ID.test(id) || !Array.isArray(rec?.e) || (rec.f != null && !FORMAT.test(rec.f))) continue;
+      const e = rec.e.filter((x) => Array.isArray(x) && TYPE.test(x[0]) && MAL_ID.test(String(x[1])) && (x[2] == null || FORMAT.test(x[2]))).map(([t, o, f]) => [t, String(o), f ?? null]);
+      out.set(id, { f: rec.f ?? null, e, k: true });
+    }
+  } catch { /* AniList directly */ }
+  return out;
+}
+
+const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));
+
+/** The database's answer in the shape getRelations returns, for the shows it could answer. */
+export async function databaseRelations(ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 10) {
+    try {
+      const res = await fetch(`/api/anime?related=${ids.slice(i, i + 10).join(',')}`);
+      if (!res.ok) continue;
+      for (const r of (await res.json()).r ?? []) {
+        if (!MAL_ID.test(String(r?.id)) || !Array.isArray(r.relations)) continue;
+        out.set(String(r.id), { id: String(r.id), relations: r.relations.filter((x) => TYPE.test(x?.type) && showOk(x.show)).map((x) => ({ type: x.type, show: x.show })) });
+      }
+    } catch { /* AniList directly */ }
+  }
+  return out;
+}
+
 /** For each id and its neighbours, [{ id, relations: [{ type, show }] }]. */
-export const getRelations = (ids) => cached(`relations5:${[...ids].sort().join(',')}`, DAY, async () => {
+export const getRelations = (ids) => cached(`relations6:${[...ids].sort().join(',')}`, DAY, async () => {
+  const known = await databaseRelations(ids.map(String));
+  const rest = ids.map(String).filter((id) => !known.has(id));
+  if (!rest.length) return [...known.values()];
+  return [...known.values(), ...(await directRelations(rest))];
+});
+
+async function directRelations(ids) {
   const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal ${NEAR}}}}`, { ids: ids.map(Number) }, true);
   const found = new Map();
   const record = (m) => {
@@ -232,7 +276,7 @@ export const getRelations = (ids) => cached(`relations5:${[...ids].sort().join('
     for (const [entry, type, other] of adds) if (shows.has(other)) entry.relations.push({ type, show: shows.get(other) });
   }
   return [...found.values()];
-});
+}
 
 const searchPage = (text, page) => cached(`search:${text.toLowerCase()}:${page}`, DAY, async () => {
   const data = await anilist(`query($q:String,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(search:$q,type:ANIME,isAdult:false,sort:SEARCH_MATCH){${CARD} description(asHtml:false)}}}`, { q: text, p: page });
@@ -296,7 +340,8 @@ export async function getSeriesRecords(ids, onProgress = () => {}, onLater) {
   const record = (m) => ({ f: m.format ?? null, e: (m.relations?.edges ?? []).filter((e) => e.node?.type === 'ANIME' && e.node.idMal).map((e) => [e.relationType, String(e.node.idMal), e.node.format ?? null]) });
   const asked = new Set();
   let level = [...new Set(ids.map(String))];
-  for (let round = 0; level.length && round < 4; round++) {
+  let own = false; // the database answered: its records come one show at a time, so the walk may go further
+  for (let round = 0; level.length && round < (own ? 8 : 4); round++) {
     level.forEach((id) => asked.add(id));
     const touched = [...level];
     const unknown = level.filter((id) => !seriesMemo.has(id));
@@ -305,8 +350,12 @@ export async function getSeriesRecords(ids, onProgress = () => {}, onLater) {
     const ask = unknown.filter((id) => !seriesMemo.has(id));
     const fresh = [];
     for (let i = 0; i < ask.length; i += 50) {
-      const batch = ask.slice(i, i + 50);
+      const asked50 = ask.slice(i, i + 50);
       if (round === 0) onProgress(Math.min(i + 50, ask.length), ask.length);
+      const answered = await databaseGraph(asked50);
+      for (const [id, rec] of answered) { seriesMemo.set(id, rec); fresh.push(id); own = true; }
+      const batch = asked50.filter((id) => !answered.has(id));
+      if (!batch.length) continue;
       const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format relations{edges{${STEP} relations{edges{${STEP}}}}}}}}}}`, { ids: batch.map(Number) }, true); // urgent: someone is waiting on the grouping
       for (const m of data.Page.media) {
         if (!m.idMal) continue;
