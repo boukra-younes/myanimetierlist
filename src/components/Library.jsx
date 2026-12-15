@@ -25,7 +25,7 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
         {item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
         <span className={`tier-badge${tierColor ? '' : ' none'}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
       </button>
- {!item.planned && <button className="entry-remove" disabled={!!locked} title={locked ? 'Unlock its tier first' : 'Remove from your list'} aria-label={`Remove ${item.title} from your list`} onClick={() => onRemove(item)}><Icon name="x" /></button>}
+ {item.planned && <button className="entry-remove" disabled={!!locked} title={locked ? 'Unlock its tier first' : 'Remove from your list'} aria-label={`Remove ${item.title} from your list`} onClick={() => onRemove(item)}><Icon name="x" /></button>}
       <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
       <div className="info">
         <strong className="name" title={item.title}>{item.title}</strong>
@@ -34,7 +34,6 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
           {item.planned ? (
             <>
               <SeenIt onPick={(status) => onAdd({ id: item.id, title: item.title, img: item.img, format: item.format, year: item.year, en: true }, status)} />
-              <button onClick={() => onLater(item)}>Remove</button>
             </>
           ) : (
             <>

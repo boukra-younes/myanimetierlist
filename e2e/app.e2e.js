@@ -309,7 +309,8 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   const planned = page.locator('.library .entry');
   await expect(planned).toHaveCount(1);
   await expect(planned).toContainText('Season Two');
-  await planned.getByRole('button', { name: 'Remove' }).click();
+  await planned.getByRole('button', { name: /^Remove .* from your list$/ }).click();
+  await page.getByRole('dialog', { name: /^Remove “/ }).getByRole('button', { name: 'Remove from list' }).click();
   await expect(planned).toHaveCount(0);
 });
 
@@ -439,7 +440,8 @@ test('removing a saved show asks about its sequels', async ({ page }) => {
   await nav(page, 'Library');
   await page.getByRole('button', { name: /^Plan to Watch/ }).click();
   const saved = page.locator('.library .entry');
-  await saved.filter({ hasText: 'Saga 8001' }).getByRole('button', { name: 'Remove' }).click();
+  await saved.filter({ hasText: 'Saga 8001' }).getByRole('button', { name: /^Remove .* from your list$/ }).click();
+  await page.getByRole('dialog', { name: 'Remove “Saga 8001”?' }).getByRole('button', { name: 'Remove from list' }).click();
   const dialog = page.getByRole('dialog', { name: 'Also remove from “Saga 8001”?' });
   await expect(dialog.getByRole('checkbox')).toHaveCount(2, { timeout: 15_000 });
   await dialog.getByRole('checkbox', { name: /Saga 8000/ }).uncheck();
@@ -765,26 +767,30 @@ test('alternative versions: the review in Settings lists the pairs AniList names
   await expect(dialog.getByText('Counts as one', { exact: true })).toHaveCount(0);
 });
 
-test('remove: from the Library card and from the details, each after a confirmation; undo brings it back', async ({ page }) => {
-  await seed(page, workspace(12));
+test('remove: only Plan to Watch cards have the corner button, with a confirmation; the details can remove a listed show', async ({ page }) => {
+  const ws = workspace(12);
+  ws.watchlist['8000'] = { id: '8000', title: 'Saga 8000', at: 1, en: true };
+  await seed(page, ws);
   await page.goto('/');
   await nav(page, 'Library');
-  const entry = page.locator('.library .entry').filter({ hasText: 'Show 3' }).first();
-  await entry.getByRole('button', { name: 'Remove Show 3 from your list' }).click();
-  const confirm = page.getByRole('dialog', { name: 'Remove “Show 3”?' });
-  await expect(confirm).toContainText('stays on your MyAnimeList');
+  // Watched shows have no corner button.
+  await expect(page.locator('.library .entry').filter({ hasText: 'Show 3' }).first()).toBeVisible();
+  await expect(page.locator('.library .entry:not(:has-text("Saga")) .entry-remove')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Plan to Watch/ }).click();
+  const entry = page.locator('.library .entry').filter({ hasText: 'Saga 8000' });
+  await entry.getByRole('button', { name: 'Remove Saga 8000 from your list' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Remove “Saga 8000”?' });
+  await expect(confirm).toContainText('from your MyAnimeList');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(entry).toBeVisible();
-  await entry.getByRole('button', { name: 'Remove Show 3 from your list' }).click();
+  await entry.getByRole('button', { name: 'Remove Saga 8000 from your list' }).click();
   await confirm.getByRole('button', { name: 'Remove from list' }).click();
-  await expect(page.locator('.library .entry').filter({ hasText: 'Show 3' })).toHaveCount(0);
+  await expect(page.locator('.library .entry').filter({ hasText: 'Saga 8000' })).toHaveCount(0);
 
   await nav(page, 'Editor');
   await page.getByRole('button', { name: /^Show 4,/ }).click();
-  const details = page.getByRole('dialog', { name: 'Show 4' });
-  await details.getByRole('button', { name: 'Remove from list' }).click();
-  const ask = page.getByRole('dialog', { name: 'Remove “Show 4” from your list?' });
-  await ask.getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('dialog', { name: 'Show 4' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('dialog', { name: 'Remove “Show 4” from your list?' }).getByRole('button', { name: 'Remove from list' }).click();
   await expect(page.getByRole('button', { name: /^Show 4,/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: /^Show 4,/ })).toHaveCount(1);
