@@ -76,23 +76,3 @@ export function replay(format, ids, log) {
   out.push(last[0]);
   return done(second[0]);
 }
-
-/** Puts shows joined by sequel or prequel links together. Returns arrays of ids, in the order first met. */
-export function groupSeries(ids, links) {
-  const parent = new Map();
-  const find = (id) => {
-    const up = parent.get(id) ?? id;
-    if (up === id) return id;
-    const top = find(up);
-    parent.set(id, top);
-    return top;
-  };
-  for (const [a, b] of links) parent.set(find(a), find(b));
-  const groups = new Map();
-  for (const id of ids) {
-    const key = find(id);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(id);
-  }
-  return [...groups.values()];
-}
