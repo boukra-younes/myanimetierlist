@@ -53,5 +53,7 @@ describe('seasons and details', () => {
     expect((await anime(req('1'), {})).status).toBe(503);
     const res = await anime(req('1'), { MAL_CLIENT_ID: 'k' }, async () => Response.json({ mean: 8, rank: 2, num_list_users: 3 }));
     expect(await res.json()).toEqual({ mean: 8, rank: 2, members: 3 });
+    const longer = await anime(req('1'), { MAL_CLIENT_ID: 'k' }, async () => Response.json({ mean: 8, rank: 2, num_list_users: 3, average_episode_duration: 1410, num_episodes: 24 }));
+    expect(await longer.json()).toEqual({ mean: 8, rank: 2, members: 3, duration: 24, episodes: 24 });
   });
 });

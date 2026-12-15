@@ -10,7 +10,7 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 export const media = (id, extra = {}) => ({
   type: 'ANIME', idMal: id, title: { romaji: `Show ${id}` }, synonyms: [], coverImage: null, format: 'TV', episodes: 12, status: 'FINISHED',
   season: 'FALL', seasonYear: 2025, genres: ['Action'], tags: [], averageScore: 80, popularity: 10000 - (id % 1000), studios: { nodes: [{ name: 'Studio' }] },
-  description: 'Text', relations: { edges: [] }, recommendations: { nodes: [] }, ...extra,
+  description: 'Text', duration: 24, relations: { edges: [] }, recommendations: { nodes: [] }, ...extra,
 });
 
 /** A workspace with `count` shows spread over the tiers, some left unranked. */

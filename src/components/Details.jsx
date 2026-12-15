@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { getDetails, getMalFacts, toItem } from '../lib/anilist.js';
+import { getAiring, getDetails, getMalFacts, getRelations, toItem } from '../lib/anilist.js';
+import { bingeOf, formatBinge, optionalContent } from '../lib/binge.js';
 import { locationOf } from '../lib/tierState.js';
 import { twinsOf } from '../lib/same.js';
 import { Cover } from './AnimeCard.jsx';
@@ -56,6 +57,23 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
     return () => { live = false; };
   }, [id, attempt]);
 
+  // Side material next to this show (from our own database of relations) and, for a show still airing, how many episodes are out.
+  const [near, setNear] = useState(null);
+  const [aired, setAired] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setNear(null);
+    getRelations([id]).then((found) => live && setNear(found.find((r) => r.id === id)?.relations ?? []), () => live && setNear([]));
+    return () => { live = false; };
+  }, [id]);
+  const airing = info.data?.id === id ? info.data.airing : null;
+  useEffect(() => {
+    let live = true;
+    setAired(null);
+    if (airing && airing !== 'FINISHED') getAiring([id]).then((a) => live && setAired(a[id]?.next ? a[id].next.episode - 1 : null), () => {});
+    return () => { live = false; };
+  }, [id, airing]);
+
   const item = list.items[id];
   const data = info.data?.id === id ? info.data : null;
   const show = { ...data, ...item, img: item?.img ?? data?.img };
@@ -73,6 +91,17 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
   const onList = item || watchlist[id];
   const alternatives = data?.relations.filter((r) => r.type === 'ALTERNATIVE') ?? [];
 
+  // Binge time: the episodes of this show, and with the side material saved in Plan to Watch. MyAnimeList's length stands in
+  // when AniList has none.
+  const bingeEpisodes = data?.episodes ?? item?.episodes ?? mal?.episodes;
+  const bingeLength = data?.duration ?? mal?.duration;
+  const binge = bingeOf({ episodes: bingeEpisodes, duration: bingeLength, aired });
+  const onPlan = (sid) => list.items[sid]?.status === 'plan_to_watch' || !!watchlist[sid];
+  const optional = binge && near ? optionalContent(near, onPlan) : null;
+  const progress = item?.status === 'watching' ? item.progress ?? 0 : 0;
+  const left = binge && !binge.partial && progress > 0 && progress < binge.episodes ? (binge.episodes - progress) * binge.perEpisode : 0;
+  const bingeNote = `${binge?.episodes} ${binge?.episodes === 1 ? 'episode' : 'episodes'} × ${binge?.perEpisode} min${binge?.partial ? ', the episodes aired so far' : ''}`;
+
   const lockedHere = !!here && !!list.tiers.find((t) => t.id === here)?.locked;
   return (
     <>
@@ -85,6 +114,20 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
           <div className="d-ident">
             {kicker.length > 0 && <p className="d-kicker">{kicker.join(' · ')}</p>}
             <p className="d-title" aria-hidden="true">{title}</p>
+            {binge && (
+              <div className="d-binge" role="group" aria-label="Binge time">
+                <span className="binge" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
+                  <Icon name="sofa" /> {formatBinge(binge.minutes)}{binge.partial && <small> so far</small>}
+                </span>
+                {optional?.items.length > 0 && (
+                  <span className="binge plus" aria-label={`Binge time with ${optional.items.length} optional: ${formatBinge(binge.minutes + optional.minutes)}`}
+                    title={`With what you saved in Plan to Watch: ${optional.items.map(({ show, binge: b }) => `${show.title} (${words(show.format)}, ${b.episodes} ${b.episodes === 1 ? 'episode' : 'episodes'} × ${b.perEpisode} min)`).join('; ')}${optional.unknown.length ? `. Length unknown, not counted: ${optional.unknown.map((s) => s.title).join(', ')}` : ''}`}>
+                    <Icon name="sofa" /> {formatBinge(binge.minutes + optional.minutes)} <small>with {optional.items.length} optional</small>
+                  </span>
+                )}
+                {left > 0 && <span className="binge left" title={`Episode ${progress} of ${binge.episodes} watched`}>{formatBinge(left)} left</span>}
+              </div>
+            )}
             {data?.altTitles?.length > 0 && <p className="d-alt">{data.altTitles.slice(0, 3).join(' · ')}</p>}
             <div className="d-stats">
               <Stat label="MAL score" icon="star" value={malValue(mal?.mean)} />

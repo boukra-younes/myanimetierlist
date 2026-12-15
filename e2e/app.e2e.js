@@ -726,6 +726,41 @@ test('sequels of finished shows: choose which to save, skip the rest, and the sk
   await expect(page.getByRole('region', { name: 'New sequels' })).toHaveCount(0);
 });
 
+test('details: binge time next to the name, and with the optional content saved in Plan to Watch', async ({ page }) => {
+  const ws = workspace(3);
+  ws.watchlist['20'] = { id: '20', title: 'Show 20 OVA', at: 1, en: true };
+  const list = Object.values(ws.lists)[0];
+  Object.assign(list.items['2'], { status: 'watching', progress: 5, episodes: 12 });
+  await seed(page, ws);
+  const near = (type, idMal, format, extra = {}) => ({ relationType: type, node: media(idMal, { format, title: { romaji: `Show ${idMal}` }, ...extra, relations: { edges: [] } }) });
+  const edges = {
+    1: [near('SIDE_STORY', 20, 'OVA', { episodes: 2, duration: 30 }), near('SIDE_STORY', 21, 'OVA', { episodes: 1, duration: 30 }), near('SEQUEL', 2, 'TV')],
+    2: [near('SIDE_STORY', 21, 'OVA', { episodes: 1, duration: 30 })],
+  };
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    if (query.includes('Media(idMal')) return r.fulfill({ json: { data: { Media: media(variables.id, { episodes: 12, duration: 24, relations: { edges: edges[variables.id] ?? [] } }) } } });
+    const found = (variables.ids ?? []).map((id) => media(id, { episodes: 12, duration: 24, relations: { edges: edges[id] ?? [] } }));
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Show 1,/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Show 1' });
+  // 12 episodes of 24 minutes; the saved OVA (2 x 30) adds an hour. The OVA that is not saved does not count.
+  await expect(dialog.getByLabel('Binge time 4h 48m')).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByLabel('Binge time with 1 optional: 5h 48m')).toBeVisible();
+  await expect(dialog.getByLabel('Binge time 4h 48m')).toHaveAttribute('title', '12 episodes × 24 min');
+  await expect(dialog.locator('.binge.left')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // A show being watched also says how long is left; with nothing saved next to it there is just one badge.
+  await page.getByRole('button', { name: /^Show 2,/ }).click();
+  const second = page.getByRole('dialog', { name: 'Show 2' });
+  await expect(second.getByLabel('Binge time 4h 48m')).toBeVisible({ timeout: 15_000 });
+  await expect(second.locator('.binge.left')).toHaveText('2h 48m left'); // 7 episodes of 24 minutes
+  await expect(second.locator('.binge.plus')).toHaveCount(0);
+});
+
 test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
   const items = [
     { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },

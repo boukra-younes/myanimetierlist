@@ -8,7 +8,7 @@ export const englishName = (m) => m.title?.english
   || (m.synonyms ?? []).find((s) => /^[\x20-\x7e]+$/.test(s) && /\b(the|of|where|with|and|my|your)\b/i.test(s));
 
 /** AniList fields a card is built from. */
-export const CARD_FIELDS = 'idMal title{romaji english} synonyms coverImage{large} format status episodes seasonYear startDate{year} genres averageScore popularity studios(isMain:true){nodes{name}}';
+export const CARD_FIELDS = 'idMal title{romaji english} synonyms coverImage{large} format status episodes duration seasonYear startDate{year} genres averageScore popularity studios(isMain:true){nodes{name}}';
 
 /** AniList media -> card, or null when it has no MyAnimeList id. Unknown values are left out. */
 export function toCard(m) {
@@ -25,6 +25,7 @@ export function toCard(m) {
   if (typeof img === 'string' && img.startsWith('https://') && img.length <= 300) card.img = img;
   set('format', m.format);
   set('episodes', m.episodes);
+  card.duration = m.duration > 0 ? m.duration : null; // minutes per episode; always present, so a card saved before it existed is recognised
   set('airing', m.status);
   set('year', m.seasonYear ?? m.startDate?.year);
   set('anilistScore', m.averageScore);

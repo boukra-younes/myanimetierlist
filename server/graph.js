@@ -196,7 +196,7 @@ export async function cardsFor(ids, ctx) {
   if (db && unknown.length) {
     try {
       for (const row of await db.read('anime_cards', unknown, 'mal_id,st,card,fetched_at')) {
-        if (isFresh(row, cardTtl, now)) out.set(String(row.mal_id), row.card); else stale.set(String(row.mal_id), row.card);
+        if (isFresh(row, cardTtl, now) && 'duration' in row.card) out.set(String(row.mal_id), row.card); else stale.set(String(row.mal_id), row.card);
       }
     } catch { /* straight to AniList */ }
   }

@@ -957,3 +957,10 @@ button.bad { border-color: var(--danger); background: color-mix(in srgb, var(--d
 .seq-group ul { display: grid; gap: 8px; }
 .dialog-body .seq-head, .dialog-body .seq-item label { display: flex; margin: 0; }
 .dialog-body .seq-head input, .dialog-body .seq-item label input { display: inline-block; width: auto; flex: none; margin: 0; padding: 0; }
+
+/* binge time next to the name */
+.d-binge { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
+.binge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; border-radius: var(--pill); padding: 4px 12px 4px 9px; background: var(--raised); color: inherit; cursor: help; }
+.binge small { font-weight: 500; opacity: .75; }
+.binge.plus { background: color-mix(in srgb, var(--brand) 12%, var(--raised)); }
+.binge.left { background: transparent; border: 1px solid var(--line); font-weight: 600; padding-left: 12px; }

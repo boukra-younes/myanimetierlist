@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { allowFetch, cardTtl, forgetStarted, graph, graphTtl, mergeEdges, readAniList } from '../server/graph.js';
 import { toCard } from '../shared/animeCard.js';
 
-const media = (id, extra = {}) => ({ idMal: id, title: { romaji: `Show ${id}`, english: `English ${id}` }, synonyms: ['x'], coverImage: { large: `https://img/${id}.jpg` }, format: 'TV', status: 'FINISHED', episodes: 12, seasonYear: 2010 + id, genres: ['Action', 'Drama'], averageScore: 80, popularity: 1000, studios: { nodes: [{ name: 'Studio' }] }, ...extra });
+const media = (id, extra = {}) => ({ duration: 24, idMal: id, title: { romaji: `Show ${id}`, english: `English ${id}` }, synonyms: ['x'], coverImage: { large: `https://img/${id}.jpg` }, format: 'TV', status: 'FINISHED', episodes: 12, seasonYear: 2010 + id, genres: ['Action', 'Drama'], averageScore: 80, popularity: 1000, studios: { nodes: [{ name: 'Studio' }] }, ...extra });
 const edge = (relationType, node) => ({ relationType, node: { type: 'ANIME', ...node } });
 
 // 1 -> 2 -> 3 (sequels); 1 also has a shared-character link to 9 that is noise. 3 has no links in this answer (cut off).
@@ -20,7 +20,7 @@ function world({ database = true, aniListDown = false, kitsuDown = false } = {})
       if (aniListDown) return new Response('{}', { status: 500 });
       const { query, variables } = JSON.parse(init.body);
       const ids = variables.ids;
-      const all = [...aniListAnswer(), media(7, { relations: { edges: [] } })];
+      const all = [...aniListAnswer(), media(2, { relations: { edges: [] } }), media(7, { relations: { edges: [] } })];
       const pick = all.filter((m) => ids.includes(m.idMal));
       return new Response(JSON.stringify({ data: { Page: { media: query.includes('relations{edges') ? pick : pick.map(({ relations, ...m }) => m) } } }), { status: 200 });
     }
@@ -45,7 +45,7 @@ beforeEach(() => forgetStarted());
 describe('card', () => {
   it('keeps what lists need and leaves the heavy parts out', () => {
     const c = toCard({ ...media(1), description: 'long synopsis', bannerImage: 'https://b', trailer: { id: 'abc', site: 'youtube' }, tags: [{ name: 't', rank: 90 }] });
-    expect(c).toEqual({ id: '1', title: 'English 1', altTitles: ['Show 1', 'x'], genres: ['Action', 'Drama'], img: 'https://img/1.jpg', format: 'TV', episodes: 12, airing: 'FINISHED', year: 2011, anilistScore: 80, alPopularity: 1000, studio: 'Studio' });
+    expect(c).toEqual({ id: '1', title: 'English 1', altTitles: ['Show 1', 'x'], genres: ['Action', 'Drama'], img: 'https://img/1.jpg', format: 'TV', episodes: 12, duration: 24, airing: 'FINISHED', year: 2011, anilistScore: 80, alPopularity: 1000, studio: 'Studio' });
     expect(JSON.stringify(c)).not.toMatch(/synopsis|banner|trailer/);
     expect(toCard({ ...media(2), coverImage: { large: 'http://insecure/x.jpg' } }).img).toBeUndefined();
     expect(toCard({ title: {} })).toBeNull();
@@ -133,5 +133,16 @@ describe('the related endpoint', () => {
     expect(body.r).toHaveLength(1);
     expect(body.r[0].id).toBe('1');
     expect(body.r[0].relations).toEqual([{ type: 'SEQUEL', show: expect.objectContaining({ id: '2', title: 'English 2', format: 'TV', img: 'https://img/2.jpg' }) }]);
+  });
+});
+
+describe('cards saved before the length of an episode was kept', () => {
+  it('are read again from AniList instead of being trusted', async () => {
+    const w = world();
+    w.tables.anime_cards.set(2, { mal_id: 2, st: 'FINISHED', card: { id: '2', title: 'Old card' }, fetched_at: new Date().toISOString() });
+    w.tables.anime_graph.set(1, { mal_id: 1, fmt: 'TV', st: 'FINISHED', edges: [['SEQUEL', '2', 'TV']], k: true, fetched_at: new Date().toISOString() });
+    const body = await w.ask('related=1');
+    expect(body.r[0].relations[0].show).toEqual(expect.objectContaining({ id: '2', title: 'English 2', duration: 24 }));
+    expect(w.tables.anime_cards.get(2).card.duration).toBe(24);
   });
 });
