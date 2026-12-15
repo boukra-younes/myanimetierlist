@@ -71,9 +71,14 @@ function boot(user) {
 function Editor({ auth, onLogout, onSignIn }) {
   const user = auth.user;
   const [first] = useState(() => boot(user));
+  useState(() => { if (user) pref.hydrate(first.ws.prefs); }); // the account's preferences, before anything reads them
   const [lost, setLost] = useState(first.lost);
   const [state, rawDispatch] = useReducer((s, a) => storeReducer(s, a), first.ws, initState);
   const { ws } = state;
+  // While logged in, the preferences the account keeps are stored in the workspace as they change.
+  useState(() => { pref.follow(user ? (key, value) => rawDispatch({ type: 'pref', key, value }) : null); });
+  useEffect(() => () => pref.follow(null), []);
+  const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   const [view, setView] = useState('editor');
   const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
   const list = Object.values(ws.lists)[0];
@@ -101,7 +106,14 @@ function Editor({ auth, onLogout, onSignIn }) {
   // How many parts of its series are on the list, for the shows being watched.
   // Sequels of finished shows that are nowhere on the list: only told about, never added without asking.
   const [seenSequels, setSeenSequels] = useState(() => pref.get('seq-seen') ?? '');
-  const [skippedSequels, setSkippedSequels] = useState(() => { try { return JSON.parse(pref.get('seq-skip') || '[]'); } catch { return []; } }); // this device only
+  const readSkipped = () => { try { const v = JSON.parse(pref.get('seq-skip') || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
+  const [skippedSequels, setSkippedSequels] = useState(readSkipped);
+  useEffect(() => { // the account's copy arrived with other preferences
+    if (!prefEpoch) return;
+    setLibSeries(pref.get('lib-series') === '1');
+    setSeenSequels(pref.get('seq-seen') ?? '');
+    setSkippedSequels(readSkipped());
+  }, [prefEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reviewing, setReviewing] = useState(false);
   const newSequels = useMemo(
     () => (seriesRecords ? unseenSequels(list, seriesRecords, new Set([...Object.keys(ws.watchlist), ...Object.keys(ws.dismissed), ...skippedSequels])) : []),
@@ -142,12 +154,16 @@ function Editor({ auth, onLogout, onSignIn }) {
     const e = createSync({
       api: { load: api.loadRemote, save: api.saveRemote },
       getWorkspace: () => live.current.ws,
-      applyWorkspace: (next) => { live.current.ws = next; rawDispatch({ type: 'replace', ws: next }); },
+      applyWorkspace: (next) => { live.current.ws = next; rawDispatch({ type: 'replace', ws: next }); if (pref.hydrate(next.prefs)) setPrefEpoch((n) => n + 1); },
       onStatus: (status, detail) => setSync({ status, detail }),
     });
     engine.current = e;
     // Load from MyAnimeList only after the account copy has arrived, so the two don't fight.
-    e.start().then(() => setAccountReady(true));
+    e.start().then(() => {
+      setAccountReady(true);
+      // Preferences this browser has that the account has not seen yet go up now that the account's own are in.
+      for (const [key, value] of pref.unsynced(live.current.ws.prefs)) rawDispatch({ type: 'pref', key, value });
+    });
     window.addEventListener('online', e.online);
     return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); };
   }, [user]);
@@ -457,7 +473,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <AvatarMenu className="in-nav" {...account} />
       </nav>
 
-      <main>
+      <main key={prefEpoch}>
         {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
         {lost && (
           <p className="warning" role="alert">Your saved list is missing, but this device has a snapshot from {new Date(lost.at).toLocaleString()} with {lost.items} anime.{' '}

@@ -1,5 +1,5 @@
 // Workspace reducer: the tier list, its undo/redo, and the shelves.
-import { LIMITS, newId, newList, sanitizeItem, sanitizeSame, sanitizeWatch, combineLists } from '../../shared/schema.js';
+import { LIMITS, newId, newList, sanitizeItem, sanitizePrefs, sanitizeSame, sanitizeWatch, combineLists, isSyncedPref } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
 import { stamp } from './milestones.js';
 
@@ -238,6 +238,11 @@ function reduceStore(state, action, now) {
         delete deleted[prefix + id];
       }
       return { ws: { ...ws, [key]: map, deleted }, history };
+    }
+    case 'pref': { // a device preference that follows the account; never part of undo
+      if (!isSyncedPref(action.key) || typeof action.value !== 'string' || action.value.length > LIMITS.prefValue) return state;
+      if (ws.prefs?.[action.key]?.v === action.value) return state;
+      return { ws: { ...ws, prefs: sanitizePrefs({ ...ws.prefs, [action.key]: { v: action.value, t: now } }) }, history };
     }
     case 'replace': { // result of a sync merge: history survives only for unchanged lists
       const keep = Object.fromEntries(Object.entries(history).filter(([id]) => action.ws.lists[id]?.updatedAt === ws.lists[id]?.updatedAt));

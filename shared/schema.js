@@ -2,7 +2,7 @@
 export const LIMITS = {
   lists: 50, items: 5000, tiers: 30, title: 120, description: 500, itemTitle: 300, tierName: 40,
   url: 500, watchlist: 5000, dismissed: 2000, templates: 20, tombstones: 2000, activity: 4000,
-  same: 1000, sameSize: 2, workspaceBytes: 6 * 1024 * 1024, importBytes: 8 * 1024 * 1024,
+  same: 1000, sameSize: 2, prefs: 120, prefValue: 30000, prefsBytes: 300000, workspaceBytes: 6 * 1024 * 1024, importBytes: 8 * 1024 * 1024,
 };
 export const TOMBSTONE_TTL = 90 * 24 * 3600 * 1000;
 export const STATUSES = ['watching', 'completed', 'on_hold', 'dropped', 'plan_to_watch'];
@@ -11,6 +11,11 @@ export const PALETTE = ['#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '
 export const DEFAULT_TIERS = [['S', '#ff7f7f'], ['A', '#ffbf7f'], ['B', '#ffdf7f'], ['C', '#ffff7f'], ['D', '#bfff7f'], ['F', '#7fbfff']];
 export const DEFAULT_TITLE = 'My Anime Rankings';
 export const DENSITIES = ['compact', 'normal', 'comfy'];
+
+// Preferences and small personal state that follow the account instead of staying on one device.
+// A value is { v: text, t: when it was set }; the newest wins when devices merge.
+const PREF_KEY = /^(?:lib-(?:series|sort|view)|discover-view|season-view|ep-view|ep-spoilers|cup-(?:format|series|seeding)|play-game|swipe-(?:deck|ask)|swiped|skipped|champions|searches|daily|seq-(?:seen|skip)|blind-best|hl-best|ep-best|guess-best-[a-z]{1,12}|tournament:[A-Za-z0-9_-]{1,40})$/;
+export const isSyncedPref = (key) => typeof key === 'string' && PREF_KEY.test(key);
 
 export class SchemaError extends Error {}
 
@@ -31,7 +36,7 @@ export function newList(title = DEFAULT_TITLE, now = Date.now()) {
 
 export function emptyWorkspace() {
   const list = newList();
-  return { version: 2, lists: { [list.id]: list }, deleted: {}, templates: {}, watchlist: {}, dismissed: {} };
+  return { version: 2, lists: { [list.id]: list }, deleted: {}, templates: {}, watchlist: {}, dismissed: {}, prefs: {} };
 }
 
 // ---- forgiving sanitiser (old or imported data) ----
@@ -160,6 +165,21 @@ export function sanitizeSeriesTiers(raw, tiers, items) {
   return out;
 }
 
+/** Known keys only, text values of a sensible size, the newest kept when there are too many or too much. */
+export function sanitizePrefs(raw) {
+  const out = {};
+  let bytes = 0;
+  const entries = Object.entries(isObj(raw) ? raw : {})
+    .filter(([k, e]) => isSyncedPref(k) && isObj(e) && typeof e.v === 'string' && e.v.length <= LIMITS.prefValue && Number.isFinite(e.t))
+    .sort((a, b) => b[1].t - a[1].t);
+  for (const [k, e] of entries) {
+    if (Object.keys(out).length >= LIMITS.prefs || bytes + e.v.length > LIMITS.prefsBytes) continue;
+    out[k] = { v: e.v, t: e.t };
+    bytes += e.v.length;
+  }
+  return out;
+}
+
 const pickMap = (raw, max, keep) => Object.fromEntries(Object.entries(isObj(raw) ? raw : {}).filter(([k, v]) => k.length <= 45 && keep(v)).slice(0, max));
 
 export function pruneTombstones(deleted, now = Date.now()) {
@@ -220,6 +240,7 @@ export function sanitizeWorkspace(raw, now = Date.now()) {
     watchlist: Object.fromEntries(Object.entries(isObj(raw?.watchlist) ? raw.watchlist : {})
       .map(([k, v]) => [k, sanitizeWatch(v, k)]).filter(([, v]) => v).slice(0, LIMITS.watchlist)),
     dismissed: pickMap(raw?.dismissed, LIMITS.dismissed, Number.isFinite),
+    prefs: sanitizePrefs(raw?.prefs),
   };
 }
 
@@ -275,6 +296,9 @@ export function validateWorkspace(ws) {
   for (const [k, max] of [['deleted', LIMITS.tombstones], ['templates', LIMITS.templates], ['watchlist', LIMITS.watchlist], ['dismissed', LIMITS.dismissed]]) {
     need(isObj(ws[k]) && Object.keys(ws[k]).length <= max, k);
   }
+  need(ws.prefs === undefined || (isObj(ws.prefs) && Object.keys(ws.prefs).length <= LIMITS.prefs
+    && Object.entries(ws.prefs).every(([k, e]) => isSyncedPref(k) && isObj(e) && isStr(e.v, LIMITS.prefValue) && Number.isFinite(e.t))
+    && Object.values(ws.prefs).reduce((n, e) => n + e.v.length, 0) <= LIMITS.prefsBytes), 'preferences');
   for (const [id, t] of Object.entries(ws.templates)) {
     need(isObj(t) && ID.test(id) && t.id === id && isStr(t.name, LIMITS.tierName), 'template');
     need(Array.isArray(t.tiers) && t.tiers.length <= LIMITS.tiers && t.tiers.every((x) => isObj(x) && isStr(x.name, LIMITS.tierName) && COLOR.test(x.color)), 'template tiers');
@@ -311,6 +335,7 @@ export function mergeWorkspaces(a, b, now = Date.now()) {
     templates: union('templates', (id) => id),
     watchlist: union('watchlist', (id) => `w_${id}`),
     dismissed: union('dismissed', (id) => `d_${id}`),
+    prefs: Object.fromEntries(Object.entries({ ...a.prefs, ...b.prefs }).map(([k]) => [k, [a.prefs?.[k], b.prefs?.[k]].filter(Boolean).sort((x, y) => y.t - x.t)[0]])),
   }, now);
 }
 

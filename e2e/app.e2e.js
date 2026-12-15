@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import { expect, media, nav, overflow, pool, seed, test, tier, workspace } from './helpers.js';
 
 test('drag, tap, undo and persistence', async ({ page }) => {
@@ -918,4 +919,37 @@ test('logged in: removing a watched show from the details also deletes it from M
   await ask.getByRole('button', { name: 'Remove from list' }).click();
   await expect(page.getByRole('button', { name: /^Show 3,/ })).toHaveCount(0);
   await expect.poll(() => writes).toEqual([{ id: '3', remove: true, everything: true }]);
+});
+
+test('preferences follow the account: a device setting goes up, and the account\'s comes down on another device', async ({ page, browser }) => {
+  const saved = [];
+  let remote = null;
+  const wire = async (p) => {
+    await p.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+    await p.route('**/api/mal?**', (r) => r.fulfill({ json: { items: [], next: null } }));
+    await p.route('**/api/tierlist', (r) => {
+      if (r.request().method() === 'GET') return remote ? r.fulfill({ json: { rev: 3, workspace: remote } }) : r.fulfill({ status: 404, json: {} });
+      saved.push(JSON.parse(gunzipSync(r.request().postDataBuffer()).toString()).workspace); // the app sends it compressed
+      return r.fulfill({ json: { rev: 4 } });
+    });
+  };
+  // This device already had a preference of its own: it goes to the account once the account's copy is in.
+  await wire(page);
+  await page.addInitScript(() => { if (!localStorage.getItem('atl:lib-view')) localStorage.setItem('atl:lib-view', 'rows'); });
+  await page.goto('/');
+  await expect.poll(() => saved.at(-1)?.prefs?.['lib-view']?.v, { timeout: 15_000 }).toBe('rows');
+  // Changing one is saved too.
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: 'Posters' }).click();
+  await expect.poll(() => saved.at(-1)?.prefs?.['lib-view']?.v, { timeout: 15_000 }).toBe('grid');
+
+  // Another browser, with a different local value and the account's copy.
+  remote = saved.at(-1);
+  const other = await (await browser.newContext()).newPage();
+  await wire(other);
+  await other.addInitScript(() => { localStorage.setItem('atl:guest', '1'); if (!localStorage.getItem('atl:lib-view')) localStorage.setItem('atl:lib-view', 'rows'); });
+  await other.goto('/');
+  await other.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Library' }).click();
+  await expect(other.getByRole('button', { name: 'Posters' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
+  await expect.poll(() => other.evaluate(() => localStorage.getItem('atl:lib-view'))).toBe('grid');
 });
