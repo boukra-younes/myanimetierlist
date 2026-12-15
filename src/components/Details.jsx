@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDetails, getMalFacts, toItem } from '../lib/anilist.js';
 import { locationOf } from '../lib/tierState.js';
+import { twinsOf } from '../lib/same.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
@@ -9,6 +10,7 @@ import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 import EpisodeRatings from './EpisodeRatings.jsx';
 import { Timeline, Tracker } from './Watching.jsx';
+import { SameToggle } from './Alternatives.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -36,7 +38,7 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, onMove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
+export default function Details({ list, id: startId, watchlist, onMove, onSame, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -67,6 +69,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
   const tags = data ? [...data.genres, ...data.themes.filter((t) => !data.genres.includes(t))] : show.genres ?? [];
   const backdrop = data?.banner ?? show.img;
   const onList = item || watchlist[id];
+  const alternatives = data?.relations.filter((r) => r.type === 'ALTERNATIVE') ?? [];
 
   return (
     <Dialog title={title} onClose={onClose} className="full details-dialog">
@@ -149,6 +152,26 @@ export default function Details({ list, id: startId, watchlist, onMove, onPick, 
             <section className="d-card" aria-label="Genres and themes">
               <h3 className="d-label">Genres and themes</h3>
               <div className="d-tags">{tags.map((g, i) => <span key={g} className={`tag${data && i >= data.genres.length ? ' theme' : ''}`}>{g}</span>)}</div>
+            </section>
+          )}
+          {item && onSame && alternatives.length > 0 && (
+            <section className="d-card" aria-label="Alternative versions">
+              <h3 className="d-label">Alternative versions</h3>
+              <ul className="plain d-alt-list">
+                {alternatives.map((r) => (
+                  <li key={r.id}>
+                    <span className="d-rel-title">{r.title}</span>
+                    {list.items[r.id]
+                      ? (
+                        <>
+                          <span className="muted">{twinsOf(list, id).includes(r.id) ? 'Counts as one item with this show.' : [id, r.id].some((x) => twinsOf(list, x).length > 1) ? 'On your list.' : 'On your list. Same show to you?'}</span>
+                          <SameToggle list={list} a={id} b={r.id} act={onSame} />
+                        </>
+                      )
+                      : <span className="muted">Not on your list.</span>}
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
           {data?.relations.length > 0 && (

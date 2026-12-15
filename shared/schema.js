@@ -2,7 +2,7 @@
 export const LIMITS = {
   lists: 50, items: 5000, tiers: 30, title: 120, description: 500, itemTitle: 300, tierName: 40,
   url: 500, watchlist: 5000, dismissed: 2000, templates: 20, tombstones: 2000, activity: 4000,
-  workspaceBytes: 6 * 1024 * 1024, importBytes: 8 * 1024 * 1024,
+  same: 1000, sameSize: 2, workspaceBytes: 6 * 1024 * 1024, importBytes: 8 * 1024 * 1024,
 };
 export const TOMBSTONE_TTL = 90 * 24 * 3600 * 1000;
 export const STATUSES = ['watching', 'completed', 'on_hold', 'dropped', 'plan_to_watch'];
@@ -110,6 +110,7 @@ export function sanitizeList(raw, now = Date.now()) {
   if (typeof s.sync === 'boolean') settings.sync = s.sync; // keep this list filled from MyAnimeList
   if (Array.isArray(s.statuses)) settings.statuses = s.statuses.filter((x) => STATUSES.includes(x));
   if (s.series === true) settings.series = true; // one card per series on the board
+  const same = sanitizeSame(raw.same, items);
   return {
     version: 2,
     id: typeof raw.id === 'string' && ID.test(raw.id) ? raw.id : newId(),
@@ -119,12 +120,31 @@ export function sanitizeList(raw, now = Date.now()) {
     createdAt: num(raw.createdAt, now), updatedAt: num(raw.updatedAt, now),
     settings, items, pool, tiers,
     ...(isObj(raw.seriesTiers) ? { seriesTiers: sanitizeSeriesTiers(raw.seriesTiers, tiers, items) } : {}),
+    ...(same.length ? { same } : {}),
     // Shows the person removed, so loading from MyAnimeList does not bring them back.
     excluded: (Array.isArray(raw.excluded) ? raw.excluded : []).map(String).filter((id) => ID.test(id) && !items[id]).slice(-LIMITS.items),
     activity: (Array.isArray(raw.activity) ? raw.activity : [])
       .filter((e) => isObj(e) && Number.isFinite(e.t) && (e.k === 'r' || e.k === 'u' || (e.k === 'e' && Number.isInteger(e.n) && e.n > 0 && e.n <= 5000)) && ID.test(String(e.id)))
       .slice(-LIMITS.activity),
   };
+}
+
+/**
+ * Shows the person has said are the same item (a movie that remakes part of a series, an alternative version):
+ * [[id, id], ...]. They sit next to each other and share a tier. Only shows still on the list are kept.
+ */
+export function sanitizeSame(raw, items) {
+  const seen = new Set();
+  const out = [];
+  for (const group of Array.isArray(raw) ? raw : []) {
+    if (!Array.isArray(group)) continue;
+    const ids = [...new Set(group.map(String))].filter((id) => items[id] && !seen.has(id)).slice(0, LIMITS.sameSize);
+    if (ids.length < 2) continue;
+    ids.forEach((id) => seen.add(id));
+    out.push(ids);
+    if (out.length >= LIMITS.same) break;
+  }
+  return out;
 }
 
 /** Where each series sits on the one-card-per-series board: { tierId or 'pool': [member ids] }. */
@@ -173,6 +193,7 @@ export function combineLists(main, others) {
   return sanitizeList({
     ...main, items, tiers, pool: [...pool],
     excluded: all.flatMap((l) => l.excluded ?? []),
+    same: all.flatMap((l) => l.same ?? []),
     activity: all.flatMap((l) => l.activity ?? []).sort((a, b) => a.t - b.t),
     updatedAt: Math.max(...all.map((l) => l.updatedAt)) + 1,
   });
@@ -214,6 +235,12 @@ export function migrateAny(raw, now = Date.now()) {
 function need(cond, what) { if (!cond) throw new SchemaError(`invalid ${what}`); }
 const isStr = (v, max) => typeof v === 'string' && v.length <= max;
 
+function sameIsValid(l) {
+  const seen = new Set();
+  return l.same.every((g) => Array.isArray(g) && g.length >= 2 && g.length <= LIMITS.sameSize
+    && g.every((id) => typeof id === 'string' && Object.hasOwn(l.items, id) && !seen.has(id) && seen.add(id)));
+}
+
 export function validateWorkspace(ws) {
   need(isObj(ws) && ws.version === 2 && isObj(ws.lists), 'workspace');
   const lists = Object.entries(ws.lists);
@@ -242,6 +269,7 @@ export function validateWorkspace(ws) {
     l.pool.forEach(place);
     need(placed.size === items.length, 'item placement');
     need(l.seriesTiers === undefined || (isObj(l.seriesTiers) && Object.values(l.seriesTiers).every((ids) => Array.isArray(ids) && ids.length <= LIMITS.items)), 'series layout');
+    need(l.same === undefined || (Array.isArray(l.same) && l.same.length <= LIMITS.same && sameIsValid(l)), 'same shows');
     need(l.activity === undefined || (Array.isArray(l.activity) && l.activity.length <= LIMITS.activity), 'activity');
   }
   for (const [k, max] of [['deleted', LIMITS.tombstones], ['templates', LIMITS.templates], ['watchlist', LIMITS.watchlist], ['dismissed', LIMITS.dismissed]]) {

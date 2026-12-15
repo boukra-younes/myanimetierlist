@@ -24,7 +24,7 @@ const retitle = (item, title) => ({ title, altTitles: [...new Set([item.title, .
 export const HISTORY = 100;
 export const initState = (ws) => ({ ws, history: {} });
 
-const snap = (l) => ({ items: l.items, pool: l.pool, tiers: l.tiers, excluded: l.excluded });
+const snap = (l) => ({ items: l.items, pool: l.pool, tiers: l.tiers, excluded: l.excluded, same: l.same });
 
 function commit(list, next, now) {
   const events = activityDiff(list, next, now);
@@ -34,7 +34,8 @@ function commit(list, next, now) {
 // Restore placement from a snapshot, but keep metadata fetched since (covers, genres).
 function restore(list, s) {
   const items = Object.fromEntries(Object.entries(s.items).map(([id, it]) => [id, { ...it, ...pickMeta(list.items[id]) }]));
-  return { ...list, items, pool: s.pool, tiers: s.tiers, excluded: s.excluded };
+  const { same: _kept, ...rest } = list;
+  return { ...rest, items, pool: s.pool, tiers: s.tiers, excluded: s.excluded, ...(s.same?.length ? { same: s.same } : {}) };
 }
 const META = ['status', 'score', 'img', 'genres', 'year', 'format', 'studio', 'altTitles', 'members', 'alPopularity'];
 const pickMeta = (it = {}) => Object.fromEntries(META.filter((k) => it[k] !== undefined).map((k) => [k, it[k]]));

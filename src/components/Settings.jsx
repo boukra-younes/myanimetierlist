@@ -3,10 +3,13 @@ import { DENSITIES, STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { DEFAULT_STATUSES, isSynced } from '../lib/malSync.js';
 import { BACKGROUNDS, RandomPick, Recent, Templates } from './BoardTools.jsx';
 import Dialog, { Confirm } from './Dialog.jsx';
+import Alternatives from './Alternatives.jsx';
+import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
 
 export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
+  const [alternatives, setAlternatives] = useState(false);
   const { settings } = list;
   const bg = settings.background ?? '';
   const statuses = settings.statuses ?? DEFAULT_STATUSES;
@@ -59,12 +62,14 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
           <button onClick={() => { act({ type: 'autoFill' }); onClose(); }} disabled={!total}>Auto-fill from my scores</button>
           <button onClick={() => { act({ type: 'unrankAll' }); onClose(); }} disabled={!total}>Unrank all</button>
           <button className="danger" disabled={!total} onClick={() => setClearing(true)}>Clear list</button>
+          <button disabled={!total} onClick={() => setAlternatives(true)}><Icon name="link" /> Alternative versions</button>
         </div>
-        <p className="muted">Each of these can be undone.</p>
+        <p className="muted">Each of these can be undone. Alternative versions are remakes of the same show that you can count as one item.</p>
       </section>
       <Templates list={list} templates={ws.templates} dispatch={dispatch} act={act} />
       <RandomPick key={list.id} list={list} onJump={(id) => { onClose(); onJump(id); }} />
       <Recent list={list} onOpen={(id) => { onClose(); onOpen(id); }} />
+      {alternatives && <Alternatives list={list} act={act} onClose={() => setAlternatives(false)} />}
       {clearing && <Confirm title="Clear list?" message="Removes every anime that is not in a locked tier. You can undo this." action="Clear list" onClose={() => setClearing(false)} onConfirm={() => act({ type: 'clear' })} />}
     </Dialog>
   );

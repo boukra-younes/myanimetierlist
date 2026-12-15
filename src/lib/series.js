@@ -3,6 +3,8 @@
 // Sequels and prequels are the main story. Movies, specials and recaps hanging off it are extras:
 // they join the series, but its score only counts the main story.
 
+import { ringOf } from './same.js';
+
 const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
 const JOINS = new Set(['SEQUEL', 'PREQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY']);
 const SERIES_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
@@ -22,8 +24,9 @@ function sets() {
 /**
  * `records`: Map of MAL id -> record. Returns { groupOf: Map id -> group id, canon: Set of ids }
  * for the ids asked about. An id AniList does not know stands alone and counts as main story.
+ * `same`: groups of shows the person said are one item ([[id, id], ...]); they join the same series as the main story.
  */
-export function buildSeries(records, ids) {
+export function buildSeries(records, ids, same = []) {
   const all = sets();
   const chain = sets();
   const format = new Map();
@@ -42,6 +45,8 @@ export function buildSeries(records, ids) {
       if (CHAIN.has(type) || bridge) chain.join(id, other);
     }
   }
+  for (const g of same) for (const id of g.slice(1)) { all.join(g[0], id); chain.join(g[0], id); }
+  const linked = new Set(same.flat());
   // The main story of a series is its chain with the most TV seasons, then the longest chain.
   const tally = new Map(); // chain root -> [seasons, size]
   for (const [id, f] of format) {
@@ -59,7 +64,7 @@ export function buildSeries(records, ids) {
   const canon = new Set();
   for (const raw of ids) {
     const id = String(raw);
-    if (!records.has(id)) { groupOf.set(id, id); canon.add(id); continue; }
+    if (!records.has(id) && !linked.has(id)) { groupOf.set(id, id); canon.add(id); continue; }
     const series = all.find(id);
     groupOf.set(id, series);
     const f = format.get(id);
@@ -68,11 +73,39 @@ export function buildSeries(records, ids) {
     const bothSides = sides.get(id)?.has('SEQUEL') && sides.get(id)?.has('PREQUEL');
     if (inMain && (!f || STORY_FORMATS.has(f) || bothSides)) canon.add(id);
   }
+  // Shows that count as one item are all main story, or none are.
+  for (const g of same) if (g.some((id) => canon.has(id))) for (const id of g) if (groupOf.has(id)) canon.add(id);
   return { groupOf, canon };
 }
 
+/** `ids` with the shows that count as one item side by side (the first of them leads), the rest in their order. */
+export function keepTogether(ids, same) {
+  const ring = ringOf(same);
+  const placed = new Set();
+  const out = [];
+  for (const id of ids) {
+    if (placed.has(id)) continue;
+    for (const mate of (ring.get(id) ?? [id]).filter((m) => ids.includes(m))) if (!placed.has(mate)) { placed.add(mate); out.push(mate); }
+  }
+  return out;
+}
+
+/** One group per item: shows that count as one item together, everything else alone. */
+export const byItem = (ids, same) => {
+  const ring = ringOf(same);
+  const done = new Set();
+  const out = [];
+  for (const id of ids) {
+    if (done.has(id)) continue;
+    const group = (ring.get(id) ?? [id]).filter((m) => ids.includes(m));
+    group.forEach((m) => done.add(m));
+    out.push(group);
+  }
+  return out;
+};
+
 /** Members of each group among `ids`, in story order: main story first, then by year. */
-export function collect(ids, series, infoOf) {
+export function collect(ids, series, infoOf, same) {
   const groups = new Map();
   for (const id of ids) {
     const g = series?.groupOf.get(id) ?? id;
@@ -84,13 +117,15 @@ export function collect(ids, series, infoOf) {
   for (const members of groups.values()) {
     members.sort((a, b) => Number(isCanon(b)) - Number(isCanon(a)) || year(a) - year(b) || Number(a) - Number(b));
   }
-  return [...groups.values()];
+  return [...groups.values()].map((members) => (same?.length ? keepTogether(members, same) : members));
 }
 
 /** The score of a series: the mean of its scored main-story parts. Extras only count when there is no main story. */
-export function seriesScore(members, series, scoreOf) {
+export function seriesScore(members, series, scoreOf, same) {
   const canon = members.filter((id) => !series || series.canon.has(id) || !series.groupOf.has(id));
-  const pick = (canon.length ? canon : members).map(scoreOf).filter((s) => s > 0);
+  const pool = canon.length ? canon : members;
+  // Shows that count as one item are one score: the mean of theirs.
+  const pick = byItem(pool, same).map((g) => g.map(scoreOf).filter((s) => s > 0)).filter((s) => s.length).map((s) => s.reduce((a, b) => a + b, 0) / s.length);
   return pick.length ? Math.round((pick.reduce((a, b) => a + b, 0) / pick.length) * 10) / 10 : 0;
 }
 
@@ -101,7 +136,7 @@ export function seriesScore(members, series, scoreOf) {
  */
 export function seriesBoard(list, series) {
   const ids = [...list.tiers.flatMap((t) => t.items), ...list.pool];
-  const groups = collect(ids, series, (id) => list.items[id]);
+  const groups = collect(ids, series, (id) => list.items[id], list.same);
   const keyOf = new Map();
   for (const members of groups) for (const id of members) keyOf.set(id, members[0]);
   const membersOf = new Map(groups.map((m) => [m[0], m]));
@@ -126,7 +161,7 @@ export function seriesBoard(list, series) {
     const key = members[0];
     if (done.has(key)) continue;
     const isCanon = (id) => !series || series.canon.has(id) || !series.groupOf.has(id);
-    const ranked = (only) => members.filter((id) => tierIndex.has(id) && (!only || isCanon(id))).map((id) => tierIndex.get(id));
+    const ranked = (only) => byItem(members.filter((id) => tierIndex.has(id) && (!only || isCanon(id))), list.same).map((g) => tierIndex.get(g[0]));
     const at = ranked(true).length ? ranked(true) : ranked(false);
     if (!at.length) { pool.push(key); continue; }
     const tier = list.tiers[Math.round(at.reduce((a, b) => a + b, 0) / at.length)];
@@ -138,7 +173,7 @@ export function seriesBoard(list, series) {
     const lead = list.items[key];
     const statuses = members.map((id) => list.items[id].status);
     const status = statuses.includes('watching') ? 'watching' : statuses.every((s) => s === statuses[0]) ? statuses[0] : 'completed';
-    items[key] = { ...lead, status, score: seriesScore(members, series, (id) => list.items[id].score), parts: members.length, members };
+    items[key] = { ...lead, status, score: seriesScore(members, series, (id) => list.items[id].score, list.same), parts: byItem(members, list.same).length, members };
   }
   return {
     ...list, items, pool,

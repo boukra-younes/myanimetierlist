@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSeriesRecords } from '../lib/anilist.js';
 import { replay } from '../lib/bracket.js';
-import { buildSeries, collect } from '../lib/series.js';
+import { buildSeries, byItem, collect } from '../lib/series.js';
 import { distribute, nextPair, ranked, targetFor } from '../lib/tournament.js';
 import { seedOrder, tierRank } from '../lib/games.js';
 import { pref } from '../lib/storage.js';
@@ -89,12 +89,12 @@ function Setup({ list, onStart }) {
 
   async function start(e) {
     e.preventDefault();
-    let groups = ids.map((id) => [id]);
+    let groups = byItem(ids, list.same);
     if (grouped) {
       setError('');
       try {
         const records = await getSeriesRecords(ids, (done, total) => setBusy(`Gathering series ${done} of ${total}…`));
-        groups = collect(ids, buildSeries(records, ids), (id) => list.items[id]);
+        groups = collect(ids, buildSeries(records, ids, list.same), (id) => list.items[id], list.same);
       } catch { setBusy(''); return setError('Could not gather the series right now. Try again, or treat every show separately.'); }
       setBusy('');
     }

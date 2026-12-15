@@ -10,9 +10,9 @@ import Icon from './Icon.jsx';
 
 const about = (s) => [words(s.format), s.year ?? (s.airing === 'NOT_YET_RELEASED' && 'Not aired yet')].filter(Boolean).join(' · ');
 
-function Part({ item, note, onOpen, children }) {
+function Part({ item, note, twin, onOpen, children }) {
   return (
-    <li className="part">
+    <li className={`part${twin ? ' twin' : ''}`}>
       <button className="part-cover" onClick={onOpen} aria-label={`Details of ${item.title}`} disabled={!onOpen}><Cover item={item} /></button>
       <div>
         <strong>{item.title}</strong>
@@ -27,7 +27,7 @@ function Part({ item, note, onOpen, children }) {
  * Every part of one series: what was watched, what is saved for later, and what is not on the list yet.
  * `infoOf(id)` gives the saved entry (watched or planned), `tierOf(id)` its tier name on the season board.
  */
-export default function Series({ members, series, infoOf, tierOf, watchlist, onDetails, onLater, onClose }) {
+export default function Series({ members, same, series, infoOf, tierOf, watchlist, onDetails, onLater, onClose }) {
   const lead = infoOf(members[0]);
   const isCanon = (id) => !series || series.canon.has(id) || !series.groupOf.has(id);
   const [missing, setMissing] = useState(null);
@@ -48,17 +48,18 @@ export default function Series({ members, series, infoOf, tierOf, watchlist, onD
   const main = members.filter(isCanon);
   const extras = members.filter((id) => !isCanon(id));
   const watched = (id) => !infoOf(id).planned && infoOf(id).status !== 'plan_to_watch';
-  const score = seriesScore(members.filter(watched), series, (id) => infoOf(id).score);
+  const score = seriesScore(members.filter(watched), series, (id) => infoOf(id).score, same);
+  const mateOf = (id) => (same?.find((g) => g.includes(id)) ?? []).find((m) => m !== id && members.includes(m));
   const mainTotal = main.length + (missing?.main?.length ?? 0);
   const note = (id) => {
     const item = infoOf(id);
     if (!watched(id)) return 'Plan to Watch';
-    return [STATUS_LABELS[item.status], tierOf(id) && `Tier ${tierOf(id)}`].filter(Boolean).join(' · ');
+    return [STATUS_LABELS[item.status], tierOf(id) && `Tier ${tierOf(id)}`, mateOf(id) && `Same item as ${infoOf(mateOf(id)).title}`].filter(Boolean).join(' · ');
   };
   const row = (id) => {
     const item = infoOf(id);
     return (
-      <Part key={id} item={item} note={note(id)} onOpen={() => onDetails(id)}>
+      <Part key={id} item={item} note={note(id)} twin={!!mateOf(id)} onOpen={() => onDetails(id)}>
         {item.score > 0 && <span className="score-chip"><Icon name="star" /> {item.score}</span>}
       </Part>
     );

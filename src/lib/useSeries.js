@@ -3,7 +3,7 @@ import { getSeriesRecords } from './anilist.js';
 import { buildSeries } from './series.js';
 
 /** Which series each of `ids` belongs to. Loads only while `enabled`; null until known. */
-export function useSeries(ids, enabled) {
+export function useSeries(ids, enabled, same) {
   const key = enabled ? [...ids].sort().join(',') : '';
   const [state, setState] = useState({ records: null, busy: '', error: '' });
   useEffect(() => {
@@ -15,6 +15,7 @@ export function useSeries(ids, enabled) {
       .catch(() => live && setState((s) => ({ ...s, busy: '', error: 'Could not reach AniList to group the series. Showing what is known.' })));
     return () => { live = false; };
   }, [key]);
-  const series = useMemo(() => (key && state.records ? buildSeries(state.records, key.split(',')) : null), [key, state.records]);
+  const sameKey = JSON.stringify(same ?? []);
+  const series = useMemo(() => (key && state.records ? buildSeries(state.records, key.split(','), JSON.parse(sameKey)) : null), [key, state.records, sameKey]);
   return { series, busy: enabled ? state.busy : '', error: enabled ? state.error : '' };
 }

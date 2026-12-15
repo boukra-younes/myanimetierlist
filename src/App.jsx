@@ -13,7 +13,7 @@ import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
 import Watching from './components/Watching.jsx';
-import { moveSeries, seriesBoard } from './lib/series.js';
+import { keepTogether, moveSeries, seriesBoard } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
@@ -95,7 +95,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [finished, setFinished] = useState(null); // a show whose last episode was just counted
   const grouped = !!list.settings.series;
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
-  const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen);
+  const { series, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
 
   const notify = useCallback((text, error = false) => setToast({ text, error }), []);
@@ -382,7 +382,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     title: (a, b) => board.items[a].title.localeCompare(board.items[b].title),
     score: (a, b) => board.items[b].score - board.items[a].score,
   };
-  const pool = POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
+  const pool = list.same?.length ? keepTogether(POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found, list.same) : POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
   const history = state.history[list.id];
   const planned = list.pool.filter((id) => list.items[id].status === 'plan_to_watch');
   const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
@@ -544,7 +544,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                   <button className="random" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
                   <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
-                <Zone id="pool" ids={pool} items={board.items} settings={settings} selected={selected} label="Unranked"
+                <Zone id="pool" ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
                   empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>
             </div>
@@ -552,7 +552,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on MyAnimeList? You can score it next.</p>
@@ -570,7 +570,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         const year = (id) => infoOf(id).year || 9999;
         const isCanon = (id) => !series || series.canon.has(id);
         members.sort((a, b) => Number(isCanon(b)) - Number(isCanon(a)) || year(a) - year(b) || Number(a) - Number(b));
-        return <Series key={group} members={members} series={series} infoOf={infoOf} watchlist={ws.watchlist}
+        return <Series key={group} members={keepTogether(members, list.same)} same={list.same} series={series} infoOf={infoOf} watchlist={ws.watchlist}
           tierOf={(id) => list.tiers.find((t) => t.items.includes(id))?.name}
           onDetails={(id) => { setSeriesOpen(null); setDetails(id); }}
           onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}

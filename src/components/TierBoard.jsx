@@ -29,7 +29,7 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
             <span className="count">{tier.items.length}{tier.locked ? ' · locked' : ''}</span>
           </div>
           <Zone
-            id={tier.id} ids={tier.items} items={list.items} settings={list.settings} locked={tier.locked}
+            id={tier.id} ids={tier.items} items={list.items} same={list.same} settings={list.settings} locked={tier.locked}
             selected={selected} label={`Tier ${tier.name}`} empty="Drop shows here" onMove={onMove} onSelect={onSelect}
           />
           <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>

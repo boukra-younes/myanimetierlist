@@ -50,10 +50,10 @@ const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onT
 });
 
 /** One series in the Library: the parts on the list, watched or saved, behind one cover. */
-const SeriesEntry = memo(function SeriesEntry({ members, items, series, tierOf, onOpen }) {
+const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, tierOf, onOpen }) {
   const lead = items[members[0]];
   const watched = members.filter((id) => !items[id].planned);
-  const score = seriesScore(watched, series, (id) => items[id].score);
+  const score = seriesScore(watched, series, (id) => items[id].score, same);
   const tier = tierOf.get(lead.id);
   return (
     <li className="entry series-entry" style={{ '--tier': tier?.color ?? 'var(--line)' }}>
@@ -249,8 +249,8 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
         <section key={s.name || 'all'}>
           {s.name && <h2 className="group-name">{s.name} <span className="muted">{arranged.filter((i) => groupOf(i) === s.name).length}</span></h2>}
           <ul className={`library ${view}`}>
-            {(bySeries ? collect(s.items.map((i) => i.id), series, (id) => list.items[id]).map((members) => list.items[members[0]] && (members.length > 1 ? { members, item: list.items[members[0]] } : { item: list.items[members[0]] })) : s.items.map((item) => ({ item }))).map(({ item, members }) => {
-              if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} series={series} tierOf={tierOf} onOpen={onSeries} />;
+            {(bySeries ? collect(s.items.map((i) => i.id), series, (id) => list.items[id], list.same).map((members) => list.items[members[0]] && (members.length > 1 ? { members, item: list.items[members[0]] } : { item: list.items[members[0]] })) : s.items.map((item) => ({ item }))).map(({ item, members }) => {
+              if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} same={list.same} series={series} tierOf={tierOf} onOpen={onSeries} />;
               const tier = tierOf.get(item.id);
               return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} />;
             })}

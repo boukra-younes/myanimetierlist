@@ -701,3 +701,66 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await expect(ratings.getByRole('img', { name: 'Episode ratings across the series' })).toBeVisible();
   await expect(ratings).toContainText('Information courtesy of IMDb');
 });
+
+test('alternative versions: the person decides, the pair shares a tier and stays side by side', async ({ page }) => {
+  await seed(page, workspace(12));
+  const other = { 1: 2, 2: 1 };
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    if (!query.includes('Media(idMal')) return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } });
+    const edges = other[variables.id] ? [{ relationType: 'ALTERNATIVE', node: { type: 'ANIME', idMal: other[variables.id], title: { romaji: `Show ${other[variables.id]}` }, synonyms: [] } }] : [];
+    return r.fulfill({ json: { data: { Media: media(variables.id, { relations: { edges } }) } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Show 1,/ }).click();
+  const details = page.getByRole('dialog', { name: 'Show 1' });
+  const card = details.getByRole('region', { name: 'Alternative versions' });
+  // Show 1 is ranked in A and Show 2 in B: nothing moves until the person says where both go.
+  await expect(card).toContainText('Same show to you?');
+  await expect(tier(page, 'A').locator('.card.twin')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Count as one in B' }).click();
+  await expect(card).toContainText('Counts as one item with this show.');
+  await page.keyboard.press('Escape');
+  const names = await tier(page, 'B').locator('.card').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label').split(',')[0]));
+  expect(names.slice(0, 2)).toEqual(['Show 1', 'Show 2']);
+  await expect(tier(page, 'B').locator('.card.twin')).toHaveCount(2);
+  await expect(tier(page, 'A').locator('.card.twin')).toHaveCount(0);
+
+  // Placing one places both.
+  await page.getByRole('button', { name: /^Show 2,/ }).click();
+  await page.getByRole('dialog', { name: 'Show 2' }).getByRole('region', { name: 'On your list' }).getByRole('button', { name: 'S', exact: true }).click();
+  await expect(tier(page, 'S').locator('.card.twin')).toHaveCount(2);
+  await expect(tier(page, 'B').locator('.card.twin')).toHaveCount(0);
+  await page.reload();
+  await expect(tier(page, 'S').locator('.card.twin')).toHaveCount(2);
+
+  // Separate them again.
+  await page.getByRole('button', { name: /^Show 1,/ }).click();
+  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Separate them' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card.twin')).toHaveCount(0);
+});
+
+test('alternative versions: the review in Settings lists the pairs AniList names', async ({ page }) => {
+  await seed(page, workspace(12));
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    const node = (idMal) => ({ type: 'ANIME', idMal, format: 'TV', relations: { edges: [] } });
+    const found = query.includes('idMal format relations')
+      ? variables.ids.map((id) => ({ idMal: id, format: 'TV', relations: { edges: id === 3 ? [{ relationType: 'ALTERNATIVE', node: node(4) }, { relationType: 'ALTERNATIVE', node: node(900) }] : [] } }))
+      : [];
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: found } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Alternative versions' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Alternative versions' });
+  // Only pairs where both shows are on the list: 900 is not.
+  await expect(dialog.locator('.alt-list li')).toHaveCount(1, { timeout: 15_000 });
+  await expect(dialog.locator('.alt-list li')).toContainText('Show 3');
+  await expect(dialog.locator('.alt-list li')).toContainText('Show 4');
+  await dialog.getByRole('button', { name: /^Count as one in/ }).first().click();
+  await expect(dialog.getByText('Counts as one', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Separate them' }).click();
+  await expect(dialog.getByText('Counts as one', { exact: true })).toHaveCount(0);
+});

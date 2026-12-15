@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
+import { ringOf } from '../lib/same.js';
 import AnimeCard from './AnimeCard.jsx';
 
 // Where a drop at this pointer position lands: before which card (null = end of row).
@@ -10,8 +11,9 @@ function beforeAt(event) {
   return card.parentElement.nextElementSibling?.dataset.id ?? null;
 }
 
-function Zone({ id, ids, items, selected, settings, locked, label, empty, onMove, onSelect }) {
+function Zone({ id, ids, items, same, selected, settings, locked, label, empty, onMove, onSelect }) {
   const [mark, setMark] = useState(undefined); // undefined = not hovered
+  const ring = useMemo(() => ringOf(same), [same]);
   const cardId = (e) => e.target.closest('.card')?.dataset.id;
   return (
     <div
@@ -33,11 +35,17 @@ function Zone({ id, ids, items, selected, settings, locked, label, empty, onMove
         else if (selected) onMove([selected], id, null);
       }}
     >
-      {ids.map((itemId) => (
-        <span key={itemId} className={`slot${mark === itemId ? ' drop-before' : ''}`} data-id={itemId}>
-          <AnimeCard item={items[itemId]} selected={selected === itemId} showTitle={settings.titles} showScore={settings.scores} />
-        </span>
-      ))}
+      {ids.map((itemId, i) => {
+        // Shows that count as one item are joined when they sit side by side.
+        const mates = ring.get(itemId);
+        const prev = !!mates && mates.includes(ids[i - 1]);
+        const next = !!mates && mates.includes(ids[i + 1]);
+        return (
+          <span key={itemId} className={`slot${mark === itemId ? ' drop-before' : ''}${prev ? ' twin-prev' : ''}${next ? ' twin-next' : ''}`} data-id={itemId}>
+            <AnimeCard item={items[itemId]} selected={selected === itemId} twin={prev || next} showTitle={settings.titles} showScore={settings.scores} />
+          </span>
+        );
+      })}
       {!ids.length && <span className="hint">{empty}</span>}
     </div>
   );
