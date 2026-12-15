@@ -71,7 +71,10 @@ function Flow({ seasons, current, ...rest }) {
 
 function Grid(props) {
   const rows = Math.max(...props.seasons.map((s) => s.episodes.length));
-  return rows > 26 || props.seasons.length > 14 ? <Flow {...props} /> : <Columns {...props} />;
+  // Columns suit several short seasons. One or two seasons, or long ones, read better as wrapping rows
+  // than as a tall column you have to scroll.
+  const n = props.seasons.length;
+  return n >= 3 && n <= 14 && rows <= 14 ? <Columns {...props} /> : <Flow {...props} />;
 }
 
 function Line({ seasons, seen, hide, here, tip }) {
