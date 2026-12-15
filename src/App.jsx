@@ -507,7 +507,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           </Suspense>
         ) : view === 'stats' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Stats list={list} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+            <Stats list={list} watchlist={Object.values(ws.watchlist)} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
           </Suspense>
         ) : view === 'foryou' || view === 'seasonal' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>

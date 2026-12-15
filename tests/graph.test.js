@@ -146,3 +146,23 @@ describe('cards saved before the length of an episode was kept', () => {
     expect(w.tables.anime_cards.get(2).card.duration).toBe(24);
   });
 });
+
+describe('the cards endpoint', () => {
+  it('answers with cards, keeps what it read, and says which it could not find', async () => {
+    const w = world();
+    const body = await w.ask('cards=2,7,424242');
+    expect(Object.keys(body.c).sort()).toEqual(['2', '7']);
+    expect(body.c['7']).toEqual(expect.objectContaining({ title: 'English 7', duration: 24, episodes: 12 }));
+    expect(body.missing).toEqual(['424242']);
+    expect([...w.tables.anime_cards.keys()].sort()).toEqual([2, 7]);
+    const before = w.log.filter((l) => l.includes('graphql')).length;
+    await w.ask('cards=2,7');
+    expect(w.log.filter((l) => l.includes('graphql')).length).toBe(before); // second time from the database
+  });
+  it('accepts up to a hundred ids, no more', async () => {
+    const w = world();
+    const many = (n) => Array.from({ length: n }, (_, i) => i + 1).join(',');
+    expect((await graph(new Request(`https://x/api/anime?cards=${many(101)}`), {}, w.fetchImpl)).status).toBe(400);
+    expect((await graph(new Request(`https://x/api/anime?cards=${many(100)}`), {}, w.fetchImpl)).status).toBe(200);
+  });
+});

@@ -6,6 +6,7 @@
 //
 // GET /api/anime?graph=ID,ID,...    (50 at most) -> { g: { id: { f, e, k } }, missing: [ids] }
 // GET /api/anime?related=ID,ID,...  (10 at most) -> { r: [{ id, relations: [{ type, show }] }], missing: [ids] }
+// GET /api/anime?cards=ID,ID,...    (100 at most) -> { c: { id: card }, missing: [ids] }
 // `missing`: not answered this time (limits, or the sources were down); the browser then asks AniList itself.
 import { json } from './http.js';
 import { kitsuLinks } from './links.js';
@@ -15,6 +16,7 @@ const ANILIST = 'https://graphql.anilist.co';
 const DAY = 24 * 3600 * 1000;
 export const MAX_GRAPH = 50;
 export const MAX_RELATED = 10;
+export const MAX_CARDS = 100;
 const MAX_EDGES = 60;
 const SKIP_TYPES = new Set(['CHARACTER', 'OTHER']); // shared characters and "other": noise for series and sequels
 const ID = /^\d{1,8}$/;
@@ -230,11 +232,17 @@ async function saveCards(ctx) {
 export async function graph(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   const related = params.has('related');
-  const ids = parse(params, related ? 'related' : 'graph', related ? MAX_RELATED : MAX_GRAPH);
+  const wantCards = params.has('cards');
+  const ids = parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
   if (!ids) return json({ error: 'bad ids' }, 400);
   const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
   const ctx = { db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map() };
   try {
+    if (wantCards) {
+      const found = await cardsFor(ids, ctx);
+      await saveCards(ctx);
+      return json({ c: Object.fromEntries(found), missing: ids.filter((id) => !found.has(id)) });
+    }
     const { records, missing } = await graphFor(ids, ctx);
     if (!related) {
       await saveCards(ctx); // cards seen on the way are kept too
