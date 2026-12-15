@@ -106,9 +106,9 @@ describe('removing from MyAnimeList', () => {
     origin: 'https://x.test', 'content-type': 'application/json',
     cookie: `session=${sign({ id: 1, name: 'u', exp }, 'k')}; mal_tok=${sign({ access: 'a', refresh: 'r', expires: exp, exp }, 'k')}`,
   };
-  const run = async (status) => {
+  const run = async (status, extra = {}) => {
     const calls = [];
-    const res = await mallist(new Request('https://x.test/api/mallist', { method: 'POST', headers, body: JSON.stringify({ id: '5', remove: true }) }), env,
+    const res = await mallist(new Request('https://x.test/api/mallist', { method: 'POST', headers, body: JSON.stringify({ id: '5', remove: true, ...extra }) }), env,
       async (url, init) => { calls.push(init.method ?? 'GET'); return Response.json(status ? { my_list_status: { status } } : {}); });
     return [await res.json(), calls];
   };
@@ -116,5 +116,10 @@ describe('removing from MyAnimeList', () => {
     expect(await run('plan_to_watch')).toEqual([{ removed: true }, ['GET', 'DELETE']]);
     expect(await run('completed')).toEqual([{ kept: 'completed' }, ['GET']]);
     expect(await run()).toEqual([{ removed: true }, ['GET']]);
+  });
+  it('deletes a watched entry only when the person has confirmed removing that show', async () => {
+    expect(await run('completed', { everything: true })).toEqual([{ removed: true }, ['GET', 'DELETE']]);
+    expect(await run('watching', { everything: true })).toEqual([{ removed: true }, ['GET', 'DELETE']]);
+    expect((await run('completed', { everything: 'yes' }))[0]).toEqual({ error: 'bad request' });
   });
 });

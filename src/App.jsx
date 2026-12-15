@@ -243,12 +243,13 @@ function Editor({ auth, onLogout, onSignIn }) {
     setLooking((l) => l.filter((t) => t !== label));
   }, [notify]);
 
-  // Takes one show off the list (it stays on MyAnimeList), then offers its saved sequels and prequels.
+  // Takes one show off the list and, when logged in, off MyAnimeList too (the person confirmed), then offers its saved sequels and prequels.
   const removeShow = useCallback((item) => {
     act({ type: 'remove', ids: [item.id] });
+    if (user) malWriter.remove(item.id, { everything: true });
     setDetails(null);
     offerRemoval([item]);
-  }, [act, offerRemoval]);
+  }, [act, offerRemoval, user, malWriter]);
 
   const unsave = useCallback((id) => {
     dispatch({ type: 'watch', id, remove: true });
@@ -486,7 +487,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           <>
             <div className="row">{undoRedo}</div>
             <Library key={list.id} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
-              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">

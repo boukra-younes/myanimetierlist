@@ -71,7 +71,7 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   );
 });
 
-export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -316,13 +316,16 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
       {removing && (
         <Dialog title={`Remove ${selected.length - lockedSelected} anime?`} onClose={() => setRemoving(false)}>
           <ul className="scroll">{selected.filter((id) => !tierOf.get(id)?.locked).map((id) => <li key={id}>{list.items[id].title}</li>)}</ul>
-          <p>{plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You can undo this.'}</p>
+          <p>{onRemoveMal
+            ? 'They are also deleted from your MyAnimeList, with their status and score. That cannot be undone: Undo in the Editor only brings them back here.'
+            : plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You are not logged in with MyAnimeList, so their entries there stay. You can undo this.'}</p>
           <div className="row end">
             <button onClick={() => setRemoving(false)}>Cancel</button>
             <button className="danger" onClick={() => {
               // One question for everything removed, whether it was watched or only saved.
               const gone = selected.filter((id) => !tierOf.get(id)?.locked).map((id) => list.items[id]);
               act({ type: 'remove', ids: onBoard });
+              onRemoveMal?.(onBoard.filter((id) => !tierOf.get(id)?.locked));
               plannedSelected.forEach((id) => onLater(list.items[id], false));
               if (gone.length) onRemoved(gone);
               setRemoving(false); }}>Remove from list</button>

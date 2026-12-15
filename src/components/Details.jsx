@@ -201,8 +201,10 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
       </div>
     </Dialog>
     {removing && (
-      <Confirm title={`Remove “${title}” from your list?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
-        message={`It comes off your tier list but stays on your MyAnimeList, and you can undo this in the Editor.${item.status === 'completed' || item.status === 'watching' ? ` Its status here is ${STATUS_LABELS[item.status]}, so check that is what you want.` : ''}`} />
+      <Confirm title={`Remove “${title}” from your list${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
+        message={onEdit
+          ? 'It comes off your tier list and is deleted from your MyAnimeList, with its status, score and episode count. That cannot be undone: Undo in the Editor only brings it back here.'
+          : 'It comes off your tier list. You are not logged in with MyAnimeList, so its entry there stays. You can undo this in the Editor.'} />
     )}
     </>
   );

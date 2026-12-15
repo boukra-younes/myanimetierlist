@@ -820,3 +820,24 @@ test('removing a show only offers its saved sequels, never ones that are watched
   await expect(dialog.getByRole('checkbox', { name: /Saga 8000/ })).toBeChecked();
   await expect(page.getByRole('button', { name: /^Saga 8002,/ })).toHaveCount(1); // still on the list, still watching
 });
+
+test('logged in: removing a watched show from the details also deletes it from MyAnimeList, after a confirmation', async ({ page }) => {
+  await seed(page, workspace(12), 7);
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { items: [], next: null } }));
+  const writes = [];
+  await page.route('**/api/mallist', (r) => { writes.push(r.request().postDataJSON()); return r.fulfill({ json: { removed: true } }); });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Show 3,/ }).click();
+  await page.getByRole('dialog', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
+  const ask = page.getByRole('dialog', { name: 'Remove “Show 3” from your list and MyAnimeList?' });
+  await expect(ask).toContainText('deleted from your MyAnimeList');
+  await expect(ask).toContainText('cannot be undone');
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  expect(writes).toEqual([]);
+  await page.getByRole('dialog', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
+  await ask.getByRole('button', { name: 'Remove from list' }).click();
+  await expect(page.getByRole('button', { name: /^Show 3,/ })).toHaveCount(0);
+  await expect.poll(() => writes).toEqual([{ id: '3', remove: true, everything: true }]);
+});

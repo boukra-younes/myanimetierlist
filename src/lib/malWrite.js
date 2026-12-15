@@ -35,13 +35,15 @@ export function createMalWriter({ post, current, apply, notify }) {
     chain = run.catch(() => {});
     return run;
   }
-  // Takes a Plan to Watch show off the MAL list, after any earlier write.
-  function remove(id) {
+  // Takes a show off the MAL list, after any earlier write. Without `everything` only a Plan to Watch entry goes;
+  // with it (the person confirmed removing that show) the entry goes whatever its status.
+  function remove(id, { everything = false } = {}) {
     const run = chain.then(async () => {
       let res;
-      try { res = await post({ id, remove: true }); } catch { res = { status: 0 }; }
+      try { res = await post({ id, remove: true, ...(everything && { everything: true }) }); } catch { res = { status: 0 }; }
       if (res.status !== 200) notify(`Not removed from MyAnimeList: ${res.body?.error ?? 'no connection'}`, true);
       else if (res.body.kept) notify('Kept on MyAnimeList: it is not a Plan to Watch entry there', true);
+      else if (everything) notify('Also removed from MyAnimeList');
     });
     chain = run.catch(() => {});
     return run;

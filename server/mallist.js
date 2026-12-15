@@ -1,5 +1,5 @@
 // Changes the logged-in person's own MyAnimeList entry (status / score).
-// POST /api/mallist { id, status?, score?, progress?, onlyIfMissing? }
+// POST /api/mallist { id, status?, score?, progress?, onlyIfMissing?, remove?, everything? }
 import { STATUSES } from '../shared/schema.js';
 import { json, sameSite } from './http.js';
 import { EXPIRED, malSession } from './maltoken.js';
@@ -17,11 +17,12 @@ export async function mallist(request, env, fetchImpl = fetch) {
 
   let body;
   try { body = await request.json(); } catch { return json({ error: 'invalid JSON' }, 400); }
-  const { id, status, score, progress, onlyIfMissing, remove } = body ?? {};
+  const { id, status, score, progress, onlyIfMissing, remove, everything } = body ?? {};
   if (typeof id !== 'string' || !/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
   if (status !== undefined && !STATUSES.includes(status)) return json({ error: 'bad status' }, 400);
   if (score !== undefined && !(Number.isInteger(score) && score >= 0 && score <= 10)) return json({ error: 'bad score' }, 400);
   if (progress !== undefined && !(Number.isInteger(progress) && progress >= 0 && progress <= 5000)) return json({ error: 'bad episode count' }, 400);
+  if (everything !== undefined && everything !== true) return json({ error: 'bad request' }, 400);
   if (!remove && status === undefined && score === undefined && progress === undefined) return json({ error: 'nothing to change' }, 400);
 
   const { call, reply } = mal;
@@ -29,12 +30,13 @@ export async function mallist(request, env, fetchImpl = fetch) {
   try {
     if (mal.stale() && !(await mal.renew())) return reply({ error: EXPIRED }, 401);
     if (remove) {
-      // Only a Plan to Watch entry is deleted: anything watched keeps its score and history.
+      // Only a Plan to Watch entry is deleted: anything watched keeps its score and history,
+      // unless the person has just confirmed removing that show (`everything`).
       const res = await call(`${API}/${id}?fields=my_list_status`);
       if (res.status === 401) return reply({ error: EXPIRED }, 401);
       if (!res.ok) return reply({ error: `MyAnimeList error ${res.status}` }, 502);
       const current = (await res.json()).my_list_status?.status;
-      if (current && current !== 'plan_to_watch') return reply({ kept: current });
+      if (current && current !== 'plan_to_watch' && everything !== true) return reply({ kept: current });
       if (current) {
         const gone = await call(`${API}/${id}/my_list_status`, { method: 'DELETE' });
         if (gone.status === 401) return reply({ error: EXPIRED }, 401);
