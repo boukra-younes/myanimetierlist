@@ -45,6 +45,7 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
   const [mal, setMal] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState(false);
+  const [removingSaved, setRemovingSaved] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -130,6 +131,9 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
           {onList && (
             <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
           )}
+          {!item && watchlist[id] && (
+            <button className="danger" onClick={() => setRemovingSaved(true)}><Icon name="x" /> Remove from Plan to Watch</button>
+          )}
           {item && onRemove && (
             <button className="danger" disabled={lockedHere} title={lockedHere ? 'Unlock its tier first' : undefined} onClick={() => setRemoving(true)}><Icon name="x" /> Remove from list</button>
           )}
@@ -200,6 +204,12 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
         </aside>
       </div>
     </Dialog>
+    {removingSaved && (
+      <Confirm title={`Remove “${title}” from Plan to Watch${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove" onClose={() => setRemovingSaved(false)} onConfirm={() => { onLater({ ...show, id, title }); onClose(); }}
+        message={onEdit
+          ? 'It is taken off your Plan to Watch shelf and deleted from your MyAnimeList list. That cannot be undone.'
+          : 'It is taken off your Plan to Watch shelf. You are not logged in with MyAnimeList, so its entry there stays.'} />
+    )}
     {removing && (
       <Confirm title={`Remove “${title}” from your list${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
         message={onEdit

@@ -94,7 +94,7 @@ describe('MAL edits in the browser', () => {
   });
   it('adopts what MAL already had', async () => {
     const t = setup(async () => ({ status: 200, body: { status: 'completed', score: 8, existing: true } }));
-    await t.writer.write('1', { status: 'plan_to_watch' }, { onlyIfMissing: true });
+    await t.writer.write('1', { status: 'watching' }, { onlyIfMissing: true });
     expect(t.item()).toMatchObject({ status: 'completed', score: 8 });
   });
 });

@@ -394,7 +394,6 @@ function Editor({ auth, onLogout, onSignIn }) {
   };
   const pool = list.same?.length ? keepTogether(POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found, list.same) : POOL_SORTS[poolSort] ? [...found].sort(POOL_SORTS[poolSort]) : found;
   const history = state.history[list.id];
-  const planned = list.pool.filter((id) => list.items[id].status === 'plan_to_watch');
   const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
 
   const undoRedo = (
@@ -491,15 +490,6 @@ function Editor({ auth, onLogout, onSignIn }) {
           </>
         ) : (
           <div ref={boardRef} className="editor">
-            {planned.length > 0 && (
-              <p className="panel notice">{planned.length} unranked show(s) are only Plan to Watch.{' '}
-                <button onClick={() => {
-                  for (const id of planned) if (!ws.watchlist[id]) dispatch({ type: 'watch', id, show: list.items[id] });
-                  act({ type: 'remove', ids: planned });
-                  notify(`Moved ${planned.length} to watch later`);
-                }}>Move them to watch later</button>
-              </p>
-            )}
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
             <Watching list={list} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
             <div className="row toolbar">

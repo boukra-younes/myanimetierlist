@@ -134,3 +134,44 @@ describe('undo', () => {
     expect(state.ws.lists[list.id].same).toEqual([['1', '2']]);
   });
 });
+
+describe('Plan to Watch goes back to the shelf', () => {
+  const wsWith = (mutate) => {
+    const list = listWith(['11', '12', '13'], { S: ['13'] });
+    list.items['11'] = { ...list.items['11'], title: 'Saga', img: 'https://x/y.jpg', format: 'TV', year: 2010, status: 'watching' };
+    list.items['13'].status = 'watching';
+    mutate?.(list);
+    return { version: 2, lists: { [list.id]: list }, deleted: { w_11: 5 }, templates: {}, watchlist: {}, dismissed: {}, listId: list.id };
+  };
+  it('an unranked show set back to Plan to Watch leaves the board and joins the shelf like one that was only saved', () => {
+    const ws = wsWith();
+    const id = ws.listId;
+    const state = storeReducer(initState(ws), { type: 'malEntry', id: '11', byList: { [id]: { status: 'plan_to_watch' } } }, 900);
+    const list = state.ws.lists[id];
+    expect(list.items['11']).toBeUndefined();
+    expect(list.pool).toEqual(['12']);
+    expect(list.excluded ?? []).not.toContain('11');
+    expect(state.ws.watchlist['11']).toMatchObject({ id: '11', title: 'Saga', img: 'https://x/y.jpg', format: 'TV', year: 2010, at: 900 });
+    expect(state.ws.deleted.w_11).toBeUndefined();
+  });
+  it('a ranked show keeps its place, and links to a shelved show are forgotten', () => {
+    const ws = wsWith((l) => { l.same = [['11', '12']]; });
+    const id = ws.listId;
+    let state = storeReducer(initState(ws), { type: 'malEntry', id: '13', byList: { [id]: { status: 'plan_to_watch' } } }, 900);
+    expect(state.ws.lists[id].items['13'].status).toBe('plan_to_watch');
+    expect(state.ws.watchlist['13']).toBeUndefined();
+    state = storeReducer(state, { type: 'malEntry', id: '11', byList: { [id]: { status: 'plan_to_watch' } } }, 950);
+    expect(state.ws.lists[id].same).toBeUndefined();
+    expect(() => validateWorkspace(state.ws)).not.toThrow();
+  });
+  it('an old board that already has such a show is fixed by the next change', () => {
+    const ws = wsWith((l) => { l.items['12'].status = 'plan_to_watch'; });
+    const state = storeReducer(initState(ws), { type: 'settings', listId: ws.listId, patch: { titles: false } }, 900);
+    expect(state.ws.watchlist['12']).toBeDefined();
+    expect(state.ws.lists[ws.listId].items['12']).toBeUndefined();
+  });
+  it('nothing changes when no show is waiting', () => {
+    const state = initState(wsWith());
+    expect(storeReducer(state, { type: 'nothing' })).toBe(state);
+  });
+});

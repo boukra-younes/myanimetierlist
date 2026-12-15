@@ -1,5 +1,5 @@
 // Workspace reducer: the tier list, its undo/redo, and the shelves.
-import { LIMITS, newId, newList, sanitizeItem, sanitizeWatch, combineLists } from '../../shared/schema.js';
+import { LIMITS, newId, newList, sanitizeItem, sanitizeSame, sanitizeWatch, combineLists } from '../../shared/schema.js';
 import { activityDiff, tierReducer } from './tierState.js';
 import { stamp } from './milestones.js';
 
@@ -42,7 +42,42 @@ const pickMeta = (it = {}) => Object.fromEntries(META.filter((k) => it[k] !== un
 
 const putList = (ws, list) => ({ ...ws, lists: { ...ws.lists, [list.id]: list } });
 
+/**
+ * Plan to Watch lives on the watch-later shelf, not on a board. A show that is set back to it while still
+ * unranked leaves the board and goes to the shelf, as if it had only ever been saved. A ranked one stays put.
+ */
+function shelve(state, now) {
+  const { ws } = state;
+  let lists = null;
+  let watchlist = null;
+  let deleted = null;
+  for (const l of Object.values(ws.lists)) {
+    const back = l.pool.filter((id) => l.items[id]?.status === 'plan_to_watch'
+      && /^\d{1,8}$/.test(id) && (ws.watchlist[id] || Object.keys(watchlist ?? ws.watchlist).length < LIMITS.watchlist));
+    if (!back.length) continue;
+    lists ??= { ...ws.lists };
+    watchlist ??= { ...ws.watchlist };
+    deleted ??= { ...ws.deleted };
+    const items = { ...l.items };
+    for (const id of back) {
+      const it = items[id];
+      delete items[id];
+      if (watchlist[id]) continue;
+      watchlist[id] = sanitizeWatch({ title: it.title, img: it.img, format: it.format, year: it.year, en: it.en, at: now }, id);
+      delete deleted[`w_${id}`];
+    }
+    const { same, ...rest } = l;
+    const kept = sanitizeSame(same, items);
+    lists[l.id] = { ...rest, ...(kept.length ? { same: kept } : {}), items, pool: l.pool.filter((id) => items[id]), updatedAt: now };
+  }
+  return lists ? { ...state, ws: { ...ws, lists, watchlist, deleted } } : state;
+}
+
 export function storeReducer(state, action, now = Date.now()) {
+  return shelve(reduceStore(state, action, now), now);
+}
+
+function reduceStore(state, action, now) {
   const { ws, history } = state;
   const list = ws.lists[action.listId];
   switch (action.type) {
