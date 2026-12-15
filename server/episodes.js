@@ -9,15 +9,15 @@ const JIKAN = 'https://api.jikan.moe/v4';
  * MyAnimeList lists the romaji or Japanese name separately, so a title that is only that is not English.
  * Stops at `until` (a time), keeping what it has; any failure just means fewer names.
  */
-export async function jikanTitles(malId, fetchImpl, until, maxPages = 12) {
+export async function jikanTitles(malId, fetchImpl, until, maxPages = 12, health = { down: false }) {
   const out = new Map();
-  for (let page = 1; page <= maxPages && Date.now() < until; page++) {
+  for (let page = 1; page <= maxPages && Date.now() < until && !health.down; page++) {
     let body;
     try {
-      const res = await fetchImpl(`${JIKAN}/anime/${malId}/episodes?page=${page}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(4000, until - Date.now()))) });
-      if (!res.ok) break;
+      const res = await fetchImpl(`${JIKAN}/anime/${malId}/episodes?page=${page}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(1500, until - Date.now()))) });
+      if (!res.ok) { health.down = true; break; }
       body = await res.json();
-    } catch { break; }
+    } catch { health.down = true; break; } // once it fails, the other seasons do not wait for it too
     for (const e of Array.isArray(body?.data) ? body.data : []) {
       const title = typeof e?.title === 'string' ? e.title.trim().slice(0, 300) : '';
       if (!Number.isInteger(e?.mal_id) || !title || title === e.title_romanji || title === e.title_japanese) continue;
@@ -83,9 +83,13 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const listed = await anilistTitles(entries.filter((e) => e.season != null).map((e) => e.mal_id), fetchImpl, until);
     for (const entry of entries) for (const [n, title] of listed.get(entry.mal_id) ?? []) named.set(`${entry.season}:${n}`, title);
     // Jikan is checked after, and wins where it has a name.
+    const health = { down: false };
+    const jikanUntil = Math.min(until, Date.now() + 3000);
     for (const entry of entries) {
-      if (entry.season == null || Date.now() >= until) continue;
-      for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, until)) named.set(`${entry.season}:${n}`, title);
+      if (entry.season == null || health.down || Date.now() >= jikanUntil) continue;
+      const have = rows.filter((r) => r.season === entry.season && named.has(`${entry.season}:${r.episode}`)).length;
+      if (have && have >= rows.filter((r) => r.season === entry.season).length) continue; // AniList already named them all
+      for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) named.set(`${entry.season}:${n}`, title);
     }
     return json({
       found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
