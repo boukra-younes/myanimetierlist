@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getAiring } from '../lib/anilist.js';
 import { milestones, nextMilestone } from '../lib/milestones.js';
 import { Cover } from './AnimeCard.jsx';
@@ -113,6 +113,18 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
   const ids = shows.map((s) => s.id);
   const [airing, setAiring] = useState({});
   const [open, setOpen] = useState({}); // series whose other watched seasons are shown too
+  const [all, setAll] = useState(false); // with a mouse the cards wrap, so only the first row shows until asked
+  const strip = useRef(null);
+  const [perRow, setPerRow] = useState(4);
+  useLayoutEffect(() => { // measured before the first paint, so the cards past the first row never flash
+    const el = strip.current;
+    if (!el) return undefined;
+    const measure = () => setPerRow(Math.max(1, Math.floor((el.clientWidth + 12) / 312))); // 300px cards, 12px apart
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [shows.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   // With one card per series, seasons being watched together share a card; the others fold under it.
   const stacks = [];
   const at = new Map();
@@ -130,21 +142,26 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
     return () => { live = false; };
   }, [ids.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!shows.length) return null;
+  const cards = stacks.flatMap(({ key, item, rest }) => {
+    const card = (s) => <WatchCard key={s.id} item={s} airing={airing[s.id]} parts={parts[s.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />;
+    const more = rest.length ? (
+      <button key={`${item.id}-more`} className="watch-more" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
+        {open[key] ? 'Hide' : `Also watching ${rest.length} more season${rest.length > 1 ? 's' : ''} of ${item.title}`}
+      </button>
+    ) : null;
+    return [card(item), ...(open[key] ? rest.map(card) : []), more].filter(Boolean);
+  });
+  const few = Math.max(2, perRow);
   return (
-    <section className="panel watching" aria-label="Currently watching">
+    <section className={`panel watching${all ? ' all' : ''}`} aria-label="Currently watching">
       <h2>Currently watching <span className="muted">{shows.length}</span></h2>
       {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
-      <div className="watch-strip">
-        {stacks.flatMap(({ key, item, rest }) => {
-          const card = (s) => <WatchCard key={s.id} item={s} airing={airing[s.id]} parts={parts[s.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />;
-          const more = rest.length ? (
-            <button key={`${item.id}-more`} className="watch-more" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
-              {open[key] ? 'Hide' : `Also watching ${rest.length} more season${rest.length > 1 ? 's' : ''} of ${item.title}`}
-            </button>
-          ) : null;
-          return [card(item), ...(open[key] ? rest.map(card) : []), more].filter(Boolean);
-        })}
+      <div className="watch-strip" ref={strip}>
+        {cards.map((c, i) => (all || i < few ? c : <div key={c.key} className="watch-later">{c}</div>))}
       </div>
+      {cards.length > few && (
+        <button className="watch-all" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${cards.length}`}</button>
+      )}
     </section>
   );
 }

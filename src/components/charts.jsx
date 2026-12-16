@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 
 export const percent = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
@@ -107,32 +107,57 @@ export function Columns({ data, labels = 12, height = 110, onPick, label, unit =
   );
 }
 
-/** Weeks as columns, Monday first; `weeks` comes from heatmap(). Month names sit above the first week of each month. */
+/** Weeks as columns, Monday first; `weeks` comes from heatmap(). Month names sit above the first week of each month.
+ * When the year does not fit the width at a readable size, it is cut into shorter runs of weeks stacked under each other,
+ * so nothing has to be scrolled sideways. */
 export function Heatmap({ weeks }) {
-  const CELL = 11, GAP = 3, LEFT = 26, TOP = 16;
-  const width = LEFT + weeks.length * (CELL + GAP);
+  const CELL = 11, GAP = 3, LEFT = 26, TOP = 16, STEP = CELL + GAP;
+  const ref = useRef(null);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const measure = () => setRoom(el.clientWidth);
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, []);
+  // Drawn no smaller than 85% and no larger than 160% of its natural size.
+  const fit = room ? Math.max(4, Math.floor((room / 0.85 - LEFT) / STEP)) : weeks.length;
+  const runs = Math.ceil(weeks.length / fit);
+  const per = Math.ceil(weeks.length / runs);
+  const width = LEFT + per * STEP;
+  const height = TOP + 7 * STEP;
   const names = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
-  let lastMonth = '';
   return (
-    <div className="ss-heat-scroll">
-      <svg className="ss-heat" style={{ minWidth: Math.min(640, width * 1.2), maxWidth: width * 1.6 }} viewBox={`0 0 ${width} ${TOP + 7 * (CELL + GAP)}`} role="img" aria-label="Activity per day over the last year">
-        {names.map((n, d) => n && <text key={d} x="0" y={TOP + d * (CELL + GAP) + CELL - 1} className="ss-heat-label">{n}</text>)}
-        {weeks.map((week, w) => {
-          const month = week[0].day.slice(0, 7);
-          const first = month !== lastMonth && week[0].day.slice(8) <= '07';
-          if (first) lastMonth = month;
+    <div className="ss-heat-wrap" ref={ref}>
+      <div role="img" aria-label="Activity per day over the last year">
+        {Array.from({ length: runs }, (_, r) => {
+          const part = weeks.slice(r * per, (r + 1) * per);
+          let lastMonth = '';
           return (
-            <g key={week[0].day}>
-              {first && <text x={LEFT + w * (CELL + GAP)} y="10" className="ss-heat-label">{new Date(`${week[0].day}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</text>}
-              {week.map((d, i) => !d.future && (
-                <rect key={d.day} x={LEFT + w * (CELL + GAP)} y={TOP + i * (CELL + GAP)} width={CELL} height={CELL} rx="3" className={`ss-cell l${d.level}`}>
-                  <title>{`${new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: ${d.count ? `${d.count} ${d.count === 1 ? 'thing' : 'things'}` : 'nothing'}`}</title>
-                </rect>
-              ))}
-            </g>
+            <svg key={r} className="ss-heat" aria-hidden="true" style={{ maxWidth: width * 1.6 }} viewBox={`0 0 ${width} ${height}`}>
+              {names.map((n, d) => n && <text key={d} x="0" y={TOP + d * STEP + CELL - 1} className="ss-heat-label">{n}</text>)}
+              {part.map((week, w) => {
+                const month = week[0].day.slice(0, 7);
+                const first = month !== lastMonth && (week[0].day.slice(8) <= '07' || (w === 0 && r > 0));
+                if (first) lastMonth = month;
+                return (
+                  <g key={week[0].day}>
+                    {first && w < part.length - 1 && <text x={LEFT + w * STEP} y="10" className="ss-heat-label">{new Date(`${week[0].day}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</text>}
+                    {week.map((d, i) => !d.future && (
+                      <rect key={d.day} x={LEFT + w * STEP} y={TOP + i * STEP} width={CELL} height={CELL} rx="3" className={`ss-cell l${d.level}`}>
+                        <title>{`${new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: ${d.count ? `${d.count} ${d.count === 1 ? 'thing' : 'things'}` : 'nothing'}`}</title>
+                      </rect>
+                    ))}
+                  </g>
+                );
+              })}
+            </svg>
           );
         })}
-      </svg>
+      </div>
       <p className="ss-heat-key muted" aria-hidden="true">Less <i className="ss-cell l0" /><i className="ss-cell l1" /><i className="ss-cell l2" /><i className="ss-cell l3" /><i className="ss-cell l4" /> More</p>
     </div>
   );
