@@ -1105,3 +1105,54 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   .toolbar .segmented { flex: 1 1 100%; display: flex; order: 5; }
   .toolbar .segmented button { flex: 1; }
 }
+
+/* ---- Phone app shell: a top bar with the section title, a flush tab bar with five tabs (the rest sit behind More),
+   action sheets instead of centred dialogs, and touch behaviour like a native app. ---- */
+.top-title, nav .tab-more { display: none; }
+@media (max-width: 860px) {
+  :root { --tabbar: calc(62px + env(safe-area-inset-bottom)); --edge: max(12px, env(safe-area-inset-left)); }
+  html { -webkit-text-size-adjust: 100%; }
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  button, nav, .top, .entry, .card, .rec, summary, .segmented { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  input, select, textarea { font-size: 16px; }
+
+  /* Top bar */
+  .top { position: sticky; top: 0; z-index: 3; flex-wrap: nowrap; gap: 10px; align-items: center; padding: calc(env(safe-area-inset-top) + 8px) var(--edge) 8px; background: var(--bg); border-bottom: 1px solid var(--line); color: var(--text); }
+  .top .brand-mobile { display: block; width: 30px; height: 30px; margin: 0; flex: none; }
+  .top-title { display: block; flex: 1; min-width: 0; font: 700 1.15rem 'Bricolage Grotesque', Inter, sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .top .avatar-wrap.in-header { margin-left: 0; }
+  .top .face { width: 34px; height: 34px; }
+  main { padding: 10px var(--edge) calc(var(--tabbar) + 18px); }
+  main h1 { font-size: 1.5rem; margin: 2px 0 10px; }
+
+  /* Tab bar: flush with the screen edge, icon in a pill when selected. */
+  nav { position: fixed; inset: auto 0 0 0; z-index: 4; margin: 0; max-width: none; width: auto; justify-self: stretch; flex-wrap: nowrap; justify-content: space-around; gap: 0; padding: 6px max(4px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--surface); backdrop-filter: none; box-shadow: 0 -6px 20px rgb(0 0 0 / .07); }
+  nav .brand, nav .chip, nav .keys-button, nav .avatar-wrap.in-nav, nav button.extra { display: none; }
+  nav .tab-more { display: flex; }
+  nav button { flex: 1 1 0; min-width: 0; min-height: 50px; flex-direction: column; justify-content: center; gap: 3px; padding: 0; border: 0; border-radius: 14px; background: none; box-shadow: none; color: var(--muted); font-size: .68rem; font-weight: 600; letter-spacing: 0; white-space: nowrap; overflow: visible; }
+  nav button .ic { display: grid; place-items: center; width: 54px; height: 30px; border-radius: 15px; transition: background var(--fast), color var(--fast); }
+  nav button .ic svg { width: 22px; height: 22px; }
+  nav [aria-current='page'] { background: none; box-shadow: none; color: var(--text); }
+  nav [aria-current='page'] .ic { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+  nav .new-dot { position: absolute; top: 2px; left: calc(50% + 8px); right: auto; }
+
+  /* Things that float above the content sit above the tab bar. */
+  .pool { bottom: calc(var(--tabbar) + 8px); }
+  .bulk { bottom: calc(var(--tabbar) + 8px); }
+  .looking { bottom: calc(var(--tabbar) + 10px); }
+  .toast, .toast.error { top: calc(env(safe-area-inset-top) + 8px); bottom: auto; }
+
+  /* Dialogs rise from the bottom as sheets; full-screen ones (details, settings) stay full screen. */
+  dialog:not(.full) { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; border-radius: 26px 26px 0 0; border-inline: 0; border-bottom: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); animation: sheet-up 280ms var(--ease); }
+  dialog:not(.full) .dialog-body::before { content: ''; display: block; width: 40px; height: 4px; margin: -4px auto 12px; border-radius: 2px; background: var(--line); }
+  dialog.full .dialog-body { padding-top: calc(16px + env(safe-area-inset-top)); }
+  .more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 6px; }
+  .more-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 88px; padding: 10px 4px; border: 0; border-radius: 20px; background: var(--raised); font-weight: 600; font-size: .8rem; }
+  .more-grid button .ic svg { width: 26px; height: 26px; }
+  .more-grid [aria-current='page'] { background: color-mix(in srgb, var(--accent) 26%, var(--raised)); }
+
+  /* Pressing feels like pressing. */
+  @media (hover: none) { button:not(:disabled):active, .more-grid button:active { transform: scale(.96); } }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { dialog:not(.full) { animation: none !important; } }

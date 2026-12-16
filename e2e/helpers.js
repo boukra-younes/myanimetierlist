@@ -59,7 +59,13 @@ export const test = base.extend({
   }, { auto: true }],
 });
 
-export const nav = (page, name) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`${name}$`) }).click();
+// On a phone the last sections sit behind the More tab.
+export const nav = async (page, name) => {
+  const tab = page.getByRole('navigation').getByRole('button', { name: new RegExp(`${name}$`) });
+  if (await tab.isVisible()) return tab.click();
+  await page.getByRole('navigation').getByRole('button', { name: 'More' }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name }).click();
+};
 export const tier = (page, name) => page.getByRole('group', { name: `Tier ${name}`, exact: true });
 export const pool = (page) => page.getByRole('group', { name: 'Unranked', exact: true });
 export const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

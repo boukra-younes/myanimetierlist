@@ -68,6 +68,9 @@ function boot(user) {
   return { ws, unreadable: found.unreadable, lost };
 }
 
+const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile' };
+const EXTRA = ['stats', 'seasonal', 'play', 'profile']; // reached through the phone's More tab
+
 function Editor({ auth, onLogout, onSignIn }) {
   const user = auth.user;
   const [first] = useState(() => boot(user));
@@ -80,6 +83,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => () => pref.follow(null), []);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   const [view, setView] = useState('editor');
+  const [more, setMore] = useState(false); // the sheet behind the phone's last tab
   const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
   const list = Object.values(ws.lists)[0];
   const [selected, setSelected] = useState(null);
@@ -454,6 +458,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     <div className="app">
       <header className="top">
         <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
+        <span className="top-title" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <AvatarMenu className="in-header" {...account} />
       </header>
@@ -465,13 +470,25 @@ function Editor({ auth, onLogout, onSignIn }) {
         </picture>
         <button aria-current={view === 'editor' ? 'page' : undefined} onClick={() => setView('editor')}><Icon name="editor" />Editor</button>
         <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><Icon name="library" />Library</button>
-        <button aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
+        <button className="extra" aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
         <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><Icon name="foryou" />For you</button>
         <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover{!pref.get('swiped') && <i className="new-dot" aria-hidden="true" />}</button>
-        <button aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
-        <button aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
+        <button className="extra" aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
+        <button className="extra" aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
+        <button className="tab-more" aria-haspopup="dialog" aria-current={EXTRA.includes(view) ? 'page' : undefined} onClick={() => setMore(true)}><Icon name="more" />More</button>
         <AvatarMenu className="in-nav" {...account} />
       </nav>
+      {more && (
+        <Dialog title="More" className="sheet" onClose={() => setMore(false)}>
+          <div className="more-grid">
+            {[['stats', 'Statistics'], ['seasonal', 'Seasonal'], ['play', 'Play'], ['profile', 'Profile']].map(([v, label]) => (
+              <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setMore(false); }}><Icon name={v === 'profile' ? 'user' : v} />{label}</button>
+            ))}
+            <button onClick={() => { setMore(false); setOptions(true); }}><Icon name="gear" />Settings</button>
+            <button onClick={() => { setMore(false); setHelp(true); }}><Icon name="keys" />Shortcuts</button>
+          </div>
+        </Dialog>
+      )}
 
       <main key={prefEpoch} data-view={view}>
         {storageFull && <p className="warning" role="alert">This browser’s storage is full or blocked, so changes are not saved on this device. Export a backup.</p>}
