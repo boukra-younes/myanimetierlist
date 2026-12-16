@@ -14,7 +14,7 @@ export const DENSITIES = ['compact', 'normal', 'comfy'];
 
 // Preferences and small personal state that follow the account instead of staying on one device.
 // A value is { v: text, t: when it was set }; the newest wins when devices merge.
-const PREF_KEY = /^(?:lib-(?:series|sort|view)|discover-view|season-view|ep-view|ep-spoilers|cup-(?:format|series|seeding)|play-game|swipe-(?:deck|ask)|swiped|skipped|champions|goals|searches|daily|seq-(?:seen|skip)|blind-best|hl-best|ep-best|guess-best-[a-z]{1,12}|tournament:[A-Za-z0-9_-]{1,40})$/;
+const PREF_KEY = /^(?:lib-(?:series|sort|view)|discover-view|season-view|ep-view|ep-spoilers|cup-(?:format|series|seeding)|play-game|swipe-(?:deck|ask)|swiped|skipped|champions|goals|searches|daily|queue|seq-(?:seen|skip)|blind-best|hl-best|ep-best|guess-best-[a-z]{1,12}|tournament:[A-Za-z0-9_-]{1,40})$/;
 export const isSyncedPref = (key) => typeof key === 'string' && PREF_KEY.test(key);
 
 export class SchemaError extends Error {}

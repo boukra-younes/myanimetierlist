@@ -71,7 +71,7 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   );
 });
 
-export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -271,6 +271,9 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             <option value="pool">Unranked</option>
           </select>
+          {onQueue && plannedSelected.some((id) => watchlist[id]) && (
+            <button onClick={() => { onQueue(plannedSelected.filter((id) => watchlist[id])); setChecked(new Set()); }}>Add to Up next</button>
+          )}
           {onEdit && (
             <>
               <select value="" aria-label="Set MAL status of selected" onChange={(e) => setMalBulk({ status: e.target.value })}>

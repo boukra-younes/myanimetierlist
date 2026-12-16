@@ -13,6 +13,7 @@ import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
 import SequelReview from './components/SequelReview.jsx';
+import Queue from './components/Queue.jsx';
 import Watching from './components/Watching.jsx';
 import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
@@ -28,6 +29,7 @@ import { focusNeighbour } from './lib/keyboard.js';
 import { syncTargets } from './lib/malSync.js';
 import { fetchCovers, fetchMalList, fetchTitles } from './lib/mal.js';
 import { recoverable, saveSnapshot, snapshotDue } from './lib/snapshots.js';
+import { dequeue, enqueue, readQueue, shift as shiftQueue, tidyQueue } from './lib/queue.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
@@ -112,11 +114,16 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [seenSequels, setSeenSequels] = useState(() => pref.get('seq-seen') ?? '');
   const readSkipped = () => { try { const v = JSON.parse(pref.get('seq-skip') || '[]'); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
   const [skippedSequels, setSkippedSequels] = useState(readSkipped);
+  // The watch queue (Up next) is an account preference; only shows still in Plan to Watch count.
+  const [queued, setQueued] = useState(() => readQueue(pref.get('queue')));
+  const upNext = useMemo(() => tidyQueue(queued, ws.watchlist), [queued, ws.watchlist]);
+  const setQueue = useCallback((next) => { setQueued(next); pref.set('queue', JSON.stringify(next)); }, []);
   useEffect(() => { // the account's copy arrived with other preferences
     if (!prefEpoch) return;
     setLibSeries(pref.get('lib-series') === '1');
     setSeenSequels(pref.get('seq-seen') ?? '');
     setSkippedSequels(readSkipped());
+    setQueued(readQueue(pref.get('queue')));
   }, [prefEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reviewing, setReviewing] = useState(false);
   const newSequels = useMemo(
@@ -318,6 +325,18 @@ function Editor({ auth, onLogout, onSignIn }) {
     notify(`Saved “${show.title}” to Plan to Watch`);
     if (ask) offerRelatives(show, list.id, null, ask === 'quiet'); // swiping does not want a note for every card
   }, [user, notify, saveLater, offerRelatives, offerRemoval, unsave, list.id]);
+
+  const queueShows = useCallback((ids) => {
+    const next = enqueue(upNext, ids);
+    setQueue(next);
+    const added = next.length - upNext.length;
+    notify(added ? `Added ${added} to Up next` : 'Up next is full or already has them');
+  }, [upNext, setQueue, notify]);
+  // Starting a queued show moves it from Plan to Watch to the list as Watching (and on MyAnimeList, when logged in).
+  const startQueued = (show) => {
+    addToBoard(list.id, [{ ...show }], 'watching', show.id);
+    notify(`Started “${show.title}”`);
+  };
 
   const loading = useRef(false);
   const loadMal = useCallback(async () => {
@@ -542,7 +561,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           <>
             <div className="row">{undoRedo}</div>
             <Library key={list.id} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
-              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
+              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
           <div ref={boardRef} className="editor">
@@ -557,6 +576,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               </section>
             )}
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
+            <Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />
             <div className="row toolbar">
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
@@ -618,7 +638,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on MyAnimeList? You can score it next.</p>

@@ -39,7 +39,7 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
+export default function Details({ list, id: startId, watchlist, queue = [], onQueue, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -173,6 +173,11 @@ export default function Details({ list, id: startId, watchlist, onMove, onSame, 
           )}
           {onList && (
             <button onClick={() => onRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null)}>Find sequels and prequels</button>
+          )}
+          {!item && watchlist[id] && onQueue && (
+            <button aria-pressed={queue.includes(id)} onClick={() => onQueue(id, !queue.includes(id))}>
+              <Icon name={queue.includes(id) ? 'check' : 'play'} /> {queue.includes(id) ? 'In Up next' : 'Add to Up next'}
+            </button>
           )}
           {!item && watchlist[id] && (
             <button className="danger" onClick={() => setRemovingSaved(true)}><Icon name="x" /> Remove from Plan to Watch</button>
