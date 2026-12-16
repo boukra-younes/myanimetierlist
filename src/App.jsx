@@ -560,7 +560,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'library' ? (
           <>
             <div className="row">{undoRedo}</div>
-            <Library key={list.id} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+            <Library key={list.id} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
               onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
@@ -576,7 +576,6 @@ function Editor({ auth, onLogout, onSignIn }) {
               </section>
             )}
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
-            <Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />
             <div className="row toolbar">
               {undoRedo}
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>

@@ -71,7 +71,7 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   );
 });
 
-export default function Library({ series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ top, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -205,6 +205,7 @@ export default function Library({ series, seriesBusy, bySeries, onBySeries, onSe
   return (
     <>
       <h1>Library</h1>
+      {top}
       <div className="row status-tabs" role="group" aria-label="Status">
         {[['', 'All', all.length], ...STATUSES.map((s) => [s, STATUS_LABELS[s], statusCount(s)])].filter(([s, , n]) => !s || n).map(([s, label, n]) => (
           <button key={s} aria-pressed={filters.status === s} className={filters.status === s ? 'primary' : ''} onClick={() => setFilters((f) => ({ ...f, status: s }))}>{label} <span className="n">{n}</span></button>

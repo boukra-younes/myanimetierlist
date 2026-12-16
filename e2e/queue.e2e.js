@@ -9,6 +9,7 @@ const saved = (n) => {
 test('up next: line up shows from Plan to Watch, reorder, start one, and it is kept', async ({ page }) => {
   await seed(page, saved(4));
   await page.goto('/');
+  await page.getByRole('navigation').getByRole('button', { name: 'Library' }).click();
   const panel = page.getByRole('region', { name: 'Up next' });
   await expect(panel.getByText('Line up the shows')).toBeVisible();
   await panel.getByRole('button', { name: /Add from Plan to Watch/ }).click();
@@ -24,13 +25,15 @@ test('up next: line up shows from Plan to Watch, reorder, start one, and it is k
   expect(await names()).toEqual(['Queued 3', 'Queued 1']);
   await expect(panel.getByRole('button', { name: 'Move Queued 3 up' })).toBeDisabled();
   await page.reload();
+  await page.getByRole('navigation').getByRole('button', { name: 'Library' }).click();
   expect(await names()).toEqual(['Queued 3', 'Queued 1']); // saved with the preferences
   expect(await page.evaluate(() => localStorage.getItem('atl:queue'))).toBe('["903","901"]');
   await panel.getByRole('button', { name: 'Take Queued 1 off Up next' }).click();
   expect(await names()).toEqual(['Queued 3']);
   await panel.getByRole('button', { name: 'Start watching Queued 3' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Editor' }).click();
   await expect(page.getByRole('article', { name: 'Queued 3' })).toBeVisible(); // now in Currently watching
-  await expect(panel.locator('.queue-name')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Up next' })).toHaveCount(0); // not shown in the Editor
   expect(await page.evaluate(() => localStorage.getItem('atl:queue'))).toBe('["903"]'); // the stale id is dropped on the next change only
 });
 
