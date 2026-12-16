@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ringOf } from '../lib/same.js';
 import AnimeCard from './AnimeCard.jsx';
 
@@ -11,13 +11,29 @@ function beforeAt(event) {
   return card.parentElement.nextElementSibling?.dataset.id ?? null;
 }
 
-function Zone({ id, ids, items, same, selected, settings, locked, label, empty, onMove, onSelect }) {
+function Zone({ id, ids, items, same, selected, settings, locked, label, empty, center, onMove, onSelect }) {
   const [mark, setMark] = useState(undefined); // undefined = not hovered
+  const ref = useRef(null);
+  const [oneLine, setOneLine] = useState(false);
+  // A row that fits on one line is centred; once it wraps, the shows run from the left as usual.
+  useEffect(() => {
+    const el = ref.current;
+    if (!center || !el) return undefined;
+    const measure = () => {
+      const slots = el.querySelectorAll('.slot');
+      setOneLine(slots.length > 0 && slots[0].offsetTop === slots[slots.length - 1].offsetTop);
+    };
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [center, ids.length]);
   const ring = useMemo(() => ringOf(same), [same]);
   const cardId = (e) => e.target.closest('.card')?.dataset.id;
   return (
     <div
-      className={`zone${locked ? ' locked' : ''}${mark !== undefined ? ' over' : ''}${mark === null ? ' over-end' : ''}`}
+      ref={ref}
+      className={`zone${oneLine ? ' one-line' : ''}${locked ? ' locked' : ''}${mark !== undefined ? ' over' : ''}${mark === null ? ' over-end' : ''}`}
       data-zone={id} aria-label={label} role="group"
       onDragStart={(e) => { e.dataTransfer.setData('text/plain', cardId(e)); e.dataTransfer.effectAllowed = 'move'; e.target.classList.add('dragging'); }}
       onDragEnd={(e) => e.target.classList.remove('dragging')}

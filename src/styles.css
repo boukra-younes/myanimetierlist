@@ -1201,3 +1201,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   .pool .placing button { min-height: 42px; min-width: 42px; padding: 0 16px; border-radius: 13px; font-weight: 800; }
   .pool .placing button:last-child { order: -1; }
 }
+
+/* Unranked shows that fit on one line sit in the middle (the phone drawer scrolls from the left instead). */
+@media (min-width: 861px) { .pool .zone.one-line { justify-content: center; } }

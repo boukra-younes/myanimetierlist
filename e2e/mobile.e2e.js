@@ -75,3 +75,20 @@ test.describe('phone tier list', () => {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 });
+
+test('desktop: unranked shows are centred on one line and run from the left once they wrap', async ({ page }) => {
+  await seed(page, workspace(60, { pooled: 5 }));
+  await page.goto('/');
+  const zone = page.getByRole('group', { name: 'Unranked', exact: true });
+  const gaps = () => zone.evaluate((z) => { const b = z.getBoundingClientRect(); const cs = [...z.querySelectorAll('.slot')].map((c) => c.getBoundingClientRect()); return { left: Math.round(cs[0].left - b.left), right: Math.round(b.right - cs[cs.length - 1].right) }; });
+  const few = await gaps();
+  expect(Math.abs(few.left - few.right)).toBeLessThanOrEqual(2);
+  expect(few.left).toBeGreaterThan(40);
+});
+
+test('desktop: a long unranked list starts at the left edge', async ({ page }) => {
+  await seed(page, workspace(60, { pooled: 40 }));
+  await page.goto('/');
+  const left = await page.getByRole('group', { name: 'Unranked', exact: true }).evaluate((z) => Math.round(z.querySelector('.slot').getBoundingClientRect().left - z.getBoundingClientRect().left));
+  expect(left).toBeLessThan(15);
+});

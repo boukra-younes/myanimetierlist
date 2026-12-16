@@ -610,7 +610,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                   <button className="random" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
                   <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
-                <Zone id="pool" ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
+                <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
                   empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>
             </div>
