@@ -185,6 +185,8 @@ function Editor({ auth, onLogout, onSignIn }) {
   // Tap a card: open details (or the whole series). With "Choose a spot" active, a tap places the picked show instead.
   const onSelect = useCallback((id, zone) => {
     const { selected: picked } = live.current;
+    // On a phone there is no dragging: a tap picks the show up (Details is one tap away in the bar), then a tier places it.
+    if (!picked && window.matchMedia?.('(max-width: 860px) and (pointer: coarse)').matches) return setSelected(id);
     if (!picked) return live.current.grouped ? setSeriesOpen(id) : setDetails(id);
     if (picked === id) return setSelected(null);
     return onMove([picked], zone, id);
@@ -575,6 +577,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               </span>
               <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
             </div>
+            <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
             {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}
             <div
               className={`board-area density-${settings.density}`}

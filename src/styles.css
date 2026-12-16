@@ -1156,3 +1156,48 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { dialog:not(.full) { animation: none !important; } }
+
+/* ---- Phone tier list: four posters to a row, tier options under the tier name, and the unranked shows in a drawer above the tab bar. ---- */
+.touch-tip { display: none; }
+@media (max-width: 860px) {
+  .touch-tip { margin: 0 0 8px; font-size: .8rem; }
+  @media not (pointer: coarse) { .touch-tip { display: none; } }
+  @media (pointer: coarse) { .touch-tip { display: block; } }
+  .board-area { --card: calc((100vw - 116px) / 4); }
+  .board-area.density-compact { --card: calc((100vw - 120px) / 5); }
+  .board-area.density-comfy { --card: calc((100vw - 112px) / 3); }
+
+  .tier { grid-template-columns: 52px minmax(0, 1fr); position: relative; margin-bottom: 10px; }
+  .label { padding: 8px 2px 46px; }
+  .tier-name { font-size: 1.15rem; min-height: 0; min-width: 0; }
+  .zone { padding: 6px; gap: 6px; }
+  .more { position: absolute; left: 4px; bottom: 2px; z-index: 2; }
+  .more > summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #14152a; font-size: 1.4rem; }
+  .more .tools { left: 0; right: auto; top: auto; bottom: 100%; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 32px); }
+  .more .tools input[type='color'] { width: 44px; height: 44px; padding: 2px; }
+
+  /* Unranked drawer */
+  .pool { bottom: var(--tabbar); margin-inline: calc(-1 * var(--edge)); padding: 8px var(--edge) 10px; border: 0; border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .12); --card: 64px; }
+  .pool > .row { margin: 0 0 6px; flex-wrap: nowrap; }
+  .pool h2 { flex: 1; min-width: 0; white-space: nowrap; font-size: 1rem; }
+  .pool .random { display: inline-flex; order: 0; }
+  .pool:not(.tall) > .row :is(input, select) { display: none; }
+  .pool.tall > .row { flex-wrap: wrap; }
+  .pool.tall > .row h2 { flex: 1 1 0; }
+  .pool.tall > .row input[type='search'] { flex: 1 1 55%; }
+  .pool.tall > .row select { flex: 1 1 30%; max-width: none; }
+  .pool.tall { --card: calc((100vw - 50px) / 4); }
+  .pool:not(.tall) .zone { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; min-height: 0; padding: 2px 0 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .pool:not(.tall) .zone::-webkit-scrollbar { display: none; }
+  .pool:not(.tall) .slot { flex: none; }
+  .pool:not(.tall) .zone > .hint { margin: 10px auto; }
+  .pool.tall .zone { max-height: 48dvh; }
+
+  /* The picked show: its name, then a row of tier buttons to scroll through. */
+  .pool .placing { flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 calc(-1 * var(--edge)) 8px; padding: 0 var(--edge) 8px; scrollbar-width: none; }
+  .pool .placing::-webkit-scrollbar { display: none; }
+  .pool .placing > * { flex: none; }
+  .pool .placing strong { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pool .placing button { min-height: 42px; min-width: 42px; padding: 0 16px; border-radius: 13px; font-weight: 800; }
+  .pool .placing button:last-child { order: -1; }
+}

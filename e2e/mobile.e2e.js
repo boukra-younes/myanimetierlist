@@ -41,3 +41,37 @@ test('desktop keeps the side bar with every section and no More tab', async ({ p
   for (const name of ['Editor', 'Library', 'Statistics', 'For you', 'Discover', 'Seasonal', 'Play']) await expect(bar.getByRole('button', { name })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'More' })).toBeHidden();
 });
+
+test.describe('phone tier list', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('a tap picks a show, a tier button places it, and Details stays one tap away', async ({ page }) => {
+    await seed(page, workspace(40));
+    await page.goto('/');
+    await expect(page.locator('.touch-tip')).toBeVisible();
+    const tray = page.getByRole('group', { name: 'Unranked', exact: true });
+    await expect(tray.locator('.card')).toHaveCount(8);
+    await tray.locator('.card').first().tap();
+    const bar = page.getByRole('group', { name: 'Place the picked show' });
+    await expect(bar).toBeVisible();
+    await bar.getByRole('button', { name: 'B', exact: true }).tap();
+    await expect(tray.locator('.card')).toHaveCount(7);
+    await expect(page.getByRole('group', { name: 'Tier B', exact: true }).locator('.card')).toHaveCount(7);
+    // Picking again and choosing Details opens the page for that show.
+    await tray.locator('.card').first().tap();
+    await bar.getByRole('button', { name: 'Details' }).tap();
+    await expect(page.getByRole('dialog', { name: /Show 34/ })).toBeVisible();
+  });
+
+  test('four posters share a row and the unranked shows sit in a drawer above the tab bar', async ({ page }) => {
+    await seed(page, workspace(40));
+    await page.goto('/');
+    const tops = await page.getByRole('group', { name: 'Tier S', exact: true }).locator('.card').evaluateAll((cs) => cs.map((c) => Math.round(c.getBoundingClientRect().top)));
+    expect(tops.slice(0, 4).every((t) => t === tops[0])).toBe(true);
+    const tray = await page.locator('.pool').boundingBox();
+    const bar = await page.getByRole('navigation').boundingBox();
+    expect(Math.round(tray.y + tray.height)).toBeLessThanOrEqual(Math.round(bar.y) + 1);
+    expect(tray.width).toBe(390);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+});
