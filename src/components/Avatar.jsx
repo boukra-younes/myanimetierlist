@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
+import { promptInstall, useInstall } from '../lib/install.js';
 
 export const Face = ({ user }) => (
   <span className="face" aria-hidden="true">
@@ -9,6 +10,7 @@ export const Face = ({ user }) => (
 
 export default function AvatarMenu({ user, className, onProfile, onShortcuts, onLogout, onSignIn }) {
   const [open, setOpen] = useState(false);
+  const install = useInstall();
   const ref = useRef(null);
   useEffect(() => {
     if (!open) return undefined;
@@ -27,6 +29,7 @@ export default function AvatarMenu({ user, className, onProfile, onShortcuts, on
           <strong>{user?.name ?? 'Guest'}</strong>
           {item('Profile', onProfile)}
           {item('Keyboard shortcuts', onShortcuts)}
+          {install === 'prompt' && item('Install app', promptInstall)}
           {user ? item('Log out', onLogout) : item('Log in', onSignIn)}
         </span>
       )}

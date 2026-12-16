@@ -6,6 +6,7 @@ import Dialog, { Confirm } from './Dialog.jsx';
 import Alternatives from './Alternatives.jsx';
 import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
+import InstallApp from './Install.jsx';
 
 export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
@@ -25,6 +26,10 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
           <span>{user ? `Logged in as ${user.name}` : 'Not logged in'}</span>
           {user ? <button onClick={onLogout}>Log out</button> : <button onClick={onSignIn}>Log in</button>}
         </div>
+      </section>
+      <section>
+        <h3>App</h3>
+        <InstallApp notify={notify} />
       </section>
       <section>
         <h3>MyAnimeList</h3>

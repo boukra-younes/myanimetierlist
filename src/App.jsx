@@ -14,6 +14,8 @@ import Library from './components/Library.jsx';
 import Series from './components/Series.jsx';
 import SequelReview from './components/SequelReview.jsx';
 import Queue from './components/Queue.jsx';
+import InstallApp from './components/Install.jsx';
+import { promptInstall, useInstall } from './lib/install.js';
 import Watching from './components/Watching.jsx';
 import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
@@ -86,6 +88,8 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   const [view, setView] = useState('editor');
   const [more, setMore] = useState(false); // the sheet behind the phone's last tab
+  const install = useInstall();
+  const [installHelp, setInstallHelp] = useState(false);
   const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
   const list = Object.values(ws.lists)[0];
   const [selected, setSelected] = useState(null);
@@ -499,6 +503,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <button className="tab-more" aria-haspopup="dialog" aria-current={EXTRA.includes(view) ? 'page' : undefined} onClick={() => setMore(true)}><Icon name="more" />More</button>
         <AvatarMenu className="in-nav" {...account} />
       </nav>
+      {installHelp && <Dialog title="Install the app" onClose={() => setInstallHelp(false)}><InstallApp notify={notify} /></Dialog>}
       {more && (
         <Dialog title="More" className="sheet" onClose={() => setMore(false)}>
           <div className="more-grid">
@@ -507,6 +512,9 @@ function Editor({ auth, onLogout, onSignIn }) {
             ))}
             <button onClick={() => { setMore(false); setOptions(true); }}><Icon name="gear" />Settings</button>
             <button onClick={() => { setMore(false); setHelp(true); }}><Icon name="keys" />Shortcuts</button>
+            {(install === 'prompt' || install === 'ios') && (
+              <button onClick={() => { setMore(false); if (install === 'prompt') promptInstall(); else setInstallHelp(true); }}><Icon name="download" />Install app</button>
+            )}
           </div>
         </Dialog>
       )}

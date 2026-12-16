@@ -61,9 +61,13 @@ export const test = base.extend({
 
 // On a phone the last sections sit behind the More tab.
 export const nav = async (page, name) => {
-  const tab = page.getByRole('navigation').getByRole('button', { name: new RegExp(`${name}$`) });
+  const bar = page.getByRole('navigation');
+  const tab = bar.getByRole('button', { name: new RegExp(`${name}$`) });
+  const more = bar.getByRole('button', { name: 'More' });
+  // Wait for whichever is on screen: right after loading, neither may be drawn yet.
+  await tab.or(more).filter({ visible: true }).first().waitFor();
   if (await tab.isVisible()) return tab.click();
-  await page.getByRole('navigation').getByRole('button', { name: 'More' }).click();
+  await more.click();
   await page.getByRole('dialog', { name: 'More' }).getByRole('button', { name }).click();
 };
 export const tier = (page, name) => page.getByRole('group', { name: `Tier ${name}`, exact: true });
