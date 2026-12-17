@@ -98,6 +98,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [tall, setTall] = useState(false);
   const [mal, setMal] = useState({ busy: '' });
   const [malIds, setMalIds] = useState(() => new Set()); // everything on the MAL list, so it is never recommended
+  const [malPlanned, setMalPlanned] = useState([]); // Plan to Watch on MAL: not put on the boards, but counted in Statistics
   const [accountReady, setAccountReady] = useState(!auth.user);
   const [details, setDetails] = useState(null);
   const [help, setHelp] = useState(false);
@@ -358,6 +359,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       }, 0);
       dispatch(action);
       setMalIds(new Set(items.map((i) => i.id)));
+      setMalPlanned(items.filter((i) => i.status === 'plan_to_watch').map((i) => ({ id: i.id, title: i.title })));
       setMal({ busy: '' });
       if (added) notify(`Loaded ${added} new anime from MyAnimeList`);
     } catch (error) {
@@ -553,7 +555,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           </Suspense>
         ) : view === 'stats' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>
-            <Stats list={list} watchlist={Object.values(ws.watchlist)} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+            <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
           </Suspense>
         ) : view === 'foryou' || view === 'seasonal' ? (
           <Suspense fallback={<p role="status">Loading…</p>}>

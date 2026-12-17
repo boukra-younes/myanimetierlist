@@ -50,7 +50,7 @@ describe('watch time', () => {
     expect([o.timeKnown, o.timeOf]).toEqual([3, 4]);
     expect(o.backlog).toEqual({ minutes: 160 + 180 + 50, unknown: 1, shows: 4 });
     expect(o.finishRate).toBeCloseTo(2 / 3);
-    expect([o.completed, o.dropped, o.watching, o.planned]).toEqual([2, 1, 1, 2]);
+    expect([o.completed, o.dropped, o.watching, o.planned]).toEqual([2, 1, 1, 3]);
   });
 });
 

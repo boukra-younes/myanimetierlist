@@ -105,3 +105,19 @@ for (const width of [320, 390, 768, 1280]) {
     }
   });
 }
+
+test('statistics: Plan to Watch on MyAnimeList is counted, though it is not put on the boards', async ({ page }) => {
+  const items = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: String(1000 + i), title: `Done ${i}`, status: 'completed', score: 8 })),
+    ...Array.from({ length: 200 }, (_, i) => ({ id: String(2000 + i), title: `Later ${i}`, status: 'plan_to_watch', score: 0 })),
+  ];
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { items, next: null } }));
+  await page.goto('/');
+  await expect(page.getByText('5 anime')).toBeVisible(); // the boards keep only what was asked for
+  await nav(page, 'Statistics');
+  await expect(page.locator('.tiles li', { hasText: 'Shows' }).first()).toContainText('200 planned');
+  await page.getByRole('group', { name: 'Which shows' }).getByRole('button', { name: 'Plan to Watch' }).click();
+  await expect(page.locator('.tiles li', { hasText: 'Shows' }).first().locator('strong')).toHaveText('200');
+});

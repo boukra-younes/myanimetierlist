@@ -195,7 +195,7 @@ export function overview(items, saved = []) {
   const savedLeft = saved.map(leftMinutes);
   const completed = count('completed'), dropped = count('dropped');
   return {
-    total: items.length, completed, dropped, watching: count('watching'), onHold: count('on_hold'), planned: count('plan_to_watch'),
+    total: items.length, shows: items.length + saved.length, completed, dropped, watching: count('watching'), onHold: count('on_hold'), planned: count('plan_to_watch') + saved.length,
     episodes, minutes, timeKnown: known.length, timeOf: started.length,
     backlog: { minutes: sum(left.filter((m) => m !== null)) + sum(savedLeft.filter((m) => m !== null)), unknown: left.filter((m) => m === null).length + savedLeft.filter((m) => m === null).length, shows: open.length + saved.length },
     finishRate: completed + dropped ? completed / (completed + dropped) : null,

@@ -76,7 +76,7 @@ function Overview({ items, all, data, list, drill, onDetails, tiers }) {
   const most = ranked ? tiers.filter((t) => t.count === Math.max(...tiers.map((x) => x.count))).map((t) => t.name) : [];
   return (
     <div className="stat-grid">
-      <Panel title="Watching status" about="Your MyAnimeList status for each show."><Donut statuses={data.statuses} total={items.length || 1} drill={drill} /></Panel>
+      <Panel title="Watching status" about="Your MyAnimeList status for each show."><Donut statuses={data.statuses} total={data.statuses.reduce((n, s) => n + s.count, 0) || 1} drill={drill} /></Panel>
       <Panel title="Anime per tier" about="Count and share of ranked shows in each tier.">
         <Bars label="Anime per tier" rows={tiers.map((t) => ({ key: t.id, label: t.name, value: t.count, color: t.color, text: `${t.count} (${percent(t.count, ranked)})` }))} onPick={(id) => drill({ tier: id })} />
         {ranked > 0 && <p>Most shows: {most.join(', ')}{most.length > 1 && ' (tie)'}.</p>}
@@ -274,17 +274,25 @@ function Insights({ list }) {
   );
 }
 
-export default function Stats({ list, watchlist = [], user, notify = () => {}, onDrill, onDetails }) {
+export default function Stats({ list, watchlist = [], planned = [], user, notify = () => {}, onDrill, onDetails }) {
   const [tab, setTab] = useState('overview');
   const [scope, setScope] = useState('all');
-  const saved = useMemo(() => watchlist.filter((w) => !list.items[w.id]), [watchlist, list.items]);
+  // Plan to Watch from the Watch later list and from MyAnimeList, each show once.
+  const saved = useMemo(() => {
+    const seen = new Set(Object.keys(list.items));
+    return [...watchlist, ...planned].filter((w) => !seen.has(w.id) && seen.add(w.id));
+  }, [watchlist, planned, list.items]);
   const ids = useMemo(() => [...Object.keys(list.items), ...saved.map((w) => w.id)], [list.items, saved]);
   const loaded = useCards(ids);
   const all = useMemo(() => enrich(Object.values(list.items), loaded.cards), [list.items, loaded.cards]);
   const items = useMemo(() => all.filter((i) => inScope(i, scope)), [all, scope]);
   const savedItems = useMemo(() => (scope === 'all' || scope === 'plan_to_watch' ? enrich(saved.map((w) => ({ id: w.id, title: w.title, status: 'plan_to_watch', score: 0, episodes: undefined })), loaded.cards) : []), [saved, scope, loaded.cards]);
 
-  const data = useMemo(() => collection(items), [items]);
+  const data = useMemo(() => {
+    const d = collection(items);
+    d.statuses = d.statuses.map((s) => (s.key === 'plan_to_watch' ? { ...s, count: s.count + savedItems.length } : s));
+    return d;
+  }, [items, savedItems]);
   const stats = useMemo(() => scoreStats(items), [items]);
   const crowd = useMemo(() => community(items), [items]);
   const o = useMemo(() => overview(items, savedItems), [items, savedItems]);
@@ -322,7 +330,7 @@ export default function Stats({ list, watchlist = [], user, notify = () => {}, o
           {tab !== 'activity' && (
             <ul className="tiles ss-hero">
               <Tile label="Watch time" value={o.minutes ? duration(o.minutes) : '—'} note={timeNote} />
-              <Tile label="Shows" value={o.total} note={`${o.completed} completed · ${o.watching} watching`} />
+              <Tile label="Shows" value={o.shows} note={`${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`} />
               <Tile label="Average score" value={fixed(stats.average)} note={stats.count ? `median ${fixed(stats.median, stats.median % 1 ? 1 : 0)} · ${stats.count} of ${o.total} scored` : 'no scores yet'} />
               <Tile label="Finish rate" value={o.finishRate === null ? '—' : `${Math.round(o.finishRate * 100)}%`} note={o.finishRate === null ? 'nothing finished or dropped' : `${o.completed} finished, ${o.dropped} dropped`} />
               <Tile label="Still to watch" value={o.backlog.minutes ? duration(o.backlog.minutes) : '—'} note={`${o.backlog.shows} shows${o.backlog.unknown ? ` · ${o.backlog.unknown} without a length` : ''}`} />
