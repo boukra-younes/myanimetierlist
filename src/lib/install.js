@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isNativeApp } from './native.js';
 
 // Installing the app. Chrome, Edge and Android offer their own install prompt, handed over once in
 // `beforeinstallprompt`; it is kept here so a button can open it later. iPhone and iPad have no prompt: the person
@@ -25,8 +26,10 @@ export async function promptInstall() {
   return false;
 }
 
-/** How this browser installs: 'prompt' (a button works), 'ios' (Share > Add to Home Screen), 'installed' or 'other'. */
+/** How this browser installs: 'prompt' (a button works), 'ios' (Share > Add to Home Screen), 'installed', 'other',
+ *  or 'native' inside the iPhone and Android apps, which are already installed and have nothing to offer. */
 export function installWay(win = window) {
+  if (isNativeApp(win)) return 'native';
   const standalone = win.matchMedia?.('(display-mode: standalone)').matches || win.navigator.standalone === true;
   if (installed || standalone) return 'installed';
   if (offer) return 'prompt';

@@ -1,0 +1,14 @@
+{
+  "appId": "com.myanimetierlist.app",
+  "appName": "Tier List",
+  "webDir": "native/www",
+  "backgroundColor": "#111113",
+  "server": {
+    "url": "https://myanimetierlist.vercel.app",
+    "allowNavigation": ["myanimelist.net"],
+    "errorPath": "offline.html"
+  },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "native", "initialViewportFitValueHint": "cover" }
+  }
+}

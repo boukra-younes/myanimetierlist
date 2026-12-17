@@ -7,10 +7,12 @@ import Alternatives from './Alternatives.jsx';
 import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
+import { useInstall } from '../lib/install.js';
 
 export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const [alternatives, setAlternatives] = useState(false);
+  const install = useInstall();
   const { settings } = list;
   const bg = settings.background ?? '';
   const statuses = settings.statuses ?? DEFAULT_STATUSES;
@@ -27,10 +29,12 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
           {user ? <button onClick={onLogout}>Log out</button> : <button onClick={onSignIn}>Log in</button>}
         </div>
       </section>
-      <section>
-        <h3>App</h3>
-        <InstallApp notify={notify} />
-      </section>
+      {install !== 'native' && (
+        <section>
+          <h3>App</h3>
+          <InstallApp notify={notify} />
+        </section>
+      )}
       <section>
         <h3>MyAnimeList</h3>
         <label><input type="checkbox" checked={isSynced(ws, list)} onChange={(e) => setting({ sync: e.target.checked })} /> Load my anime into “{list.title}” when the page opens</label>

@@ -8,13 +8,23 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "native:sync": "cap sync",
+    "native:assets": "node scripts/make-icons.mjs && npx --yes @capacitor/assets@4.0.0 generate --assetPath native/assets --android --ios --iconBackgroundColor \"#1D1640\" --iconBackgroundColorDark \"#1D1640\" --splashBackgroundColor \"#f4f4f6\" --splashBackgroundColorDark \"#111113\"",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@playwright/test": "^1.66.0",
     "@vitejs/plugin-react": "^4.3.4",
     "vite": "^5.4.11",

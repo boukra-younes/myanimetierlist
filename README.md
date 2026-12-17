@@ -16,6 +16,24 @@ Environment variables (server only): `MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `SESS
 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. See `SUPABASE_SETUP.md`.
 MyAnimeList API app: type *web*, redirect URL `https://YOUR-DOMAIN/api/callback`.
 
+## Phone apps (Android and iPhone)
+`android/` and `ios/` are Capacitor projects that open the live site (`server.url` in `capacitor.config.json`), so
+the MyAnimeList login, the account and every feature work exactly as on the web, and a deploy updates the apps too.
+Only what a phone app does differently is added, and only inside the apps (`src/lib/native.js`): links to other
+sites open in an in-app browser, and Android's back button closes the open sheet or dialog, then returns to the
+Editor, then leaves the app. With no connection the app shows `native/www/offline.html`.
+
+Needs Node 24. Android: Android Studio (or JDK 21 and the Android SDK). iPhone: a Mac with Xcode.
+```
+npm run android            # sync, then open in Android Studio: Run, or Build > Build APK(s)
+cd android && ./gradlew assembleDebug   # or build a test APK from the command line (gradlew.bat on Windows)
+npm run ios                # sync, then open in Xcode: pick a phone and Run
+npm run native:sync        # after changing capacitor.config.json or adding a Capacitor plugin
+npm run native:assets      # after changing the logo: redraws app icons and launch screens
+```
+If the site moves to another address, change `server.url` in `capacitor.config.json` and the two addresses in
+`native/www`, then sync. The app id `com.myanimetierlist.app` cannot change once an app is in a store.
+
 ## Layout
 `shared/` data model (browser + server) · `server/` handlers · `api/` Vercel entry points · `src/` interface · `tests/`
 
