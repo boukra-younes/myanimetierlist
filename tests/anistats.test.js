@@ -45,3 +45,12 @@ describe('AniList-style statistics', () => {
     expect(d.recent.map((i) => i.id)).toEqual(['1', '2']);
   });
 });
+
+describe('AniList recommendations', async () => {
+  const { pickRecommendations } = await import('../src/components/AniRecs.jsx');
+  it('prefers what several favourites lead to, and leaves out what is already there', () => {
+    const s = (id) => ({ id: String(id), title: `S${id}` });
+    const links = [{ seed: s(1), liked: [s(10), s(11), s(2)] }, { seed: s(2), liked: [s(11), s(12)] }];
+    expect(pickRecommendations(links, new Set(['1', '2'])).map((r) => [r.show.id, r.from])).toEqual([['11', ['S1', 'S2']], ['10', ['S1']], ['12', ['S2']]]);
+  });
+});

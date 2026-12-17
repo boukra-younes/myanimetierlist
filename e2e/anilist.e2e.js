@@ -81,3 +81,40 @@ test('AniList-only account: its list loads into the app, and edits go to AniList
   await expect(dlg.getByRole('button', { name: 'Link MyAnimeList' })).toBeVisible();
   await expect(dlg.getByText('Main login')).toBeVisible();
 });
+
+test('details show the characters, their voice actors and the staff; the profile shows AniList recommendations', async ({ page }) => {
+  const ws = workspace(6);
+  for (const item of Object.values(Object.values(ws.lists)[0].items)) Object.assign(item, { status: 'completed', score: 9 });
+  await seed(page, ws);
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query, variables } = r.request().postDataJSON();
+    if (query.includes('voiceActors')) {
+      return r.fulfill({ json: { data: { Page: { media: variables.ids.map((id) => ({
+        idMal: id, tags: [], studios: { edges: [] },
+        staff: { edges: [{ role: 'Director', node: { id: 1, name: { full: 'Dir Ector' } } }, { role: 'Storyboard (eps 1)', node: { id: 1, name: { full: 'Dir Ector' } } }] },
+        characters: { edges: [{ role: 'MAIN', node: { id: 2, name: { full: 'Main Hero' } }, voiceActors: [{ id: 3, name: { full: 'Voice Person' } }] }] },
+      })) } } } });
+    }
+    if (query.includes('recommendations(perPage:6')) {
+      return r.fulfill({ json: { data: { Page: { media: variables.ids.map((id) => ({
+        ...media(id), relations: { edges: [] }, recommendations: { nodes: [{ mediaRecommendation: media(900) }, { mediaRecommendation: media(Number(variables.ids[0])) }] },
+      })) } } } });
+    }
+    if (query.includes('Media(idMal')) return r.fulfill({ json: { data: { Media: media(variables.id) } } });
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Show 1, / }).click();
+  const dlg = page.getByRole('dialog', { name: 'Show 1' });
+  await expect(dlg.getByRole('region', { name: 'Characters' })).toContainText('Main Hero');
+  await expect(dlg.getByRole('region', { name: 'Characters' })).toContainText('Voice Person');
+  await expect(dlg.getByRole('region', { name: 'Staff' })).toContainText('Director, Storyboard');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Account' }).first().click();
+  await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
+  const recs = page.locator('#p-recs');
+  await expect(recs.getByRole('button', { name: 'Details of Show 900' })).toBeVisible();
+  await expect(recs).toContainText('Because you liked');
+  await expect(recs.getByRole('button', { name: /Details of Show [1-6]$/ })).toHaveCount(0); // already on the list
+});

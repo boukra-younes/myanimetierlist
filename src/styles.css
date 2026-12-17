@@ -1355,3 +1355,16 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .rank-covers .nocover { font-size: .55rem; overflow: hidden; background: var(--raised); padding: 2px; }
 .rank-more { display: grid; place-items: center; font-size: .8rem; }
 .ss-hero strong { color: var(--accent); }
+/* Characters, voice actors and staff in a show's details */
+.d-cast { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.d-cast li { display: flex; justify-content: space-between; gap: 8px; padding: 6px; border-radius: 10px; background: var(--raised); min-width: 0; }
+.d-person { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.d-person.end { text-align: right; }
+.d-person img, .d-face-none { flex: none; width: 42px; height: 56px; border-radius: 6px; object-fit: cover; background: var(--line); }
+.d-person span { display: grid; min-width: 0; }
+.d-person strong, .d-person small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.d-person small { font-size: .75rem; }
+.d-staff { display: grid; gap: 8px; }
+.d-staff .d-person img, .d-staff .d-face-none { width: 36px; height: 36px; border-radius: 50%; }
+.strip.ani-recs { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); overflow: visible; }
+.ani-rec-title { font-size: .85rem; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

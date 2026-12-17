@@ -14,6 +14,7 @@ import { Timeline, Tracker } from './Watching.jsx';
 import { SameToggle } from './Alternatives.jsx';
 import { ListsCard } from './Lists.jsx';
 import WatchOrder from './WatchOrder.jsx';
+import { Cast, Staff, useShowCredits } from './Credits.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -46,6 +47,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
   const [mal, setMal] = useState(null);
+  const credits = useShowCredits(id);
   const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState(false);
   const [removingSaved, setRemovingSaved] = useState(false);
@@ -199,6 +201,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
           {item?.status === 'watching' && <div className="d-section"><Tracker item={item} onEdit={onEdit} onFinished={onFinished} /></div>}
           {item && item.status !== 'plan_to_watch' && <div className="d-section"><Timeline item={item} /></div>}
           {!['MOVIE', 'MUSIC'].includes(show.format) && <div className="d-section"><EpisodeRatings key={id} id={id} item={item} /></div>}
+          <Cast credits={credits} />
         </div>
 
         <aside className="d-info">
@@ -221,6 +224,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
               {data.watch?.length > 0 && <p className="muted">From AniList. What is offered depends on your country.</p>}
             </section>
           )}
+          <Staff credits={credits} />
           {tags.length > 0 && (
             <section className="d-card" aria-label="Genres and themes">
               <h3 className="d-label">Genres and themes</h3>

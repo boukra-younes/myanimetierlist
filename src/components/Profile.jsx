@@ -15,8 +15,9 @@ import Icon from './Icon.jsx';
 import Compare from './Compare.jsx';
 import YourData from './YourData.jsx';
 import Logins from './Logins.jsx';
+import AniRecs from './AniRecs.jsx';
 
-const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-compare', 'Compare'], ['p-account', 'Your data']];
+const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-recs', 'Recommended'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-compare', 'Compare'], ['p-account', 'Your data']];
 const fixed = (v, digits = 1) => (v === null || v === undefined ? '–' : v.toFixed(digits));
 const ago = (t, now = Date.now()) => {
   const days = Math.floor((now - t) / 86400000);
@@ -222,6 +223,10 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
           </ul>
         ) : <p className="panel muted">Nothing is marked as Watching.</p>}
         {later.length > 0 && <><h3>Up next <span className="muted">from Plan to Watch</span></h3><Posters items={later.slice(0, 12)} onDetails={onDetails} /></>}
+      </Section>
+
+      <Section id="p-recs" title="Recommended by AniList users" note="From the shows you scored highest">
+        <AniRecs items={items} have={new Set([...Object.keys(list.items), ...Object.keys(ws.watchlist)])} onDetails={onDetails} />
       </Section>
 
       <Section id="p-taste" title="Your taste" note="from your list and what is known about each show">
