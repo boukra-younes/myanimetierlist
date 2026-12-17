@@ -1,5 +1,5 @@
-// Signed (HMAC-SHA256) cookies.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+// Signed (HMAC-SHA256) cookies, and sealed (AES-256-GCM) values that must not be readable on their way.
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const mac = (data, secret) => createHmac('sha256', secret).update(data).digest('base64url');
 
@@ -16,6 +16,27 @@ export function verify(token, secret, now = Date.now()) {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const payload = JSON.parse(Buffer.from(data, 'base64url'));
+    return payload.exp > now ? payload : null;
+  } catch { return null; }
+}
+
+const sealKey = (secret) => createHash('sha256').update(`sealed:${secret}`).digest();
+
+/** Encrypts and signs `payload` (which needs an `exp`): only the server can read it or make one. */
+export function seal(payload, secret) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', sealKey(secret), iv);
+  const body = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+}
+
+export function unseal(token, secret, now = Date.now()) {
+  if (typeof token !== 'string' || !secret) return null;
+  try {
+    const raw = Buffer.from(token, 'base64url');
+    const decipher = createDecipheriv('aes-256-gcm', sealKey(secret), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const payload = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]));
     return payload.exp > now ? payload : null;
   } catch { return null; }
 }

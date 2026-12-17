@@ -5,6 +5,7 @@ test('phone: five tabs, the rest behind More, and the title follows the section'
   await seed(page, workspace(10));
   await page.goto('/');
   const bar = page.getByRole('navigation');
+  await expect(bar.getByRole('button', { name: 'More' })).toBeVisible(); // drawn, before reading the tabs
   const tabs = await bar.getByRole('button').evaluateAll((bs) => bs.filter((b) => b.offsetParent && !b.classList.contains('avatar')).map((b) => b.textContent.trim()));
   expect(tabs).toEqual(['Editor', 'Library', 'For you', 'Discover', 'More']);
   await expect(page.locator('.top-title')).toHaveText('Tier list');

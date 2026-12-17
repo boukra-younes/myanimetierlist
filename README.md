@@ -22,6 +22,9 @@ the MyAnimeList login, the account and every feature work exactly as on the web,
 Only what a phone app does differently is added, and only inside the apps (`src/lib/native.js`): links to other
 sites open in an in-app browser, and Android's back button closes the open sheet or dialog, then returns to the
 Editor, then leaves the app. With no connection the app shows `native/www/offline.html`.
+Logging in runs in that in-app browser, because Google sign-in on MyAnimeList refuses to run inside an app: the
+browser then opens `com.myanimetierlist.app://login` with a sealed one-time code, which only the app that started
+the login can turn into its session (`server/auth.js`). App builds before 2 log in inside the app, as before.
 
 Needs Node 24. Android: Android Studio (or JDK 21 and the Android SDK). iPhone: a Mac with Xcode.
 ```

@@ -1,8 +1,14 @@
 // MyAnimeList OAuth2 with PKCE ("plain" is the only method MAL supports).
-import { randomBytes } from 'node:crypto';
+//
+// The phone apps log in through the system browser (Google sign-in refuses to run inside an app's web view), which
+// keeps its own cookies. So for them, /api/login?app=CHALLENGE marks the login, and the callback hands the browser a
+// link back into the app carrying a sealed one-time code instead of setting cookies there. The app then posts the
+// code with the secret behind CHALLENGE to /api/callback, which sets the same cookies inside the app. An app that
+// catches the link can neither read the code nor use it without that secret.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { json, sameSite } from './http.js';
 import { EXPIRED, malSession } from './maltoken.js';
-import { cookie, currentUser, readCookie, sign, verify } from './session.js';
+import { cookie, currentUser, readCookie, seal, sign, unseal, verify } from './session.js';
 
 const MAL_AUTH = 'https://myanimelist.net/v1/oauth2';
 const MONTH = 30 * 24 * 3600;
@@ -12,17 +18,36 @@ const redirect = (location, cookies = []) => {
   return new Response(null, { status: 302, headers });
 };
 const callbackUrl = (request) => new URL('/api/callback', request.url).href;
+export const APP_SCHEME = 'com.myanimetierlist.app';
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/; // base64url of a SHA-256
+const HANDOFF_MS = 5 * 60 * 1000;
+const hash = (text) => createHash('sha256').update(text).digest('base64url');
+const sameText = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const escapeHtml = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The browser's last page of an app login: it opens the app (or offers a button where the browser waits for a tap). */
+function backToApp(params, cookies) {
+  const link = escapeHtml(`${APP_SCHEME}://login?${new URLSearchParams(params)}`);
+  const [title, text] = params.code ? ['Logged in', 'Go back to Tier List to finish.'] : ['Login did not finish', 'Go back to Tier List and try again.'];
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+  for (const c of cookies) headers.append('set-cookie', c);
+  return new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>
+<style>:root{color-scheme:dark light}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111113;color:#ededef;font:16px/1.5 system-ui,sans-serif;text-align:center}@media (prefers-color-scheme:light){body{background:#f4f4f6;color:#17171a}a{background:#17171a!important;color:#fff!important}}h1{font-size:22px;margin:0 0 6px}p{margin:0 0 24px;opacity:.75}a{display:inline-block;padding:12px 28px;border-radius:999px;background:#f4f4f5;color:#111113;font-weight:600;text-decoration:none}</style></head>
+<body><main><h1>${title}</h1><p>${text}</p><a id="back" href="${link}">Open Tier List</a></main><script src="/app-return.js"></script></body></html>`, { headers });
+}
 const configured = (env) => env.MAL_CLIENT_ID && env.MAL_CLIENT_SECRET && env.SESSION_SECRET;
 
 export function login(request, env) {
   if (!configured(env)) return json({ error: 'login is not configured on this server' }, 503);
   const state = randomBytes(16).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
+  const app = new URL(request.url).searchParams.get('app');
   const url = `${MAL_AUTH}/authorize?${new URLSearchParams({
     response_type: 'code', client_id: env.MAL_CLIENT_ID, state,
     code_challenge: verifier, code_challenge_method: 'plain', redirect_uri: callbackUrl(request),
   })}`;
-  return redirect(url, [cookie('oauth', sign({ state, verifier, exp: Date.now() + 600000 }, env.SESSION_SECRET), 600)]);
+  const saved = { state, verifier, exp: Date.now() + 600000, ...(CHALLENGE.test(app ?? '') && { app }) };
+  return redirect(url, [cookie('oauth', sign(saved, env.SESSION_SECRET), 600)]);
 }
 
 export async function callback(request, env, fetchImpl = fetch) {
@@ -30,7 +55,8 @@ export async function callback(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   const saved = verify(readCookie(request, 'oauth'), env.SESSION_SECRET);
   const clear = cookie('oauth', '', 0);
-  if (!saved || !params.get('code') || params.get('state') !== saved.state) return redirect('/?login=failed', [clear]);
+  const failed = () => (saved?.app ? backToApp({ error: 'failed' }, [clear]) : redirect('/?login=failed', [clear]));
+  if (!saved || !params.get('code') || params.get('state') !== saved.state) return failed();
   try {
     const tokenRes = await fetchImpl(`${MAL_AUTH}/token`, {
       method: 'POST',
@@ -46,15 +72,34 @@ export async function callback(request, env, fetchImpl = fetch) {
     if (!meRes.ok) throw new Error(`profile ${meRes.status}`);
     const me = await meRes.json();
     const exp = Date.now() + MONTH * 1000;
-    return redirect('/', [
-      clear,
-      cookie('session', sign({ id: me.id, name: me.name, picture: me.picture, exp }, env.SESSION_SECRET), MONTH),
-      cookie('mal_tok', sign({ access: tokens.access_token, refresh: tokens.refresh_token, expires: Date.now() + tokens.expires_in * 1000, exp }, env.SESSION_SECRET), MONTH),
-    ]);
+    const session = { id: me.id, name: me.name, picture: me.picture, exp };
+    const tok = { access: tokens.access_token, refresh: tokens.refresh_token, expires: Date.now() + tokens.expires_in * 1000, exp };
+    if (saved.app) return backToApp({ code: seal({ session, tok, app: saved.app, exp: Date.now() + HANDOFF_MS }, env.SESSION_SECRET) }, [clear]);
+    return redirect('/', [clear, ...loginCookies(session, tok, env)]);
   } catch (error) {
     console.error('login failed:', error.message);
-    return redirect('/?login=failed', [clear]);
+    return failed();
   }
+}
+
+const loginCookies = (session, tok, env) => [
+  cookie('session', sign(session, env.SESSION_SECRET), MONTH),
+  cookie('mal_tok', sign(tok, env.SESSION_SECRET), MONTH),
+];
+
+/** POST /api/callback from the app: the sealed code from the browser and the secret behind its challenge. */
+export async function appLogin(request, env, now = Date.now()) {
+  if (!configured(env)) return json({ error: 'login is not configured on this server' }, 503);
+  if (!sameSite(request)) return json({ error: 'cross-site request refused' }, 403);
+  const body = await request.json().catch(() => null);
+  const code = typeof body?.code === 'string' && body.code.length <= 8192 ? unseal(body.code, env.SESSION_SECRET, now) : null;
+  const verifier = typeof body?.verifier === 'string' ? body.verifier : '';
+  if (!code || !CHALLENGE.test(code.app ?? '') || verifier.length < 43 || !sameText(hash(verifier), code.app)) {
+    return json({ error: 'This login has expired. Please log in again.' }, 400);
+  }
+  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+  for (const c of loginCookies(code.session, code.tok, env)) headers.append('set-cookie', c);
+  return new Response('{"ok":true}', { headers });
 }
 
 // ?profile=1 adds the person's own MyAnimeList statistics.

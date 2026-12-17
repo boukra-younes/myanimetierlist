@@ -1,6 +1,38 @@
 // Inside the iPhone and Android apps (Capacitor), the page is the live site, as on the web. Only what a phone app does
 // differently is handled here, and only there: links to other sites open in an in-app browser sheet instead of
-// replacing the app, and Android's back button closes what is open before leaving the app.
+// replacing the app, Android's back button closes what is open before leaving the app, and MyAnimeList login runs in
+// the browser sheet, where Google sign-in works, then comes back to the app (see server/auth.js).
+
+const APP_SCHEME = 'com.myanimetierlist.app';
+const LOGIN_KEY = 'atl:app-login';
+const LOGIN_FROM_BUILD = 2; // app builds before this cannot receive the link back, so they log in in place
+let loginInBrowser = null;
+
+/** Starts the app's login in the browser sheet. False on the website and in older apps: they log in in place. */
+export function startAppLogin() {
+  if (!loginInBrowser) return false;
+  loginInBrowser();
+  return true;
+}
+
+const base64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sha256 = async (win, text) => base64url(new Uint8Array(await win.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
+
+/** The link back from the browser: posts its code with the secret kept here, then reloads logged in. */
+export async function finishAppLogin(win, url, closeBrowser) {
+  let link;
+  try { link = new URL(url); } catch { return; }
+  if (link.protocol !== `${APP_SCHEME}:` || link.hostname !== 'login') return;
+  const verifier = win.localStorage.getItem(LOGIN_KEY);
+  if (!verifier) return; // not a login this app started, or one already finished
+  win.localStorage.removeItem(LOGIN_KEY);
+  await closeBrowser();
+  const code = link.searchParams.get('code');
+  const done = code && await win.fetch('/api/callback', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, verifier }),
+  }).then((r) => r.ok, () => false);
+  win.location.replace(done ? '/' : '/?login=failed');
+}
 
 /** True inside the iPhone or Android app: their native side adds this bridge before the page loads. */
 export const isNativeApp = (win = window) => !!(win.androidBridge || win.webkit?.messageHandlers?.bridge);
@@ -40,4 +72,16 @@ export async function startNativeApp(win = window) {
   const [{ Browser }, { App }] = await Promise.all([import('@capacitor/browser'), import('@capacitor/app')]);
   openLinksInApp(win, (url) => Browser.open({ url }));
   if (win.androidBridge) await App.addListener('backButton', () => goBack(win, () => App.minimizeApp()));
+
+  const info = await App.getInfo().catch(() => null);
+  if (!(Number(info?.build) >= LOGIN_FROM_BUILD)) return;
+  loginInBrowser = async () => {
+    const verifier = base64url(win.crypto.getRandomValues(new Uint8Array(32)));
+    win.localStorage.setItem(LOGIN_KEY, verifier);
+    await Browser.open({ url: `${win.location.origin}/api/login?app=${await sha256(win, verifier)}` });
+  };
+  const finish = (url) => finishAppLogin(win, url, () => Browser.close().catch(() => {}));
+  await App.addListener('appUrlOpen', ({ url }) => finish(url));
+  const launch = await App.getLaunchUrl().catch(() => null); // the app was closed while the browser was open
+  if (launch?.url) await finish(launch.url);
 }

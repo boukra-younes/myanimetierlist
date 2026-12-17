@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { startAppLogin } from '../lib/native.js';
 import logoDark from '../logos/MyAnimeTierList-Midnight-Neon.svg';
 import logoLight from '../logos/MyAnimeTierList-Classic-Violet.svg';
 
@@ -18,7 +19,7 @@ export default function Login({ auth, onGuest }) {
   const signIn = () => {
     if (auth.unavailable) setProblem('Login needs the server functions, which are not deployed here');
     else if (auth.offline) setProblem('You are offline');
-    else location.assign('/api/login');
+    else if (!startAppLogin()) location.assign('/api/login');
   };
 
   return (
