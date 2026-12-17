@@ -8,6 +8,7 @@ import { collect, seriesScore } from '../lib/series.js';
 import { words } from './Details.jsx';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
+import { AddToList, ManageLists } from './Lists.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
@@ -71,7 +72,7 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   );
 });
 
-export default function Library({ top, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ top, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, collections = [], onCollections, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -84,6 +85,8 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
   const [removing, setRemoving] = useState(false);
   const [removeOne, setRemoveOne] = useState(null);
   const [malBulk, setMalBulk] = useState(null);
+  const [listing, setListing] = useState(false); // choosing a list for the selected shows
+  const [managing, setManaging] = useState(false);
   const [progress, setProgress] = useState('');
   const more = useRef(null);
   const last = useRef(null);
@@ -105,7 +108,8 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
   // Sorting and filtering thousands of shows is not redone for a checkbox or the next page; typing stays ahead of the results.
   const all = useMemo(() => Object.values(list.items), [list]);
   const deferredQuery = useDeferredValue(query);
-  const shown = useMemo(() => filterItems(list, deferredQuery, filters, sort, reverse), [list, deferredQuery, filters, sort, reverse]);
+  const members = useMemo(() => new Set(collections.find((c) => c.id === filters.collection)?.ids ?? []), [collections, filters.collection]);
+  const shown = useMemo(() => filterItems(list, deferredQuery, filters, sort, reverse, members), [list, deferredQuery, filters, sort, reverse, members]);
   const tierOf = useMemo(() => tierOfMap(list), [list]);
   const { genres, years, formats, studios } = useMemo(() => facets(list), [list]);
   const selected = [...checked].filter((id) => list.items[id]);
@@ -231,11 +235,13 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
           {select('studio', 'Studio', studios.map((s) => [s, s]))}
           {select('tier', 'Tier', tiers.map((t) => [t.id, t.name]))}
           {select('ranked', 'Ranked', [['yes', 'Ranked'], ['no', 'Not ranked']])}
+          {onCollections && select('collection', 'List', collections.map((c) => [c.id, `${c.name} (${c.ids.length})`]))}
+          {onCollections && <button onClick={() => setManaging(true)}><Icon name="lists" /> Manage lists</button>}
         </div>
       )}
       {active.length > 0 && (
         <div className="row">
-          {active.map(([k, v]) => <button key={k} className="pill" onClick={() => setFilters((f) => ({ ...f, [k]: '' }))} aria-label={`Remove filter ${filterLabel(k, v, list)}`}>{filterLabel(k, v, list)} <Icon name="x" /></button>)}
+          {active.map(([k, v]) => <button key={k} className="pill" onClick={() => setFilters((f) => ({ ...f, [k]: '' }))} aria-label={`Remove filter ${filterLabel(k, v, list, collections)}`}>{filterLabel(k, v, list, collections)} <Icon name="x" /></button>)}
           <button className="link" onClick={() => setFilters(NO_FILTERS)}>Clear all filters</button>
         </div>
       )}
@@ -272,6 +278,7 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             <option value="pool">Unranked</option>
           </select>
+          {onCollections && <button onClick={() => setListing(true)}><Icon name="lists" /> Add to list</button>}
           {onQueue && plannedSelected.some((id) => watchlist[id]) && (
             <button onClick={() => { onQueue(plannedSelected.filter((id) => watchlist[id])); setChecked(new Set()); }}>Add to Up next</button>
           )}
@@ -292,6 +299,9 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
           {lockedSelected > 0 && <span className="muted">{lockedSelected} in locked tiers will not move or be removed</span>}
         </div>
       )}
+
+      {listing && <AddToList lists={collections} ids={selected} onChange={onCollections} notify={notify} onClose={() => { setListing(false); setChecked(new Set()); }} />}
+      {managing && <ManageLists lists={collections} onChange={onCollections} onShow={(id) => setFilters((f) => ({ ...f, collection: id }))} onClose={() => setManaging(false)} />}
 
       {malBulk && (
         <Dialog title={`Change ${selected.length} anime on MyAnimeList?`} onClose={() => setMalBulk(null)}>

@@ -2,12 +2,12 @@
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { decadeOf } from './stats.js';
 
-export const NO_FILTERS = { score: '', status: '', genre: '', year: '', tier: '', ranked: '', format: '', studio: '', decade: '' };
+export const NO_FILTERS = { score: '', status: '', genre: '', year: '', tier: '', ranked: '', format: '', studio: '', decade: '', collection: '' };
 export const SORTS = { title: 'Title A–Z', score: 'Score', year: 'Year', added: 'Recently added', ranked: 'Recently ranked', popularity: 'Popularity' };
 
 export const tierOfMap = (list) => new Map(list.tiers.flatMap((t) => t.items.map((id) => [id, t])));
 
-export function filterItems(list, query, filters, sort, reverse = false) {
+export function filterItems(list, query, filters, sort, reverse = false, inCollection = null) {
   const tierOf = tierOfMap(list);
   const q = query.trim().toLowerCase();
   const matches = (it) => {
@@ -28,6 +28,7 @@ export function filterItems(list, query, filters, sort, reverse = false) {
     if (f.year && String(it.year) !== f.year) return false;
     if (f.tier && tier !== f.tier) return false;
     if (f.ranked && (tier !== 'pool') !== (f.ranked === 'yes')) return false;
+    if (f.collection && !inCollection?.has(it.id)) return false;
     return true;
   };
   const all = Object.values(list.items);
@@ -56,7 +57,8 @@ export function facets(list) {
   };
 }
 
-export function filterLabel(key, value, list) {
+export function filterLabel(key, value, list, collections = []) {
+  if (key === 'collection') return `In ${collections.find((c) => c.id === value)?.name ?? 'a list'}`;
   if (key === 'score') return value === 'none' ? 'Unscored' : value.startsWith('=') ? `Score ${value.slice(1)}` : `Score ${value}+`;
   if (key === 'decade') return `${value}s`;
   if (key === 'status') return STATUS_LABELS[value];

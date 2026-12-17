@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
+import { readCollections, totalIn } from '../lib/collections.js';
+import { currentStreak } from '../lib/games.js';
 import { pref } from '../lib/storage.js';
 import { useCards } from '../lib/useCards.js';
 import {
@@ -123,8 +125,10 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
   const stale = useMemo(() => staleWatching(items, list), [items, list]);
   const facts = useMemo(() => tasteFacts(items, crowd), [items, crowd]);
   const records = gameRecords((k) => pref.get(k));
+  const dailyNow = useMemo(() => { try { return currentStreak(JSON.parse(pref.get('daily'))); } catch { return 0; } }, []);
   const champs = useMemo(() => { try { const c = JSON.parse(pref.get('champions')); return Array.isArray(c) ? c : []; } catch { return []; } }, []);
-  const all = useMemo(() => achievements({ items, ranked: inTier.size, later: later.length, records, active }), [items, inTier, later.length, active]);
+  const listed = useMemo(() => totalIn(readCollections(pref.get('collections'))), []);
+  const all = useMemo(() => achievements({ items, ranked: inTier.size, later: later.length, records, active, listed }), [items, inTier, later.length, active, listed]);
   const earned = all.filter((a) => a.earned);
   const groups = [...new Set(all.map((a) => a.group))];
   const feed = useMemo(() => recentActivity(list), [list]);
@@ -298,6 +302,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         {records.daily + records.champions + records.blind + records.higherLower + records.episodes + records.guess > 0 ? (
           <ul className="tiles p-tiles">
             {records.champions > 0 && tile('Tournaments won', records.champions)}
+            {dailyNow > 0 && tile('Daily pick streak', `${dailyNow} ${dailyNow === 1 ? 'day' : 'days'}`, 'going now')}
             {records.daily > 0 && tile('Best daily streak', `${records.daily} days`)}
             {records.blind > 0 && tile('Best blind match', `${records.blind}%`, 'with your tiers')}
             {records.higherLower > 0 && tile('Higher or lower', records.higherLower, 'best streak')}

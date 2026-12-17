@@ -12,6 +12,8 @@ import Icon from './Icon.jsx';
 import EpisodeRatings from './EpisodeRatings.jsx';
 import { Timeline, Tracker } from './Watching.jsx';
 import { SameToggle } from './Alternatives.jsx';
+import { ListsCard } from './Lists.jsx';
+import WatchOrder from './WatchOrder.jsx';
 
 export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
 
@@ -39,7 +41,7 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, queue = [], onQueue, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
+export default function Details({ list, id: startId, watchlist, collections = [], onCollections, queue = [], onQueue, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const [info, setInfo] = useState({ status: 'loading' });
@@ -206,6 +208,10 @@ export default function Details({ list, id: startId, watchlist, queue = [], onQu
               <dl className="d-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             </section>
           )}
+          {data && show.format !== 'MUSIC' && (
+            <WatchOrder key={id} root={{ id, title, format: show.format, year: show.year }} list={list} watchlist={watchlist} onOpen={(s) => setTrail((t) => [...t, { id: s.id, title: s.title }])} />
+          )}
+          {onCollections && onList && <ListsCard lists={collections} id={id} onChange={onCollections} />}
           {tags.length > 0 && (
             <section className="d-card" aria-label="Genres and themes">
               <h3 className="d-label">Genres and themes</h3>

@@ -141,10 +141,11 @@ export function gameRecords(read) {
  * `earned` is have >= need.
  */
 export function achievements(ctx) {
-  const { items, ranked, later, records, active } = ctx;
+  const { items, ranked, later, records, active, listed = 0 } = ctx;
   const o = overview(items);
   const s = scoreStats(items);
   const distinct = (pick) => new Set(items.flatMap((i) => [pick(i)].flat()).filter((v) => v !== undefined && v !== null && v !== '')).size;
+  const movies = items.filter((i) => i.format === 'MOVIE' && i.status === 'completed').length;
   const longest = Math.max(0, ...items.map((i) => (i.status === 'plan_to_watch' ? 0 : watchedEpisodes(i))));
   const hours = Math.floor(items.reduce((n, i) => n + (watchedMinutes(i) ?? 0), 0) / 60);
   const row = (group, name, how, have, need) => ({ group, name, how, have, need, earned: have >= need });
@@ -154,6 +155,7 @@ export function achievements(ctx) {
     row('Collection', 'Collector', 'Have 250 shows', items.length, 250),
     row('Collection', 'Archivist', 'Have 500 shows', items.length, 500),
     row('Collection', 'Tier master', 'Rank 100 shows', ranked, 100),
+    row('Collection', 'Curator', 'Put 10 shows in your own lists', listed, 10),
     row('Collection', 'Planner', 'Save 10 for later', later, 10),
     row('Rating', 'Critic', 'Score 50 shows', s.count, 50),
     row('Rating', 'Reviewer', 'Score 200 shows', s.count, 200),
@@ -161,6 +163,7 @@ export function achievements(ctx) {
     row('Watching', 'Finisher', 'Complete 50 shows', o.completed, 50),
     row('Watching', 'Completionist', 'Complete 200 shows', o.completed, 200),
     row('Watching', 'Marathoner', 'Watch 100 hours', hours, 100),
+    row('Watching', 'Movie night', 'Finish 10 movies', movies, 10),
     row('Watching', 'Long haul', 'Watch a show of 100 episodes', longest, 100),
     row('Watching', 'Thousand episodes', 'Watch 1,000 episodes', o.episodes, 1000),
     row('Variety', 'All-rounder', 'Watch 12 genres', distinct((i) => i.genres ?? []), 12),
@@ -168,9 +171,11 @@ export function achievements(ctx) {
     row('Variety', 'Studio hopper', 'Watch 20 studios', distinct((i) => i.studio), 20),
     row('Habits', 'Week streak', '7 days in a row with something done', active?.longest ?? 0, 7),
     row('Habits', 'Month streak', '30 days in a row', active?.longest ?? 0, 30),
+    row('Habits', 'Quarter streak', '90 days in a row', active?.longest ?? 0, 90),
     row('Play', 'Champion', 'Win a tournament', records.champions, 1),
     row('Play', 'Hall of champions', 'Win 5 tournaments', records.champions, 5),
     row('Play', 'Daily habit', 'A 7-day daily pick streak', records.daily, 7),
+    row('Play', 'Daily devotion', 'A 30-day daily pick streak', records.daily, 30),
     row('Play', 'Higher or lower', 'A streak of 10', records.higherLower, 10),
   ];
 }

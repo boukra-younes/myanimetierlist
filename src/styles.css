@@ -1273,3 +1273,17 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .share-preview { display: grid; place-items: center; min-height: 160px; max-height: 52vh; margin: 0 0 12px; overflow: hidden; border-radius: var(--radius); background: var(--glass); }
 .share-preview img { display: block; max-width: 100%; max-height: 52vh; object-fit: contain; }
 .share-preview.phone img { max-height: 52vh; width: auto; }
+/* Custom lists and the watch order */
+.list-choices { display: grid; gap: 6px; margin: 0 0 12px; }
+.list-choices button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; }
+.list-manage { display: grid; gap: 6px; margin: 0 0 12px; }
+.list-manage .grow { flex: 1 1 auto; justify-content: flex-start; text-align: left; }
+.list-chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.list-chip[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wo-list { display: grid; gap: 8px; margin: 8px 0 0; }
+.wo-row { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
+.wo-row .wo-n { grid-row: 1 / span 2; color: var(--muted); font-weight: 700; text-align: right; }
+.wo-row .wo-title { text-align: left; justify-self: start; font-weight: 600; }
+.wo-row .wo-meta { grid-column: 2; font-size: .82rem; }
+.wo-row .tag { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+.wo-row.here .wo-title { color: var(--accent); }

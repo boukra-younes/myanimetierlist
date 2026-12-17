@@ -131,7 +131,7 @@ describe('records and achievements', () => {
   });
   it('marks achievements earned from real numbers and lists the nearest next', () => {
     const items = Array.from({ length: 120 }, (_, i) => show(i, { score: (i % 10) + 1, episodes: 12, duration: 24, genres: [`G${i % 13}`], year: 1990 + (i % 40), studio: `S${i % 5}` }));
-    const list = achievements({ items, ranked: 60, later: 3, records: gameRecords(() => undefined), active: { longest: 8 } });
+    const list = achievements({ items, ranked: 60, later: 3, records: gameRecords(() => undefined), active: { longest: 8 }, listed: 12 });
     const by = Object.fromEntries(list.map((a) => [a.name, a]));
     expect(by['Hundred club'].earned).toBe(true);
     expect(by.Collector).toMatchObject({ earned: false, have: 120, need: 250 });
@@ -142,6 +142,8 @@ describe('records and achievements', () => {
     expect(by['Month streak']).toMatchObject({ have: 8, need: 30 });
     expect(by.Marathoner).toMatchObject({ have: 576, earned: true }); // 120 shows x 12 episodes x 24 minutes
     expect(by.Champion.earned).toBe(false);
+    expect(by.Curator).toMatchObject({ earned: true, have: 12, need: 10 }); // shows put in the person's own lists
+    expect(by['Quarter streak']).toMatchObject({ earned: false, have: 8, need: 90 });
     const next = nextUp(list, 3);
     expect(next).toHaveLength(3);
     expect(next.every((a) => !a.earned)).toBe(true);
