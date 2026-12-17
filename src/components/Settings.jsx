@@ -8,6 +8,7 @@ import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
 import { useInstall } from '../lib/install.js';
+import { anilistLoginUrl, setToken } from '../lib/anilistSync.js';
 import { alertsAvailable, scheduleEpisodeAlerts } from '../lib/native.js';
 
 /** Phone notifications when a new episode of a show being watched comes out. Only the phone app can send them. */
@@ -31,7 +32,7 @@ function AlertsSetting({ on, onChange, notify }) {
   );
 }
 
-export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
+export default function Settings({ aniOn, onAni, alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const [alternatives, setAlternatives] = useState(false);
   const install = useInstall();
@@ -60,6 +61,21 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
       <section>
         <h3>Episode alerts</h3>
         <AlertsSetting on={alerts} onChange={onAlerts} notify={notify} />
+      </section>
+      <section>
+        <h3>AniList</h3>
+        {aniOn ? (
+          <div className="row">
+            <span>Connected. Status, score and episodes you change are also saved on AniList.</span>
+            <button onClick={() => { setToken(''); onAni(false); }}>Disconnect</button>
+          </div>
+        ) : (
+          <div className="row">
+            <span>Also save my changes to AniList.</span>
+            <button onClick={() => { location.href = anilistLoginUrl(); }}>Connect AniList</button>
+          </div>
+        )}
+        <p className="muted">Removing a show is never copied to AniList. The login stays on this device.</p>
       </section>
       <section>
         <h3>MyAnimeList</h3>

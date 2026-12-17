@@ -40,6 +40,7 @@ import { dequeue, enqueue, readQueue, shift as shiftQueue, tidyQueue } from './l
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
+import { getToken, mirrorToAnilist, setToken } from './lib/anilistSync.js';
 import { locationOf } from './lib/tierState.js';
 
 const Stats = lazy(() => import('./components/Stats.jsx'));
@@ -220,8 +221,19 @@ function Editor({ auth, onLogout, onSignIn }) {
   // The writer lives as long as the editor, so it reads the latest workspace through a ref.
   const wsRef = useRef(ws);
   wsRef.current = ws;
+  const [aniOn, setAniOn] = useState(() => !!getToken());
   const [malWriter] = useState(() => createMalWriter({
-    post: api.writeMal,
+    post: async (req) => {
+      const res = await api.writeMal(req);
+      if (res.status === 200 && !req.remove && !res.body?.existing && getToken()) {
+        const { id, status, score, progress } = req;
+        mirrorToAnilist(id, { status, score, progress }).catch((e) => {
+          if (e.expired) { setToken(''); setAniOn(false); }
+          notify(e.expired ? 'AniList login expired. Connect again in Settings.' : `AniList was not updated: ${e.message}`, true);
+        });
+      }
+      return res;
+    },
     current: (id) => Object.fromEntries(Object.values(wsRef.current.lists).filter((l) => l.items[id]).map((l) => [l.id, { status: l.items[id].status, score: l.items[id].score, progress: l.items[id].progress }])),
     apply: (id, byList) => {
       const action = { type: 'malEntry', id, byList };
@@ -701,7 +713,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       })()}
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
-      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {options && <Settings aniOn={aniOn} onAni={setAniOn} alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}
