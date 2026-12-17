@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { useCards } from '../lib/useCards.js';
 import { MIN_RANKED, MIN_TIERS, collection, insights } from '../lib/stats.js';
@@ -8,8 +8,18 @@ import {
 } from '../lib/watchStats.js';
 import { Bars, Columns, Donut, FoldedBars, Heatmap, Histogram, Scatter, Stacked, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
+import { Cover } from './AnimeCard.jsx';
+import { KEYS, SORTS, dated, episodeCounts, headline, rankRows } from '../lib/aniStats.js';
+import { loadCredits } from '../lib/credits.js';
 
-const TABS = [['overview', 'Overview'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity']];
+const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity']];
+const RANKINGS = {
+  genres: { key: 'genre', one: 'genre', about: 'Every genre on your list, AniList style: how many shows, your mean score and the time you spent.', filter: 'genre' },
+  tags: { key: 'tag', one: 'tag', about: 'AniList tags that describe a show well (rank 40% or more), spoilers left out.', credits: true },
+  studios: { key: 'studio', one: 'studio', about: 'The main animation studio of each show.', credits: true, filter: 'studio' },
+  people: { key: 'staff', one: 'person', about: 'Directors, writers, composers and designers: the main staff AniList lists for each show.', credits: true },
+  voices: { key: 'voice', one: 'voice actor', about: 'Japanese voice actors of the main characters, with the character they voice most often on your list.', credits: true },
+};
 const DIMENSIONS = [['genre', 'Genres', 'genre'], ['studio', 'Studios', 'studio'], ['format', 'Formats', 'format'], ['decade', 'Decades', 'decade']];
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const fixed = (v, digits = 1) => (v === null || v === undefined ? '—' : v.toFixed(digits));
@@ -22,9 +32,9 @@ function Tile({ label, value, note }) {
   return <li className="panel"><span className="muted">{label}</span><strong>{value}</strong>{note && <small className="muted">{note}</small>}</li>;
 }
 
-function Segmented({ label, options, value, onChange }) {
+function Segmented({ label, options, value, onChange, className = '' }) {
   return (
-    <span className="segmented" role="group" aria-label={label}>
+    <span className={`segmented ${className}`} role="group" aria-label={label}>
       {options.map(([key, text]) => <button key={key} aria-pressed={value === key} onClick={() => onChange(key)}>{text}</button>)}
     </span>
   );
@@ -73,6 +83,7 @@ function Overview({ items, all, data, list, drill, onDetails, tiers }) {
   const ranks = rankings(items);
   const ranked = tiers.reduce((n, t) => n + t.count, 0);
   const years = useMemo(() => yearSeries(items), [items]);
+  const watchYears = useMemo(() => dated(items).years, [items]);
   const most = ranked ? tiers.filter((t) => t.count === Math.max(...tiers.map((x) => x.count))).map((t) => t.name) : [];
   return (
     <div className="stat-grid">
@@ -85,6 +96,14 @@ function Overview({ items, all, data, list, drill, onDetails, tiers }) {
       {years.length > 1 && (
         <Panel title="Release years" about="When the shows you have came out. Click a year to see them." wide>
           <Columns label="Shows per release year" data={years.map((y) => ({ key: String(y.year), label: String(y.year), value: y.count, tip: `${y.year}: ${y.count} ${y.count === 1 ? 'show' : 'shows'}${y.average ? `, average score ${fixed(y.average)}` : ''}` }))} onPick={(year) => drill({ year })} labels={10} />
+        </Panel>
+      )}
+      <Panel title="Episode count" about="How long the shows you pick are, by number of episodes.">
+        <Bars label="Shows by episode count" rows={episodeCounts(items).map((r) => ({ key: r.key, label: r.label, value: r.count, text: `${r.count}${r.mean ? ` · ${fixed(r.mean)}` : ''}` }))} />
+      </Panel>
+      {watchYears.length > 0 && (
+        <Panel title="Watch year" about="The year you finished each completed show, from the dates on your MyAnimeList or AniList.">
+          <Columns label="Shows finished per year" data={watchYears.map((y) => ({ ...y, tip: `${y.label}: ${y.value} finished` }))} labels={8} />
         </Panel>
       )}
       <Panel title="Your best" about="Highest scores first; the AniList score breaks ties.">
@@ -201,15 +220,19 @@ function Time({ items, overviewData, queued, drill, onDetails, stats }) {
   );
 }
 
-function Activity({ list }) {
+function Activity({ list, items, onDetails }) {
   const a = useMemo(() => activity(list), [list]);
   const weeks = useMemo(() => heatmap(a.days), [a.days]);
+  const d = useMemo(() => dated(items), [items]);
+  const watched = d.withDates > 0 && <Dates d={d} onDetails={onDetails} />;
   if (!a.dated) {
-    return <p className="panel">No dated activity yet. It builds up as you rank shows, count episodes and add anime{a.bulkShows ? `; ${a.bulkShows} shows came in with an import and are not counted` : ''}.</p>;
+    return <>{watched}<p className="panel">No dated activity yet. It builds up as you rank shows, count episodes and add anime{a.bulkShows ? `; ${a.bulkShows} shows came in with an import and are not counted` : ''}.</p></>;
   }
   const latest = a.months.slice(-24);
   return (
     <>
+      {watched}
+      <h2 className="ss-sub">In this app</h2>
       <ul className="tiles">
         <Tile label="Active days" value={a.activeDays} />
         <Tile label="Current streak" value={`${a.current} ${a.current === 1 ? 'day' : 'days'}`} note="Days in a row with something done" />
@@ -235,6 +258,107 @@ function Activity({ list }) {
         {a.bulkShows > 0 && `${a.bulkShows} shows added in bulk (an import) are left out. `}{a.undated > 0 && `${a.undated} shows have no date. `}
         Activity counts the shows you rank, add and count episodes for.
       </p>
+    </>
+  );
+}
+
+/** Credits (tags, staff, voice actors) for the shows, loaded from AniList only when a ranking needs them. */
+function useCredits(ids, enabled) {
+  const key = enabled ? [...new Set(ids)].sort().join(',') : '';
+  const [state, setState] = useState({ credits: new Map(), done: 0, total: 0, failed: 0 });
+  useEffect(() => {
+    if (!key) return undefined;
+    let live = true;
+    loadCredits(key.split(','), (done, total, credits) => live && setState({ credits, done, total, failed: 0 }))
+      .then(({ credits, failed }) => live && setState((s) => ({ ...s, credits, failed })), () => live && setState((s) => ({ ...s, failed: s.total - s.done })));
+    return () => { live = false; };
+  }, [key]);
+  return state;
+}
+
+const SHOWN = 12;
+/** AniList's ranking cards: rank, name, how many shows, mean score, time watched, and the shows themselves. */
+function Ranking({ rows: items, spec, credits, drill, onDetails }) {
+  const [sort, setSort] = useState('count');
+  const [shown, setShown] = useState(SHOWN);
+  const keysOf = KEYS[spec.key];
+  const rows = useMemo(() => rankRows(items, (i) => keysOf(i, credits.credits.get(i.id)), sort), [items, keysOf, credits.credits, sort]);
+  const loading = spec.credits && credits.total > 0 && credits.done < credits.total;
+  return (
+    <section className="ss-ranking">
+      <div className="ss-controls">
+        <p className="muted">{spec.about}</p>
+        <Segmented label="Sort by" options={SORTS} value={sort} onChange={(v) => { setSort(v); setShown(SHOWN); }} />
+      </div>
+      {loading && <p className="muted" role="status">Loading from AniList: {credits.done} of {credits.total} shows. The rankings fill in as they arrive.</p>}
+      {spec.credits && credits.failed > 0 && !loading && <p className="muted" role="status">AniList did not answer for {credits.failed} shows; open this tab again later to fill them in.</p>}
+      {!rows.length ? <p className="panel muted">{loading ? 'Loading…' : sort === 'score' ? `No ${spec.one} has 2 scored shows yet.` : 'Nothing to rank yet.'}</p> : (
+        <ol className="rank-cards" aria-label={`${spec.one[0].toUpperCase()}${spec.one.slice(1)} ranking`}>
+          {rows.slice(0, shown).map((r, n) => (
+            <li key={r.key} className="panel rank-card">
+              <div className="rank-head">
+                <span className="rank-no">#{n + 1}</span>
+                {r.img && <img className="rank-face" src={r.img} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+                <div className="rank-name">
+                  {spec.filter ? <button className="link" onClick={() => drill({ [spec.filter]: r.key })} title={`Show ${r.name} in the Library`}>{r.name}</button> : <strong>{r.name}</strong>}
+                  {r.note && <small className="muted">{r.note}</small>}
+                </div>
+              </div>
+              <dl className="rank-figures">
+                <div><dt>Count</dt><dd>{r.count}</dd></div>
+                <div><dt>Mean score</dt><dd>{r.scored ? fixed(r.mean) : '—'}</dd></div>
+                <div><dt>Time watched</dt><dd>{r.minutes ? duration(r.minutes) : '—'}</dd></div>
+              </dl>
+              <ul className="rank-covers" aria-label={`Shows: ${r.name}`}>
+                {r.items.slice(0, 6).map((item) => (
+                  <li key={item.id}><button onClick={() => onDetails?.(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button></li>
+                ))}
+                {r.count > 6 && <li className="rank-more muted">+{r.count - 6}</li>}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+      {rows.length > shown && <button className="link" onClick={() => setShown((v) => v + SHOWN * 2)}>Show more ({rows.length - shown} left)</button>}
+    </section>
+  );
+}
+
+const when = (text) => new Date(`${text.length === 4 ? `${text}-07-01` : text.length === 7 ? `${text}-15` : text}T12:00:00`)
+  .toLocaleDateString(undefined, text.length === 10 ? { day: 'numeric', month: 'short', year: 'numeric' } : text.length === 7 ? { month: 'short', year: 'numeric' } : { year: 'numeric' });
+const days = (n) => `${Math.round(n)} ${Math.round(n) === 1 ? 'day' : 'days'}`;
+
+/** What the start and finish dates on MyAnimeList or AniList say. */
+function Dates({ d, onDetails }) {
+  return (
+    <>
+      <h2 className="ss-sub">From your watch dates</h2>
+      <ul className="tiles">
+        <Tile label="Finished this year" value={d.finishedThisYear} note={`${d.finished} finished shows have a date`} />
+        <Tile label="Days to finish" value={d.averageDays === null ? '—' : fixed(d.averageDays, 0)} note={d.medianDays === null ? 'needs a start and a finish date' : `on average · median ${days(d.medianDays)}`} />
+        <Tile label="Shows with dates" value={d.withDates} note="Started or finished, as MyAnimeList or AniList has it" />
+      </ul>
+      <div className="stat-grid">
+        {d.months.some((m) => m.value) && (
+          <Panel title="Finished per month" about="Completed shows by the month you finished them, over the last two years.">
+            <Columns label="Shows finished per month" data={d.months.map((m) => ({ ...m, tip: `${m.key}: ${m.value} finished` }))} labels={8} />
+          </Panel>
+        )}
+        {d.startedMonths.some((m) => m.value) && (
+          <Panel title="Started per month" about="Shows by the month you started them, over the last two years.">
+            <Columns label="Shows started per month" data={d.startedMonths.map((m) => ({ ...m, tip: `${m.key}: ${m.value} started` }))} labels={8} />
+          </Panel>
+        )}
+        <Panel title="Recently finished" about="The last completed shows, newest first.">
+          <ShowList rows={d.recent.map((item) => ({ item }))} note={(r) => when(r.item.finished)} onDetails={onDetails} empty="No finish dates yet." />
+        </Panel>
+        <Panel title="Finished fastest" about="Fewest days from the first to the last episode (shows with more than one episode).">
+          <ShowList rows={d.fastest} note={(r) => days(r.days)} onDetails={onDetails} empty="Needs a start and a finish date." />
+        </Panel>
+        <Panel title="Took the longest" about="Most days from start to finish.">
+          <ShowList rows={d.slowest} note={(r) => days(r.days)} onDetails={onDetails} empty="Needs a start and a finish date." />
+        </Panel>
+      </div>
     </>
   );
 }
@@ -298,6 +422,9 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
   const o = useMemo(() => overview(items, savedItems), [items, savedItems]);
   const queued = useMemo(() => queue([...items, ...savedItems]), [items, savedItems]);
   const tiers = useMemo(() => tierStats(list, items), [list, items]);
+  const head = useMemo(() => headline(items, savedItems), [items, savedItems]);
+  const ranking = RANKINGS[tab];
+  const credits = useCredits(ids, !!ranking?.credits);
 
   const statusScope = SCOPES.slice(2).some(([k]) => k === scope);
   const drill = (filters) => onDrill(statusScope && !filters.status ? { ...filters, status: scope } : filters);
@@ -321,7 +448,7 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
       {!all.length ? <p className="panel">Nothing to count yet. Import anime in the Editor.</p> : (
         <>
           <div className="ss-bar">
-            <Segmented label="Section" options={TABS} value={tab} onChange={setTab} />
+            <Segmented label="Section" options={TABS} value={tab} onChange={setTab} className="ss-tabs" />
             {tab !== 'activity' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
           </div>
           {loading && <p className="muted" role="status">Loading details for your shows: {loaded.done} of {loaded.total}. Time and genres fill in as they arrive.</p>}
@@ -329,20 +456,21 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
 
           {tab !== 'activity' && (
             <ul className="tiles ss-hero">
-              <Tile label="Watch time" value={o.minutes ? duration(o.minutes) : '—'} note={timeNote} />
+              <Tile label="Watch time" value={o.minutes ? duration(o.minutes) : '—'} note={`${fixed(head.days)} days · ${timeNote}`} />
               <Tile label="Shows" value={o.shows} note={`${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`} />
-              <Tile label="Average score" value={fixed(stats.average)} note={stats.count ? `median ${fixed(stats.median, stats.median % 1 ? 1 : 0)} · ${stats.count} of ${o.total} scored` : 'no scores yet'} />
+              <Tile label="Mean score" value={fixed(stats.average)} note={stats.count ? `standard deviation ${fixed(stats.deviation)} · ${stats.count} of ${o.total} scored` : 'no scores yet'} />
               <Tile label="Finish rate" value={o.finishRate === null ? '—' : `${Math.round(o.finishRate * 100)}%`} note={o.finishRate === null ? 'nothing finished or dropped' : `${o.completed} finished, ${o.dropped} dropped`} />
-              <Tile label="Still to watch" value={o.backlog.minutes ? duration(o.backlog.minutes) : '—'} note={`${o.backlog.shows} shows${o.backlog.unknown ? ` · ${o.backlog.unknown} without a length` : ''}`} />
+              <Tile label="Still to watch" value={o.backlog.minutes ? duration(o.backlog.minutes) : '—'} note={`${fixed(head.daysPlanned)} days planned · ${o.backlog.shows} shows${o.backlog.unknown ? ` · ${o.backlog.unknown} without a length` : ''}`} />
               <Tile label="Ranked" value={`${ranked} (${percent(ranked, o.total)})`} note={`${o.total - ranked} unranked`} />
             </ul>
           )}
 
           {!items.length && tab !== 'activity' ? <p className="panel">No shows with this status.</p>
             : tab === 'overview' ? <Overview items={items} all={all} data={data} list={list} drill={drill} onDetails={onDetails} tiers={tiers} />
+              : ranking ? <Ranking key={tab} rows={items} spec={ranking} credits={credits} drill={drill} onDetails={onDetails} />
               : tab === 'taste' ? <Taste items={items} tiers={tiers} data={data} drill={drill} onDetails={onDetails} stats={stats} crowd={crowd} />
                 : tab === 'time' ? <Time items={items} overviewData={o} queued={queued} drill={drill} onDetails={onDetails} stats={stats} />
-                  : <Activity list={list} />}
+                  : <Activity list={list} items={all} onDetails={onDetails} />}
         </>
       )}
     </div>

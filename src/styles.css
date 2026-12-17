@@ -1329,3 +1329,29 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .logins { display: grid; gap: 8px; margin-top: 10px; }
 .logins .login-row { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .logins .login-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+
+/* Statistics, AniList style: ranking cards */
+.ss-tabs { max-width: 100%; }
+.ss-sub { font-size: 1.05rem; margin: 18px 0 8px; }
+.ss-ranking .ss-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.ss-ranking .ss-controls p { margin: 0; flex: 1 1 260px; }
+.rank-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.rank-card { display: grid; gap: 10px; padding: 14px; min-width: 0; }
+.rank-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rank-no { flex: none; font: 700 .85rem 'Bricolage Grotesque', sans-serif; padding: 3px 8px; border-radius: 999px; background: var(--accent); color: #fff; }
+.rank-face { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--raised); }
+.rank-name { display: grid; min-width: 0; }
+.rank-name > strong, .rank-name > button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 700; }
+.rank-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.rank-figures div { background: var(--raised); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+.rank-figures dt { font-size: .72rem; color: var(--muted); }
+.rank-figures dd { margin: 0; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.rank-covers { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.rank-covers li { position: relative; min-width: 0; padding-top: 150%; }
+.rank-covers li.rank-more { padding-top: 0; }
+.rank-covers button { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; overflow: hidden; border-radius: 6px; }
+.rank-covers img, .rank-covers .nocover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rank-covers .nocover { font-size: .55rem; overflow: hidden; background: var(--raised); padding: 2px; }
+.rank-more { display: grid; place-items: center; font-size: .8rem; }
+.ss-hero strong { color: var(--accent); }
