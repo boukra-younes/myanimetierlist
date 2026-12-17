@@ -60,3 +60,8 @@ If you have watched a season or its movie version, the other one is not suggeste
 For you labels story movies, standalone films and side stories; side material has its own row.
 Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.
+
+
+## Episode alerts
+
+The Currently watching shelf shows how many new episodes of an airing show are out. In the phone app (build 3, version 1.2, and later) Settings has "Episode alerts": it plans local notifications for the next episodes of shows with the status Watching, two weeks ahead, and plans them again each time the app opens. Nothing is sent from a server. The website cannot send notifications; it only shows the count.

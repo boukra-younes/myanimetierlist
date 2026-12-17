@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DENSITIES, STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { DEFAULT_STATUSES, isSynced } from '../lib/malSync.js';
 import { BACKGROUNDS, RandomPick, Recent, Templates } from './BoardTools.jsx';
@@ -8,8 +8,30 @@ import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
 import { useInstall } from '../lib/install.js';
+import { alertsAvailable, scheduleEpisodeAlerts } from '../lib/native.js';
 
-export default function Settings({ ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
+/** Phone notifications when a new episode of a show being watched comes out. Only the phone app can send them. */
+function AlertsSetting({ on, onChange, notify }) {
+  const [can, setCan] = useState(null);
+  useEffect(() => { alertsAvailable().then(setCan); }, []);
+  const turn = async (want) => {
+    if (want) {
+      const result = await scheduleEpisodeAlerts([], { ask: true }).catch(() => 'unavailable');
+      if (result !== 'ok') return notify(result === 'denied' ? 'Notifications are off for this app. Turn them on in your phone’s settings first.' : 'Alerts are not available here', true);
+    } else await scheduleEpisodeAlerts([]).catch(() => {}); // takes back the ones already planned
+    onChange(want);
+  };
+  if (can === null) return null;
+  if (!can) return <p className="muted">Alerts are sent by the Tier List phone app. Here, new episodes show on the Currently watching shelf in the Editor.</p>;
+  return (
+    <>
+      <label><input type="checkbox" checked={on} onChange={(e) => turn(e.target.checked)} /> Tell me when a new episode of a show I am watching comes out</label>
+      <p className="muted">Planned two weeks ahead and refreshed each time you open the app. Only shows with the status Watching count.</p>
+    </>
+  );
+}
+
+export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const [alternatives, setAlternatives] = useState(false);
   const install = useInstall();
@@ -35,6 +57,10 @@ export default function Settings({ ws, list, user, dispatch, act, setting, onImp
           <InstallApp notify={notify} />
         </section>
       )}
+      <section>
+        <h3>Episode alerts</h3>
+        <AlertsSetting on={alerts} onChange={onAlerts} notify={notify} />
+      </section>
       <section>
         <h3>MyAnimeList</h3>
         <label><input type="checkbox" checked={isSynced(ws, list)} onChange={(e) => setting({ sync: e.target.checked })} /> Load my anime into “{list.title}” when the page opens</label>

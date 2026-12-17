@@ -1318,3 +1318,7 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .sh-score { position: absolute; top: 4px; right: 4px; display: inline-flex; gap: 2px; align-items: center; padding: 1px 6px; border-radius: 99px; background: #000b; color: #fff; font-size: .72rem; font-weight: 700; }
 .sh-foot { margin-top: 24px; text-align: center; }
 @media (max-width: 520px) { .sh-tier { grid-template-columns: 52px minmax(0, 1fr); } .sh-card { width: 68px; } .sh-tier h2 { font-size: 1.1rem; padding: 4px; } }
+.d-where { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+/* New episodes */
+.chip.fresh { display: inline-flex; align-items: center; gap: 5px; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); font-weight: 700; }
+.watching h2 .chip.fresh { margin-left: 10px; font-size: .78rem; vertical-align: middle; }

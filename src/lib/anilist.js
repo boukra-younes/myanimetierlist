@@ -118,10 +118,18 @@ export const toItem = (s) => ({
 
 const DAY = 24 * 3600 * 1000;
 
-export const getDetails = (id) => cached(`details:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
-  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) relations{edges{relationType node{type idMal title{romaji english} synonyms}}}}}`, { id: Number(id) });
+/** Where a show can be watched legally, as AniList lists it: one link per service, https only. */
+export function streamingLinks(links) {
+  const seen = new Set();
+  return (links ?? []).filter((l) => l?.type === 'STREAMING' && typeof l.url === 'string' && l.url.startsWith('https://') && typeof l.site === 'string')
+    .filter((l) => !seen.has(l.site) && seen.add(l.site)).map((l) => ({ site: l.site, url: l.url })).slice(0, 12);
+}
+
+export const getDetails = (id) => cached(`details2:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
+  const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) externalLinks{site url type} relations{edges{relationType node{type idMal title{romaji english} synonyms}}}}}`, { id: Number(id) });
   return {
     ...toShow(data.Media),
+    watch: streamingLinks(data.Media.externalLinks),
     relations: data.Media.relations.edges.filter((e) => e.node.type === 'ANIME' && e.node.idMal)
       .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: englishName(e.node) || e.node.title.romaji })),
   };

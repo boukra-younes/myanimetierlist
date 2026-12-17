@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { freshEpisodes } from '../lib/alerts.js';
 import { getAiring } from '../lib/anilist.js';
 import { milestones, nextMilestone } from '../lib/milestones.js';
 import { Cover } from './AnimeCard.jsx';
@@ -16,11 +17,11 @@ export function standing(item, airing) {
   const next = airing?.next;
   const caughtUp = !!next && progress >= next.episode - 1;
   const done = !!episodes && progress >= episodes;
-  return { episodes, progress, next, caughtUp, done };
+  return { episodes, progress, next, caughtUp, done, fresh: freshEpisodes(item, airing) };
 }
 
 function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
-  const { episodes, progress, next, caughtUp, done } = standing(item, airing);
+  const { episodes, progress, next, caughtUp, done, fresh } = standing(item, airing);
   const marks = milestones(episodes, progress).filter((m) => m.at !== episodes);
   const reached = marks.filter((m) => m.at <= progress).slice(-2);
   const ahead = nextMilestone(episodes, progress);
@@ -41,6 +42,7 @@ function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
           </div>
         )}
         <div className="watch-chips">
+          {fresh > 0 && <span className="chip fresh"><Icon name="fire" /> {fresh} new {fresh === 1 ? 'episode' : 'episodes'} out</span>}
           {reached.map((m) => <span key={m.at} className="chip got"><Icon name="check" /> {m.label}</span>)}
           {ahead && !done && <span className="chip">{ahead.label === 'Finale' ? 'Finale' : ahead.label} in {ahead.at - progress}</span>}
           {caughtUp && next && <span className="chip"><Icon name="seasonal" /> Episode {next.episode} {inDays(next.at)}</span>}
@@ -152,9 +154,10 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
     return [card(item), ...(open[key] ? rest.map(card) : []), more].filter(Boolean);
   });
   const few = Math.max(2, perRow);
+  const newCount = shows.filter((s) => freshEpisodes(s, airing[s.id]) > 0).length;
   return (
     <section className={`panel watching${all ? ' all' : ''}`} aria-label="Currently watching">
-      <h2>Currently watching <span className="muted">{shows.length}</span></h2>
+      <h2>Currently watching <span className="muted">{shows.length}</span>{newCount > 0 && <span className="chip fresh" role="status"><Icon name="fire" /> {newCount} with new episodes</span>}</h2>
       {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
       <div className="watch-strip" ref={strip}>
         {cards.map((c, i) => (all || i < few ? c : <div key={c.key} className="watch-later">{c}</div>))}

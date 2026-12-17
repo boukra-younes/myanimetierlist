@@ -5,11 +5,13 @@ import Login from './components/Login.jsx';
 import AvatarMenu from './components/Avatar.jsx';
 import Dialog from './components/Dialog.jsx';
 import Related, { RemoveRelated } from './components/Related.jsx';
-import { getRelations, toItem } from './lib/anilist.js';
+import { getAiring, getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
 import ShareImage from './components/ShareImage.jsx';
 import ShareLink from './components/ShareLink.jsx';
+import { planAlerts } from './lib/alerts.js';
+import { scheduleEpisodeAlerts } from './lib/native.js';
 import { readCollections } from './lib/collections.js';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
@@ -100,6 +102,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [poolSort, setPoolSort] = useState('added');
   const [tall, setTall] = useState(false);
   const [mal, setMal] = useState({ busy: '' });
+  const [alerts, setAlerts] = useState(() => pref.get('alerts') === '1'); // phone notifications for new episodes
   const [sharing, setSharing] = useState(false);
   const [linking, setLinking] = useState(false);
   const [malIds, setMalIds] = useState(() => new Set()); // everything on the MAL list, so it is never recommended
@@ -138,6 +141,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     setSkippedSequels(readSkipped());
     setQueued(readQueue(pref.get('queue')));
     setCollections(readCollections(pref.get('collections')));
+    setAlerts(pref.get('alerts') === '1');
   }, [prefEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [reviewing, setReviewing] = useState(false);
   const newSequels = useMemo(
@@ -378,6 +382,14 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [user, malWriter, dispatch, notify]);
   useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal]);
 
+  // Phone notifications: when the app opens, the next episodes of what is being watched are planned again.
+  const watchingIds = Object.values(list.items).filter((i) => i.status === 'watching').map((i) => i.id).sort().join();
+  useEffect(() => {
+    if (!alerts || !accountReady) return;
+    const watching = Object.values(list.items).filter((i) => i.status === 'watching');
+    if (!watching.length) { scheduleEpisodeAlerts([]).catch(() => {}); return; }
+    getAiring(watching.map((i) => i.id)).then((airing) => scheduleEpisodeAlerts(planAlerts(watching, airing))).catch(() => {});
+  }, [alerts, accountReady, watchingIds]); // eslint-disable-line react-hooks/exhaustive-deps
   // Shows saved under Japanese names get their English ones, a batch at a time.
   const titling = useRef(false);
   useEffect(() => {
@@ -689,7 +701,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       })()}
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
-      {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}

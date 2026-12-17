@@ -212,6 +212,15 @@ export default function Details({ list, id: startId, watchlist, collections = []
             <WatchOrder key={id} root={{ id, title, format: show.format, year: show.year }} list={list} watchlist={watchlist} onOpen={(s) => setTrail((t) => [...t, { id: s.id, title: s.title }])} />
           )}
           {onCollections && onList && <ListsCard lists={collections} id={id} onChange={onCollections} />}
+          {data && (
+            <section className="d-card" aria-label="Where to watch">
+              <h3 className="d-label">Where to watch</h3>
+              {data.watch?.length > 0
+                ? <ul className="plain d-where">{data.watch.map((w) => <li key={w.site}><a className="d-link" href={w.url} target="_blank" rel="noreferrer"><Icon name="play" /> {w.site} <Icon name="external" /></a></li>)}</ul>
+                : <p className="muted">No streaming service is listed for this show.</p>}
+              {data.watch?.length > 0 && <p className="muted">From AniList. What is offered depends on your country.</p>}
+            </section>
+          )}
           {tags.length > 0 && (
             <section className="d-card" aria-label="Genres and themes">
               <h3 className="d-label">Genres and themes</h3>

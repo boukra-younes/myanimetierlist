@@ -85,3 +85,30 @@ export async function startNativeApp(win = window) {
   const launch = await App.getLaunchUrl().catch(() => null); // the app was closed while the browser was open
   if (launch?.url) await finish(launch.url);
 }
+
+const ALERTS_FROM_BUILD = 3; // the build that carries the notification plugin
+
+/** True in a phone app new enough to show notifications. */
+export async function alertsAvailable(win = window) {
+  if (!isNativeApp(win)) return false;
+  try {
+    const { App } = await import('@capacitor/app');
+    return Number((await App.getInfo()).build) >= ALERTS_FROM_BUILD;
+  } catch { return false; }
+}
+
+/**
+ * Replaces the planned episode notifications. `ask` lets it show the phone's permission question (only when the person
+ * has just turned alerts on). Returns 'ok', 'denied', or 'unavailable'.
+ */
+export async function scheduleEpisodeAlerts(plan, { ask = false, win = window } = {}) {
+  if (!(await alertsAvailable(win))) return 'unavailable';
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  let { display } = await LocalNotifications.checkPermissions();
+  if (display !== 'granted' && ask) ({ display } = await LocalNotifications.requestPermissions());
+  if (display !== 'granted') return 'denied';
+  const { notifications } = await LocalNotifications.getPending();
+  if (notifications.length) await LocalNotifications.cancel({ notifications });
+  if (plan.length) await LocalNotifications.schedule({ notifications: plan.map((p) => ({ id: p.id, title: p.title, body: p.body, schedule: { at: new Date(p.at), allowWhileIdle: true } })) });
+  return 'ok';
+}
