@@ -10,18 +10,23 @@ let last = 0;
 let recent = []; // send times in the last minute
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function send({ query, variables }, retry = true) {
+async function send({ query, variables, token }, retry = true) {
   last = Date.now();
   recent = [...recent.filter((t) => last - t < 60000), last];
   const res = await fetch('https://graphql.anilist.co', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }),
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ query, variables }),
   });
   if (res.status === 429 && retry) {
     await sleep(Math.min(60, Number(res.headers.get('retry-after')) || 10) * 1000);
-    return send({ query, variables }, false);
+    return send({ query, variables, token }, false);
   }
-  if (!res.ok) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : 'AniList request failed');
-  return (await res.json()).data;
+  if (token && res.status === 401) throw Object.assign(new Error('Your AniList login expired. Log in with AniList again.'), { expired: true });
+  const body = await res.json().catch(() => null);
+  if (token && body?.errors?.some((e) => /invalid token|unauthorized/i.test(e.message ?? ''))) throw Object.assign(new Error('Your AniList login expired. Log in with AniList again.'), { expired: true });
+  if (!res.ok || !body?.data) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : body?.errors?.[0]?.message ?? 'AniList request failed');
+  return body.data;
 }
 
 async function pump() {
@@ -37,11 +42,12 @@ async function pump() {
 }
 
 /** `urgent` requests (something the person just clicked) go before background ones. */
-export function anilist(query, variables, urgent = false) {
+/** `token` sends the person's AniList login, for their own list. */
+export function anilist(query, variables, urgent = false, token = '') {
   return new Promise((resolve, reject) => {
     // Someone is waiting: go at once while there is room in this minute's allowance.
-    if (urgent && recent.filter((t) => Date.now() - t < 60000).length < 25) return send({ query, variables }).then(resolve, reject);
-    waiting[urgent ? 'unshift' : 'push']({ query, variables, resolve, reject });
+    if (urgent && recent.filter((t) => Date.now() - t < 60000).length < 25) return send({ query, variables, token }).then(resolve, reject);
+    waiting[urgent ? 'unshift' : 'push']({ query, variables, token, resolve, reject });
     pump();
   });
 }

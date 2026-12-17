@@ -44,7 +44,7 @@ function guard(request, env, stores) {
   if (!session) return json({ error: 'not logged in' }, 401);
   if (!stores) return json({ error: 'account storage is not configured' }, 503);
   if (request.method !== 'GET' && !sameSite(request)) return json({ error: 'cross-site request refused' }, 403);
-  return { key: `mal-${session.id}` };
+  return { key: session.acct };
 }
 
 export async function tierlist(request, env, stores, now = Date.now()) {

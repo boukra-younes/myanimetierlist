@@ -51,8 +51,16 @@ export function readCookie(request, name) {
 
 export const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 
-/** Other cookies are signed with the same secret, so a session must also name a real MAL account. */
+const ACCT = /^(mal|al)-\d{1,10}$/;
+/**
+ * The logged-in person, or null. Other cookies are signed with the same secret, so a session must name an account.
+ * Sessions from before AniList logins name only a MAL id: that is the account `mal-<id>`.
+ */
 export function currentUser(request, env) {
   const user = verify(readCookie(request, 'session'), env.SESSION_SECRET);
-  return Number.isInteger(user?.id) && user.id > 0 ? user : null;
+  if (typeof user?.acct === 'string' && ACCT.test(user.acct)) return user;
+  if (Number.isInteger(user?.id) && user.id > 0) return { ...user, acct: `mal-${user.id}`, mal: { id: user.id, name: user.name } };
+  return null;
 }
+/** The part of storage keys that names the account (a MAL account keeps its bare id, as before). */
+export const ownerOf = (user) => (user.acct.startsWith('mal-') ? user.acct.slice(4) : user.acct);

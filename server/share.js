@@ -2,7 +2,7 @@
 // show); anyone with the link can read it, and only the owner can replace or remove it.
 import { randomBytes } from 'node:crypto';
 import { json, sameSite } from './http.js';
-import { currentUser } from './session.js';
+import { currentUser, ownerOf } from './session.js';
 
 export const LIMITS = { tiers: 30, items: 600, title: 120, name: 40, tierName: 40, url: 500, itemTitle: 200 };
 const TOKEN = /^[A-Za-z0-9_-]{10,16}$/;
@@ -51,11 +51,11 @@ export async function share(request, env, stores, now = Date.now()) {
   const user = currentUser(request, env);
   if (!user) return json({ error: 'not logged in' }, 401);
   if (request.method !== 'GET' && !sameSite(request)) return json({ error: 'cross-site request refused' }, 403);
-  const own = (listId) => `u/${user.id}/${listId}`;
+  const own = (listId) => `u/${ownerOf(user)}/${listId}`;
 
   if (request.method === 'GET') { // which of my lists are published
     const shares = {};
-    for (const key of await store.list(`u/${user.id}/`)) {
+    for (const key of await store.list(`u/${ownerOf(user)}/`)) {
       const entry = await store.get(key);
       if (entry?.value?.token) shares[key.split('/')[2]] = entry.value.token;
     }

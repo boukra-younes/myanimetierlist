@@ -61,5 +61,5 @@ export function memoryStore() {
 
 export function storesFromEnv(env) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return null;
-  return { lists: supabaseStore(env, 'tierlists'), backups: supabaseStore(env, 'tierlist-backups'), shares: supabaseStore(env, 'shares') };
+  return { lists: supabaseStore(env, 'tierlists'), backups: supabaseStore(env, 'tierlist-backups'), shares: supabaseStore(env, 'shares'), accounts: supabaseStore(env, 'accounts') };
 }

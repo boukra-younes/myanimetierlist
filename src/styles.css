@@ -1322,3 +1322,10 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 /* New episodes */
 .chip.fresh { display: inline-flex; align-items: center; gap: 5px; background: color-mix(in srgb, var(--accent) 22%, transparent); border-color: var(--accent); font-weight: 700; }
 .watching h2 .chip.fresh { margin-left: 10px; font-size: .78rem; vertical-align: middle; }
+
+/* Logging in with AniList, and the logins of an account */
+.login-ani { margin-top: 8px; background: #02a9ff; color: #fff; border-color: transparent; }
+.login-ani:hover { background: #0295e0; }
+.logins { display: grid; gap: 8px; margin-top: 10px; }
+.logins .login-row { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.logins .login-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }

@@ -1,28 +1,65 @@
 import { describe, expect, it, vi } from 'vitest';
-import { captureToken, mediaVariables, mirrorToAnilist, STATUS_MAP } from '../src/lib/anilistSync.js';
+import { captureToken, fromAniEntry, fromFuzzy, saveArgs, TO_ANI } from '../src/lib/anilistSync.js';
+import { applySync, planSync } from '../src/lib/listSync.js';
 
 const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+const e = (id, status, extra = {}) => ({ id: String(id), status, score: 0, progress: 0, updated: 1000, ...extra });
 
-describe('anilist sync', () => {
-  it('maps MAL statuses', () => expect(STATUS_MAP.on_hold).toBe('PAUSED'));
-  it('builds the variables', () => {
-    expect(mediaVariables(5, { status: 'watching', score: 8, progress: 3 })).toEqual({ mediaId: 5, status: 'CURRENT', scoreRaw: 80, progress: 3 });
-    expect(mediaVariables(5, {})).toEqual({ mediaId: 5 });
+describe('anilist entries', () => {
+  it('maps statuses, dates and arguments', () => {
+    expect(TO_ANI.on_hold).toBe('PAUSED');
+    expect(fromFuzzy({ year: 2021, month: 3, day: 9 })).toBe('2021-03-09');
+    expect(fromFuzzy({ year: 2021, month: null, day: null })).toBe('2021');
+    expect(fromFuzzy({ year: null })).toBeUndefined();
+    expect(saveArgs(5, { status: 'watching', score: 8, progress: 3, started: '2020-01-02', finished: '2020-02' }))
+      .toBe('mediaId:5,status:CURRENT,scoreRaw:80,progress:3,startedAt:{year:2020,month:1,day:2},completedAt:{year:2020,month:2}');
+    const item = fromAniEntry({ id: 9, status: 'REPEATING', score: 75, progress: 12, repeat: 2, updatedAt: 50, startedAt: { year: 2019 }, completedAt: {}, media: { id: 3, idMal: 30, episodes: 12, title: { english: 'Eva', romaji: 'Evangelion' }, coverImage: { large: 'https://img.test/e.jpg' } } });
+    expect(item).toMatchObject({ id: '30', aniId: 3, entryId: 9, status: 'completed', score: 8, progress: 12, rewatched: 2, started: '2019', updated: 50000, title: 'Eva', en: true });
+    expect(fromAniEntry({ id: 1, status: 'CURRENT', media: { id: 2, idMal: null } })).toBeNull();
   });
   it('captures and clears the token', () => {
     const s = store(); const replaceState = vi.fn();
-    expect(captureToken({ hash: '#access_token=abc.def&token_type=Bearer', pathname: '/', search: '' }, { replaceState }, s)).toBe(true);
+    expect(captureToken({ hash: '#access_token=abc.def&token_type=Bearer', pathname: '/', search: '' }, { replaceState }, s)).toBe('abc.def');
     expect(s.getItem('atl:anilist-token')).toBe('abc.def');
     expect(replaceState).toHaveBeenCalledWith(null, '', '/');
-    expect(captureToken({ hash: '#welcome', pathname: '/', search: '' }, { replaceState }, s)).toBe(false);
+    expect(captureToken({ hash: '#welcome', pathname: '/', search: '' }, { replaceState }, s)).toBeNull();
   });
-  it('looks up then saves, and reports expiry', async () => {
-    const calls = [];
-    const fetcher = async (u, o) => { const b = JSON.parse(o.body); calls.push(b.query.slice(0, 8)); return { ok: true, status: 200, json: async () => ({ data: b.query.startsWith('query') ? { Media: { id: 99 } } : { SaveMediaListEntry: { id: 1 } } }) }; };
-    expect(await mirrorToAnilist(7001, { status: 'completed' }, { token: 't', fetcher })).toBe('ok');
-    expect(calls).toEqual(['query($i', 'mutation']);
-    expect(await mirrorToAnilist(7002, { status: 'completed' }, { token: '', fetcher })).toBe('skipped');
-    const bad = async (u, o) => (JSON.parse(o.body).query.startsWith('query') ? { ok: true, status: 200, json: async () => ({ data: { Media: { id: 3 } } }) } : { ok: false, status: 401, json: async () => ({}) });
-    await expect(mirrorToAnilist(7003, { status: 'dropped' }, { token: 't', fetcher: bad })).rejects.toMatchObject({ expired: true });
+});
+
+describe('two-way sync', () => {
+  it('copies each side to the other, and the newer change wins', () => {
+    const mal = [e(1, 'completed', { score: 9 }), e(2, 'watching', { progress: 3, updated: 5000 }), e(3, 'plan_to_watch', { started: '2020-01-01' })];
+    const ani = [e(2, 'watching', { progress: 1, aniId: 22 }), e(3, 'dropped', { aniId: 33, updated: 9000 }), e(4, 'completed', { score: 7, aniId: 44 })];
+    const plan = planSync(mal, ani);
+    expect(plan.toAni).toEqual([{ id: '1', status: 'completed', score: 9, progress: 0 }, { id: '2', aniId: 22, status: 'watching', score: 0, progress: 3 }, { id: '3', aniId: 33, status: 'dropped', score: 0, progress: 0, started: '2020-01-01' }]);
+    expect(plan.toMal).toEqual([{ id: '3', status: 'dropped', score: 0, progress: 0, started: '2020-01-01' }, { id: '4', status: 'completed', score: 7, progress: 0 }]);
+    expect(plan.merged.map((m) => [m.id, m.status])).toEqual([['1', 'completed'], ['2', 'watching'], ['3', 'dropped'], ['4', 'completed']]);
+    expect(plan.both).toEqual(['2', '3']);
+  });
+  it('treats equal entries as synced (a score of 75 is an 8)', () => {
+    const plan = planSync([e(1, 'completed', { score: 8 })], [e(1, 'completed', { score: 8, aniId: 1 })]);
+    expect(plan.toAni.length + plan.toMal.length).toBe(0);
+  });
+  it('copies a removal when the show was on both last time, but not many at once', () => {
+    const plan = planSync([e(1, 'completed'), e(2, 'completed')], [e(2, 'completed', { aniId: 2 })], new Set(['1', '2']));
+    expect(plan.delMal.map((m) => m.id)).toEqual(['1']);
+    expect(plan.toAni).toEqual([]);
+    const many = Array.from({ length: 30 }, (_, i) => e(i + 1, 'completed'));
+    const safe = planSync(many, [], new Set(many.map((m) => m.id)));
+    expect(safe.delMal).toEqual([]);
+    expect(safe.toAni).toHaveLength(30);
+  });
+  it('carries out a plan, and only pairs what reached both sides', async () => {
+    const plan = planSync([e(1, 'completed', { finished: '2020-05' }), e(2, 'watching')], [e(3, 'completed', { aniId: 3, finished: '2021-02-03' })]);
+    const saved = [];
+    const mal = [];
+    const out = await applySync(plan, {
+      ani: { ids: async () => new Map([['1', 11]]), save: async (part) => saved.push(...part), remove: async () => {} },
+      writeMal: async (c) => { mal.push(c); return { status: 200, body: {} }; },
+    });
+    expect(saved.map((s) => s.aniId)).toEqual([11]);
+    expect(mal).toEqual([{ id: '3', status: 'completed', score: 0, progress: 0, finished: '2021-02-03' }]);
+    expect(out).toMatchObject({ toAni: 1, toMal: 1, missing: 1 });
+    expect([...out.paired].sort()).toEqual(['1', '3']);
   });
 });

@@ -40,7 +40,8 @@ import { dequeue, enqueue, readQueue, shift as shiftQueue, tidyQueue } from './l
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
-import { getToken, mirrorToAnilist, setToken } from './lib/anilistSync.js';
+import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken } from './lib/anilistSync.js';
+import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
 import { locationOf } from './lib/tierState.js';
 
 const Stats = lazy(() => import('./components/Stats.jsx'));
@@ -162,6 +163,15 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [grouped, series, list.items, list.same]);
 
   const notify = useCallback((text, error = false) => setToast({ text, error }), []);
+  useEffect(() => { // back from linking the other site
+    const params = new URLSearchParams(location.search);
+    const linked = params.get('linked');
+    const failed = params.get('login') === 'link-failed' || params.get('login') === 'failed';
+    if (!linked && !failed) return;
+    history.replaceState(null, '', location.pathname);
+    if (linked) notify(`${linked === 'ani' ? 'AniList' : 'MyAnimeList'} is linked. Your two lists are now kept the same.`);
+    else notify(params.get('why')?.slice(0, 200) || 'Linking did not finish. Please try again.', true);
+  }, [notify]);
   const live = useRef({});
   live.current = { ws, list: board, selected, details, help, view, grouped: board !== list };
   const searchRef = useRef(null);
@@ -221,16 +231,35 @@ function Editor({ auth, onLogout, onSignIn }) {
   // The writer lives as long as the editor, so it reads the latest workspace through a ref.
   const wsRef = useRef(ws);
   wsRef.current = ws;
-  const [aniOn, setAniOn] = useState(() => !!getToken());
+  // Which lists a change is saved to: MyAnimeList and AniList, whichever the account has. With both, MyAnimeList
+  // decides (an undo follows it) and AniList gets the same change after.
+  const hasMal = !!user?.mal;
+  const [aniReady, setAniReady] = useState(() => !!user?.ani && !!getToken());
+  const aniLive = useRef(aniReady);
+  aniLive.current = aniReady;
+  const aniExpired = useCallback(() => { setToken(''); setAniReady(false); notify('Your AniList login expired. Log in with AniList again in Settings.', true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // this device gets the AniList login kept with the account
+    if (!user) return;
+    if (!user.ani) { setToken(''); setAniReady(false); return; }
+    if (getToken()) return;
+    api.anilistToken().then((t) => { if (t) { setToken(t); setAniReady(true); } });
+  }, [user]);
+  const toAni = async (req) => {
+    try {
+      const body = req.remove ? await aniRemove(req.id, { everything: !!req.everything }) : await aniWrite(req.id, { status: req.status, score: req.score, progress: req.progress }, { onlyIfMissing: req.onlyIfMissing });
+      return { status: 200, body };
+    } catch (error) {
+      if (error.expired) aniExpired();
+      return { status: error.expired ? 401 : 502, body: { error: error.message } };
+    }
+  };
   const [malWriter] = useState(() => createMalWriter({
+    name: hasMal ? 'MyAnimeList' : 'AniList',
     post: async (req) => {
+      if (!hasMal) return toAni(req);
       const res = await api.writeMal(req);
-      if (res.status === 200 && !req.remove && !res.body?.existing && getToken()) {
-        const { id, status, score, progress } = req;
-        mirrorToAnilist(id, { status, score, progress }).catch((e) => {
-          if (e.expired) { setToken(''); setAniOn(false); }
-          notify(e.expired ? 'AniList login expired. Connect again in Settings.' : `AniList was not updated: ${e.message}`, true);
-        });
+      if (res.status === 200 && aniLive.current && !res.body?.existing) {
+        toAni(req).then((r) => { if (r.status !== 200 && r.status !== 401) notify(`AniList was not updated: ${r.body.error}`, true); });
       }
       return res;
     },
@@ -347,7 +376,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const watchLater = useCallback((show, ask = true) => {
     if (wsRef.current.watchlist[show.id]) {
       unsave(show.id);
-      notify(user ? `Removed “${show.title}” from Plan to Watch and MyAnimeList` : `Removed “${show.title}” from Plan to Watch`);
+      notify(user ? `Removed “${show.title}” from Plan to Watch and ${[user.mal && 'MyAnimeList', user.ani && 'AniList'].filter(Boolean).join(' and ')}` : `Removed “${show.title}” from Plan to Watch`);
       if (ask) offerRemoval([show]);
       return;
     }
@@ -369,30 +398,70 @@ function Editor({ auth, onLogout, onSignIn }) {
   };
 
   const loading = useRef(false);
+  const syncing = useRef(false);
+  // Keeps MyAnimeList and AniList the same, in the background: the boards do not wait for it.
+  const syncLists = useCallback(async (plan, unmatched) => {
+    if (syncing.current) return;
+    syncing.current = true;
+    const token = getToken();
+    const result = await applySync(plan, {
+      ani: { ids: (malIds) => aniIds(malIds, token), save: (part) => aniSaveBatch(part, token), remove: (part) => aniDeleteBatch(part, token) },
+      writeMal: api.writeMal,
+      onProgress: (n, total) => setMal((m) => ({ ...m, syncing: n < total ? `Syncing MyAnimeList and AniList… ${n} of ${total}` : '' })),
+    });
+    syncing.current = false;
+    savePaired(user.id, result.paired);
+    setMal((m) => ({ ...m, syncing: '' }));
+    if (result.error?.expired) return aniExpired();
+    const parts = [
+      result.toAni && `${result.toAni} to AniList`, result.toMal && `${result.toMal} to MyAnimeList`, result.removed && `${result.removed} removed`,
+    ].filter(Boolean);
+    if (result.error) notify(`Sync stopped: ${result.error.message}${parts.length ? ` (copied ${parts.join(', ')})` : ''}`, true);
+    else if (parts.length) notify(`MyAnimeList and AniList synced: ${parts.join(', ')}${result.missing ? `. ${result.missing} shows are not on AniList` : ''}`);
+    if (unmatched && !pref.get('ani-unmatched-told')) {
+      pref.set('ani-unmatched-told', '1');
+      notify(`${unmatched} shows on your AniList are not on MyAnimeList, so they stay on AniList only`);
+    }
+  }, [user, aniExpired, notify]);
+
   const loadMal = useCallback(async () => {
     const username = user ? null : pref.get('username');
-    if ((!user && !username) || loading.current || !Object.keys(syncTargets(wsRef.current)).length) return;
+    const withAni = !!user?.ani && !!getToken();
+    if ((!user && !username) || loading.current || (user && !hasMal && !withAni)) return;
+    const boards = Object.keys(syncTargets(wsRef.current)).length > 0;
+    if (!boards && !withAni) return;
     loading.current = true;
-    setMal({ busy: 'Loading your MyAnimeList…' });
+    setMal((m) => ({ syncing: m.syncing, busy: hasMal || !user ? 'Loading your MyAnimeList…' : 'Loading your AniList…' }));
     try {
-      const items = await fetchMalList(username, (busy) => setMal({ busy }));
-      const action = { type: 'malSync', items, targets: syncTargets(wsRef.current), skip: malWriter.pending() };
+      const [malItems, aniList] = await Promise.all([
+        hasMal || !user ? fetchMalList(username, (busy) => setMal((m) => ({ ...m, busy }))) : null,
+        withAni ? fetchAniList(user.ani.id, getToken()) : null,
+      ]);
+      let items = malItems ?? aniList.items;
+      if (malItems && aniList) {
+        const plan = planSync(malItems, aniList.items, readPaired(user.id));
+        items = plan.merged;
+        if (plan.toAni.length + plan.toMal.length + plan.delAni.length + plan.delMal.length) syncLists(plan, aniList.unmatched);
+        else savePaired(user.id, new Set(plan.both));
+      }
       const before = wsRef.current;
+      const action = { type: 'malSync', items, targets: syncTargets(before), skip: malWriter.pending() };
       const added = Object.keys(action.targets).reduce((n, id) => {
         const after = storeReducer({ ws: before, history: {} }, action).ws.lists[id];
         return n + (after ? Object.keys(after.items).length - Object.keys(before.lists[id].items).length : 0);
       }, 0);
-      dispatch(action);
+      if (boards) dispatch(action);
       setMalIds(new Set(items.map((i) => i.id)));
       setMalPlanned(items.filter((i) => i.status === 'plan_to_watch').map((i) => ({ id: i.id, title: i.title })));
-      setMal({ busy: '' });
-      if (added) notify(`Loaded ${added} new anime from MyAnimeList`);
+      setMal((m) => ({ ...m, busy: '' }));
+      if (added && boards) notify(`Loaded ${added} new anime from ${malItems ? 'MyAnimeList' : 'AniList'}`);
     } catch (error) {
-      setMal({ busy: '', error: error.message });
+      if (error.expired) aniExpired();
+      setMal((m) => ({ ...m, busy: '', error: error.message }));
     }
     loading.current = false;
-  }, [user, malWriter, dispatch, notify]);
-  useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal]);
+  }, [user, hasMal, malWriter, dispatch, notify, syncLists, aniExpired]);
+  useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal, aniReady]);
 
   // Phone notifications: when the app opens, the next episodes of what is being watched are planned again.
   const watchingIds = Object.values(list.items).filter((i) => i.status === 'watching').map((i) => i.id).sort().join();
@@ -624,6 +693,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
               <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
               {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
+              {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
               {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
               {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
               <button onClick={() => {
@@ -713,7 +783,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       })()}
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
-      {options && <Settings aniOn={aniOn} onAni={setAniOn} alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}

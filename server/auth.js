@@ -8,6 +8,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { json, sameSite } from './http.js';
 import { EXPIRED, malSession } from './maltoken.js';
+import { anilistToken, establish, publicUser, refresh, withCookies } from './accounts.js';
 import { cookie, currentUser, readCookie, seal, sign, unseal, verify } from './session.js';
 
 const MAL_AUTH = 'https://myanimelist.net/v1/oauth2';
@@ -41,16 +42,18 @@ export function login(request, env) {
   if (!configured(env)) return json({ error: 'login is not configured on this server' }, 503);
   const state = randomBytes(16).toString('base64url');
   const verifier = randomBytes(48).toString('base64url');
-  const app = new URL(request.url).searchParams.get('app');
+  const params = new URL(request.url).searchParams;
+  const app = params.get('app');
+  const link = params.get('link') === '1'; // add MyAnimeList to the account already logged in
   const url = `${MAL_AUTH}/authorize?${new URLSearchParams({
     response_type: 'code', client_id: env.MAL_CLIENT_ID, state,
     code_challenge: verifier, code_challenge_method: 'plain', redirect_uri: callbackUrl(request),
   })}`;
-  const saved = { state, verifier, exp: Date.now() + 600000, ...(CHALLENGE.test(app ?? '') && { app }) };
+  const saved = { state, verifier, exp: Date.now() + 600000, ...(CHALLENGE.test(app ?? '') && { app }), ...(link && { link: true }) };
   return redirect(url, [cookie('oauth', sign(saved, env.SESSION_SECRET), 600)]);
 }
 
-export async function callback(request, env, fetchImpl = fetch) {
+export async function callback(request, env, fetchImpl = fetch, stores = null) {
   if (!configured(env)) return json({ error: 'login is not configured on this server' }, 503);
   const params = new URL(request.url).searchParams;
   const saved = verify(readCookie(request, 'oauth'), env.SESSION_SECRET);
@@ -71,24 +74,20 @@ export async function callback(request, env, fetchImpl = fetch) {
     const meRes = await fetchImpl('https://api.myanimelist.net/v2/users/@me', { headers: { authorization: `Bearer ${tokens.access_token}` } });
     if (!meRes.ok) throw new Error(`profile ${meRes.status}`);
     const me = await meRes.json();
-    const exp = Date.now() + MONTH * 1000;
-    const session = { id: me.id, name: me.name, picture: me.picture, exp };
-    const tok = { access: tokens.access_token, refresh: tokens.refresh_token, expires: Date.now() + tokens.expires_in * 1000, exp };
-    if (saved.app) return backToApp({ code: seal({ session, tok, app: saved.app, exp: Date.now() + HANDOFF_MS }, env.SESSION_SECRET) }, [clear]);
-    return redirect('/', [clear, ...loginCookies(session, tok, env)]);
+    const identity = { id: me.id, name: me.name, ...(typeof me.picture === 'string' && me.picture.startsWith('https://') && { picture: me.picture }) };
+    const tok = { access: tokens.access_token, refresh: tokens.refresh_token, expires: Date.now() + tokens.expires_in * 1000 };
+    if (saved.app) return backToApp({ code: seal({ identity, tok, link: !!saved.link, app: saved.app, exp: Date.now() + HANDOFF_MS }, env.SESSION_SECRET) }, [clear]);
+    const done = await establish(request, env, stores, { kind: 'mal', identity, tok, link: !!saved.link });
+    if (done.error) return redirect(`/?login=${saved.link ? 'link-failed' : 'failed'}&why=${encodeURIComponent(done.error)}`, [clear]);
+    return redirect(saved.link ? '/?linked=mal' : '/', [clear, ...done.cookies]);
   } catch (error) {
     console.error('login failed:', error.message);
     return failed();
   }
 }
 
-const loginCookies = (session, tok, env) => [
-  cookie('session', sign(session, env.SESSION_SECRET), MONTH),
-  cookie('mal_tok', sign(tok, env.SESSION_SECRET), MONTH),
-];
-
 /** POST /api/callback from the app: the sealed code from the browser and the secret behind its challenge. */
-export async function appLogin(request, env, now = Date.now()) {
+export async function appLogin(request, env, now = Date.now(), stores = null) {
   if (!configured(env)) return json({ error: 'login is not configured on this server' }, 503);
   if (!sameSite(request)) return json({ error: 'cross-site request refused' }, 403);
   const body = await request.json().catch(() => null);
@@ -97,18 +96,25 @@ export async function appLogin(request, env, now = Date.now()) {
   if (!code || !CHALLENGE.test(code.app ?? '') || verifier.length < 43 || !sameText(hash(verifier), code.app)) {
     return json({ error: 'This login has expired. Please log in again.' }, 400);
   }
-  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
-  for (const c of loginCookies(code.session, code.tok, env)) headers.append('set-cookie', c);
-  return new Response('{"ok":true}', { headers });
+  const done = await establish(request, env, stores, { kind: 'mal', identity: code.identity, tok: code.tok, link: !!code.link, now });
+  if (done.error) return json({ error: done.error }, done.status);
+  return withCookies({ ok: true }, 200, done.cookies);
 }
 
 // ?profile=1 adds the person's own MyAnimeList statistics.
-export async function me(request, env, fetchImpl = fetch) {
+export async function me(request, env, fetchImpl = fetch, stores = null) {
   const user = currentUser(request, env);
   if (!user) return json({ error: 'not logged in' }, 401);
-  const picture = typeof user.picture === 'string' && user.picture.startsWith('https://') ? user.picture : undefined;
-  const basic = { id: user.id, name: user.name, picture };
-  if (new URL(request.url).searchParams.get('profile') !== '1') return json(basic);
+  let session = user;
+  let cookies = [];
+  try { ({ session, cookies } = await refresh(request, env, stores, user)); } catch { /* storage down: the cookie still says who it is */ }
+  const params = new URL(request.url).searchParams;
+  const basic = publicUser(session);
+  if (params.get('token') === '1') { // the AniList login kept for this account
+    const token = await anilistToken(env, stores, session).catch(() => null);
+    return withCookies({ ...basic, anilistToken: token }, 200, cookies);
+  }
+  if (params.get('profile') !== '1' || !session.mal) return withCookies(basic, 200, cookies);
   const mal = malSession(request, env, fetchImpl);
   if (!mal) return json({ error: EXPIRED }, 401);
   try {

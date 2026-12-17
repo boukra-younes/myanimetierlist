@@ -158,7 +158,8 @@ function reduceStore(state, action, now) {
           const mal = incoming.get(id);
           if (!mal || skip.has(id)) continue;
           const patch = { status: mal.status, score: mal.score, ...(!it.img && mal.img && { img: mal.img }), ...(mal.en && it.title !== mal.title && retitle(it, mal.title)),
-            ...(mal.progress !== undefined && { progress: mal.progress }), ...(mal.episodes && { episodes: mal.episodes }) };
+            ...(mal.progress !== undefined && { progress: mal.progress }), ...(mal.episodes && { episodes: mal.episodes }),
+            ...(mal.started && { started: mal.started }), ...(mal.finished && { finished: mal.finished }), ...(mal.rewatched && { rewatched: mal.rewatched }) };
           if (Object.entries(patch).some(([k, v]) => k !== 'altTitles' && it[k] !== v)) {
             items[id] = patched(it, patch, now);
             const ev = episodeEvent(it, items[id], now);

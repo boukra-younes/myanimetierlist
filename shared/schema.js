@@ -20,6 +20,7 @@ export const isSyncedPref = (key) => typeof key === 'string' && PREF_KEY.test(ke
 export class SchemaError extends Error {}
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const DATE = /^(19|20)\d\d(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$/;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -63,6 +64,9 @@ export function sanitizeItem(raw, key) {
     const marks = Object.entries(raw.marks).filter(([k, t]) => /^\d{1,4}$/.test(k) && Number.isFinite(t)).slice(0, 60);
     if (marks.length) item.marks = Object.fromEntries(marks);
   }
+  // When the person started and finished it, as MyAnimeList or AniList has it ('YYYY', 'YYYY-MM' or 'YYYY-MM-DD').
+  for (const k of ['started', 'finished']) if (typeof raw[k] === 'string' && DATE.test(raw[k])) item[k] = raw[k];
+  if (Number.isInteger(raw.rewatched) && raw.rewatched > 0 && raw.rewatched <= 999) item.rewatched = raw.rewatched;
   if (raw.en === true) item.en = true; // the title has been checked for an English name
   return item;
 }

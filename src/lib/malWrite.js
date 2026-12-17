@@ -1,6 +1,6 @@
 // Optimistic MAL edits: show the change at once, send writes one at a time, roll back if MAL refuses.
 // apply(id, byList) sets item fields per list; current(id) reads {listId: {status, score}}.
-export function createMalWriter({ post, current, apply, notify }) {
+export function createMalWriter({ post, current, apply, notify, name = 'MyAnimeList' }) {
   let chain = Promise.resolve();
   const state = new Map(); // id -> {good: byList, pending: [patch]}
 
@@ -28,7 +28,7 @@ export function createMalWriter({ post, current, apply, notify }) {
           back[listId] = Object.fromEntries(Object.keys(patch).filter((k) => !(k in later)).map((k) => [k, was[k]]));
         }
         apply(id, back);
-        notify(`MyAnimeList was not updated: ${res.body?.error ?? 'no connection'}`, true);
+        notify(`${name} was not updated: ${res.body?.error ?? 'no connection'}`, true);
       }
       if (!entry.pending.length) state.delete(id);
     });
@@ -41,9 +41,9 @@ export function createMalWriter({ post, current, apply, notify }) {
     const run = chain.then(async () => {
       let res;
       try { res = await post({ id, remove: true, ...(everything && { everything: true }) }); } catch { res = { status: 0 }; }
-      if (res.status !== 200) notify(`Not removed from MyAnimeList: ${res.body?.error ?? 'no connection'}`, true);
-      else if (res.body.kept) notify('Kept on MyAnimeList: it is not a Plan to Watch entry there', true);
-      else if (everything) notify('Also removed from MyAnimeList');
+      if (res.status !== 200) notify(`Not removed from ${name}: ${res.body?.error ?? 'no connection'}`, true);
+      else if (res.body.kept) notify(`Kept on ${name}: it is not a Plan to Watch entry there`, true);
+      else if (everything) notify(`Also removed from ${name}`);
     });
     chain = run.catch(() => {});
     return run;

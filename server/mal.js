@@ -21,7 +21,7 @@ export async function mal(request, env, fetchImpl = fetch) {
   }
   const reply = session?.reply ?? json;
   const url = `https://api.myanimelist.net/v2/users/${username}/animelist?${new URLSearchParams({
-    fields: 'list_status,alternative_titles,num_episodes', limit: PAGE, offset, nsfw: 'true',
+    fields: 'list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date,num_times_rewatched},alternative_titles,num_episodes', limit: PAGE, offset, nsfw: 'true',
   })}`;
   try {
     if (session?.stale() && !(await session.renew())) return reply({ error: EXPIRED }, 401);
@@ -42,6 +42,9 @@ export async function mal(request, env, fetchImpl = fetch) {
         img: node.main_picture?.large ?? node.main_picture?.medium,
         progress: list_status.num_episodes_watched ?? 0,
         ...(node.num_episodes > 0 && { episodes: node.num_episodes }),
+        ...(list_status.start_date && { started: list_status.start_date }), ...(list_status.finish_date && { finished: list_status.finish_date }),
+        ...(list_status.num_times_rewatched > 0 && { rewatched: list_status.num_times_rewatched }),
+        ...(list_status.updated_at && { updated: Date.parse(list_status.updated_at) || undefined }),
       })),
       next: body.paging?.next ? offset + PAGE : null,
     });

@@ -9,9 +9,9 @@ const LOGIN_FROM_BUILD = 2; // app builds before this cannot receive the link ba
 let loginInBrowser = null;
 
 /** Starts the app's login in the browser sheet. False on the website and in older apps: they log in in place. */
-export function startAppLogin() {
+export function startAppLogin(link = false) {
   if (!loginInBrowser) return false;
-  loginInBrowser();
+  loginInBrowser(link);
   return true;
 }
 
@@ -75,10 +75,10 @@ export async function startNativeApp(win = window) {
 
   const info = await App.getInfo().catch(() => null);
   if (!(Number(info?.build) >= LOGIN_FROM_BUILD)) return;
-  loginInBrowser = async () => {
+  loginInBrowser = async (link) => {
     const verifier = base64url(win.crypto.getRandomValues(new Uint8Array(32)));
     win.localStorage.setItem(LOGIN_KEY, verifier);
-    await Browser.open({ url: `${win.location.origin}/api/login?app=${await sha256(win, verifier)}` });
+    await Browser.open({ url: `${win.location.origin}/api/login?app=${await sha256(win, verifier)}${link ? '&link=1' : ''}` });
   };
   const finish = (url) => finishAppLogin(win, url, () => Browser.close().catch(() => {}));
   await App.addListener('appUrlOpen', ({ url }) => finish(url));
@@ -87,6 +87,16 @@ export async function startNativeApp(win = window) {
 }
 
 const ALERTS_FROM_BUILD = 3; // the build that carries the notification plugin
+const ANILIST_FROM_BUILD = 4; // the build that lets AniList's login page open inside the app
+
+/** AniList's login works on the website, and in app builds that let its page open inside the app. */
+export async function anilistLoginAvailable(win = window) {
+  if (!isNativeApp(win)) return true;
+  try {
+    const { App } = await import('@capacitor/app');
+    return Number((await App.getInfo()).build) >= ANILIST_FROM_BUILD;
+  } catch { return false; }
+}
 
 /** True in a phone app new enough to show notifications. */
 export async function alertsAvailable(win = window) {

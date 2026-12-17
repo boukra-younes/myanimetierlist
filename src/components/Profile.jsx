@@ -14,6 +14,7 @@ import { Bars, Heatmap, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
 import Compare from './Compare.jsx';
 import YourData from './YourData.jsx';
+import Logins from './Logins.jsx';
 
 const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-compare', 'Compare'], ['p-account', 'Your data']];
 const fixed = (v, digits = 1) => (v === null || v === undefined ? '–' : v.toFixed(digits));
@@ -98,7 +99,7 @@ function Goals({ list, notify }) {
 export default function Profile({ ws, list, user, badge, notify, onDetails, dispatch, onShortcuts, onLogout, onSignIn, onGo, onDrill, onSync }) {
   const [mal, setMal] = useState(null);
   useEffect(() => {
-    if (!user) return undefined;
+    if (!user?.mal) return undefined;
     let live = true;
     fetch('/api/me?profile=1').then(async (res) => {
       const body = await res.json().catch(() => null);
@@ -177,7 +178,8 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
           {since && <p className="muted">On MyAnimeList since {since} ({Math.max(0, new Date().getFullYear() - since)} years){mal.location && ` · ${mal.location}`}</p>}
         </div>
         <div className="row">
-          {user && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
+          {user?.mal && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.mal.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
+          {user?.ani && <a href={`https://anilist.co/user/${encodeURIComponent(user.ani.name)}`} target="_blank" rel="noreferrer">AniList profile <Icon name="external" /></a>}
           {onSync && <button onClick={onSync}><Icon name="refresh" /> Sync now</button>}
           <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my summary</button>
           <button onClick={onShortcuts}>Keyboard shortcuts</button>
@@ -346,6 +348,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
       </Section>
 
       <Section id="p-account" title="Account and data">
+        {user && <div className="panel"><h3>Logins</h3><Logins user={user} notify={notify} /></div>}
         <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
       </Section>
     </div>

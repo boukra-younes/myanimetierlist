@@ -9,7 +9,8 @@ async function call(url, options) {
 export async function whoAmI() {
   try {
     const { status, body } = await call('/api/me');
-    if (status === 200 && body?.id) return { user: body };
+    // A server from before AniList logins names only the MyAnimeList account.
+    if (status === 200 && body?.id) return { user: 'mal' in body ? body : { ...body, mal: { id: body.id, name: body.name }, ani: null, main: 'mal' } };
     if (status === 401 && body) return { user: null };
     return { unavailable: true };
   } catch { return { offline: true }; }
@@ -30,3 +31,11 @@ export const getBackup = (id) => call(`/api/tierlist/backups?id=${encodeURICompo
 export const backupNow = () => call('/api/tierlist/backups', { method: 'POST' });
 export const writeMal = (change) =>
   call('/api/mallist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) });
+/** Takes the MyAnimeList or AniList login off the account (only the one it was not made with). */
+export const unlinkLogin = (kind) =>
+  call('/api/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ unlink: kind }) });
+/** The AniList login kept with the account, for this device. */
+export async function anilistToken() {
+  const { status, body } = await call('/api/me?token=1').catch(() => ({}));
+  return status === 200 ? body?.anilistToken ?? '' : '';
+}

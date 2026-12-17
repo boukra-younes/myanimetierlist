@@ -50,7 +50,7 @@ describe('app login', () => {
     expect(set.map((c) => c.split('=')[0]).sort()).toEqual(['mal_tok', 'session']);
     expect(set.every((c) => /HttpOnly; Secure; SameSite=Lax/.test(c))).toBe(true);
     const session = set.find((c) => c.startsWith('session=')).split(';')[0];
-    expect(await (await me(get('/api/me', session), env)).json()).toEqual({ id: 7, name: 'me' });
+    expect(await (await me(get('/api/me', session), env)).json()).toEqual({ id: 7, name: 'me', mal: { id: 7, name: 'me' }, ani: null, main: 'mal' });
   });
 
   it('refuses a code that was tampered with or sealed with another secret', async () => {

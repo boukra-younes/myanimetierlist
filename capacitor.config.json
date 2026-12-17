@@ -5,7 +5,7 @@
   "backgroundColor": "#111113",
   "server": {
     "url": "https://myanimetierlist.vercel.app",
-    "allowNavigation": ["myanimelist.net"],
+    "allowNavigation": ["myanimelist.net", "anilist.co"],
     "errorPath": "offline.html"
   },
   "plugins": {
