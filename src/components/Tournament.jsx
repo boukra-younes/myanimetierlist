@@ -71,6 +71,7 @@ function Setup({ list, onStart }) {
   const [format, setFormat] = useState(() => (FORMATS[pref.get('cup-format')] ? pref.get('cup-format') : 'knockout'));
   const [grouped, setGrouped] = useState(() => pref.get('cup-series') !== 'no');
   const [scope, setScope] = useState('all');
+  const [kind, setKind] = useState(() => (pref.get('cup-kind') === 'movies' ? 'movies' : 'shows'));
   const [max, setMax] = useState(16);
   const [seeding, setSeeding] = useState(() => (pref.get('cup-seeding') === 'tiers' ? 'tiers' : 'random'));
   const [filter, setFilter] = useState({});
@@ -78,7 +79,7 @@ function Setup({ list, onStart }) {
   const [error, setError] = useState('');
   const locked = new Set(list.tiers.filter((t) => t.locked).flatMap((t) => t.items));
   const inScope = (scope === 'pool' ? list.pool : scope === 'all' ? Object.keys(list.items) : list.tiers.find((t) => t.id === scope)?.items ?? [])
-    .filter((id) => !locked.has(id) && list.items[id]);
+    .filter((id) => !locked.has(id) && list.items[id] && (list.items[id].format === 'MOVIE') === (kind === 'movies'));
   const facets = Object.fromEntries(Object.entries(FILTERS).map(([key, [, values]]) => {
     const count = new Map();
     for (const id of inScope) for (const v of values(list.items[id])) if (v) count.set(v, (count.get(v) ?? 0) + 1);
@@ -101,6 +102,7 @@ function Setup({ list, onStart }) {
     if (groups.length < 2) return setError('These shows all belong to one series. Treat every show separately to compare them.');
     pref.set('cup-format', format);
     pref.set('cup-series', grouped ? 'yes' : 'no');
+    pref.set('cup-kind', kind);
     pref.set('cup-seeding', seeding);
     let picked = shuffle(groups).slice(0, Math.max(2, max || groups.length));
     if (seeding === 'tiers' && format !== 'duels') {
@@ -110,7 +112,7 @@ function Setup({ list, onStart }) {
       const keyed = picked.map((g) => [strength(g), g]).sort(([a], [b]) => a[0] - b[0] || a[1] - b[1]);
       picked = seedOrder(keyed.map(([, g]) => g));
     }
-    onStart({ format, log: [], startedAt: Date.now(), theme, seeding, entrants: picked.map((g) => entrant(g.map((id) => list.items[id]))) });
+    onStart({ format, log: [], startedAt: Date.now(), theme: [kind === 'movies' ? 'Movies' : '', theme].filter(Boolean).join(', '), seeding, entrants: picked.map((g) => entrant(g.map((id) => list.items[id]))) });
   }
 
   return (
@@ -127,8 +129,17 @@ function Setup({ list, onStart }) {
         ))}
       </fieldset>
       <fieldset className="cup-formats two">
+        <legend>What competes</legend>
+        {[['shows', 'Shows', 'TV series, OVAs, ONAs and specials. Movies sit out.'], ['movies', 'Movies', 'Only movies compete, in their own knockout.']].map(([v, name, about]) => (
+          <label key={v} className={kind === v ? 'on' : ''}>
+            <input type="radio" name="kind" checked={kind === v} onChange={() => { setKind(v); setFilter({}); }} />
+            <strong>{name}</strong><span className="muted">{about}</span>
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="cup-formats two">
         <legend>Sequels and prequels</legend>
-        {[[true, 'One title per series', 'All seasons and movies of a story compete as one.'], [false, 'Every show on its own', 'Each season and movie competes separately.']].map(([v, name, about]) => (
+        {[[true, 'One title per series', 'All the seasons of a story compete as one.'], [false, 'Every show on its own', 'Each season competes separately.']].map(([v, name, about]) => (
           <label key={name} className={grouped === v ? 'on' : ''}>
             <input type="radio" name="series" checked={grouped === v} onChange={() => setGrouped(v)} />
             <strong>{name}</strong><span className="muted">{about}</span>

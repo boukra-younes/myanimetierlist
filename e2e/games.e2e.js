@@ -117,3 +117,18 @@ test('tournament: a themed, seeded knockout enters the hall of champions', async
   await expect(hall.getByRole('listitem')).toHaveCount(1);
   await expect(hall).toContainText('Knockout · 4 titles · 2000s');
 });
+
+test('tournament: movies and shows play in separate knockouts', async ({ page }) => {
+  const ws = workspace(12, { pooled: 0 });
+  const list = Object.values(ws.lists)[0];
+  for (const id of Object.keys(list.items).slice(0, 4)) list.items[id].format = 'MOVIE';
+  await seed(page, ws);
+  await page.goto('/');
+  await open(page, 'Tournament');
+  await page.getByRole('radio', { name: /Every show on its own/ }).check();
+  await expect(page.getByText('8 shows match.')).toBeVisible(); // movies sit out by default
+  await page.getByRole('radio', { name: /^Movies/ }).check();
+  await expect(page.getByText('4 shows match.')).toBeVisible();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(page.locator('.cup-status')).toContainText('Movies');
+});
