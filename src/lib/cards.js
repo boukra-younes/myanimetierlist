@@ -1,6 +1,7 @@
 // Small cards (length of an episode, genres, year, studio, AniList score) for many shows at once, from this app's own
 // database. Kept in the browser for a few days too. Never throws: a show without a card is simply left out.
 import { readMany, writeMany } from './cache.js';
+import { noteAiring } from './ongoing.js';
 
 const TTL = 3 * 24 * 3600 * 1000;
 const MAL_ID = /^\d{1,8}$/;
@@ -22,6 +23,7 @@ export async function loadCards(ids, onProgress = () => {}, fetchImpl = fetch) {
   const out = new Map();
   const stored = await readMany(wanted.map((id) => `card1:${id}`), TTL);
   for (const [key, card] of Object.entries(stored)) out.set(key.slice(6), card);
+  noteAiring(out);
   const need = wanted.filter((id) => !out.has(id));
   let done = wanted.length - need.length;
   onProgress(done, wanted.length, new Map(out));
@@ -42,5 +44,6 @@ export async function loadCards(ids, onProgress = () => {}, fetchImpl = fetch) {
     done += chunk.length;
     onProgress(done, wanted.length, new Map(out));
   }
+  noteAiring(out); // the green "Ongoing" badges
   return { cards: out, failed };
 }

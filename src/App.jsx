@@ -43,6 +43,7 @@ import { createSync } from './lib/syncEngine.js';
 import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
 import { locationOf } from './lib/tierState.js';
+import { useAiringOf } from './lib/ongoing.js';
 
 const Stats = lazy(() => import('./components/Stats.jsx'));
 const ForYou = lazy(() => import('./components/ForYou.jsx'));
@@ -122,6 +123,8 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [finished, setFinished] = useState(null); // a show whose last episode was just counted
   const grouped = !!list.settings.series;
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
+  // Which shows on any list are still airing (the green "Ongoing" badges).
+  useAiringOf(useMemo(() => [...new Set([...Object.values(ws.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(ws.watchlist)])], [ws.lists, ws.watchlist]));
   const { series, records: seriesRecords, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
   // How many parts of its series are on the list, for the shows being watched.

@@ -1,19 +1,28 @@
 import { memo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import Icon from './Icon.jsx';
+import { useOngoing } from '../lib/ongoing.js';
 
-export function Cover({ item }) {
+/** Small green mark in the top left corner of a cover; says "Ongoing" when pointed at. */
+export function OngoingBadge() {
+  return <span className="ongoing" role="img" aria-label="Ongoing"><span className="ongoing-text" aria-hidden="true">Ongoing</span></span>;
+}
+
+export function Cover({ item, badge = true }) {
   const [failed, setFailed] = useState(null);
-  return item.img && failed !== item.img
+  const ongoing = useOngoing(item) && badge;
+  const cover = item.img && failed !== item.img
     ? <img src={item.img} alt="" loading="lazy" decoding="async" draggable="false" onError={() => setFailed(item.img)} />
     : <span className="nocover">{item.title}</span>;
+  return ongoing ? <>{cover}<OngoingBadge /></> : cover;
 }
 
 function AnimeCard({ item, selected, twin, showTitle, showScore }) {
+  const ongoing = useOngoing(item);
   return (
     <button
       className={`card${selected ? ' selected' : ''}${twin ? ' twin' : ''}`} data-id={item.id} draggable="true" aria-pressed={selected}
-      aria-label={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}${twin ? ', counts as one item with its neighbour' : ''}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
+      aria-label={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}${twin ? ', counts as one item with its neighbour' : ''}, ${STATUS_LABELS[item.status]}${ongoing ? ', ongoing' : ''}${item.score ? `, score ${item.score}` : ''}`}
     >
       <Cover item={item} />
       {item.status !== 'completed' && <span className={`status s-${item.status}`} title={STATUS_LABELS[item.status]}><span className="status-text">{STATUS_LABELS[item.status]}</span></span>}

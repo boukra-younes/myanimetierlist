@@ -1371,3 +1371,25 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .p-ani { display: flex; align-items: center; gap: 8px; }
 .p-ani img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; }
 .p-link-ani { background: #02a9ff; color: #fff; border-color: transparent; }
+
+/* Still airing: a small green mark in the top left corner of every cover, "Ongoing" when pointed at. */
+:where(*):has(> .ongoing) { position: relative; }
+.ongoing {
+  position: absolute; top: 4px; left: 4px; z-index: 2; display: inline-flex; align-items: center;
+  min-width: 10px; height: 10px; border-radius: 999px; background: #22c55e; color: #052e14;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / .55); font-size: .62rem; font-weight: 700; line-height: 1;
+  white-space: nowrap; overflow: hidden; pointer-events: auto; cursor: default;
+  transition: height 140ms var(--ease), padding 140ms var(--ease);
+}
+.ongoing::after { content: ''; position: absolute; inset: -6px; } /* easier to point at */
+.ongoing-text { max-width: 0; opacity: 0; transition: max-width 140ms var(--ease), opacity 140ms var(--ease); }
+.ongoing:hover, .ongoing:focus-visible { height: 16px; padding: 0 6px; }
+.ongoing:hover .ongoing-text, .ongoing:focus-visible .ongoing-text { max-width: 6em; opacity: 1; }
+.card .ongoing { top: 5px; left: 5px; }
+.card:has(> .ongoing) :is(.status, .twin-badge, .parts) { left: 20px; }
+@media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } }
+.card:has(> .ongoing) .status { max-width: calc(60% - 17px); }
+/* In the Library the corner holds the select box: the mark sits just beside it (below it in narrow rows). */
+.library .cover .ongoing { top: 16px; left: 42px; }
+.library .cover .ongoing:hover { top: 13px; }
+.library.rows .cover .ongoing, .library.rows .cover .ongoing:hover { top: 42px; left: 15px; }

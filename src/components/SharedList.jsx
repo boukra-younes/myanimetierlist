@@ -3,6 +3,7 @@ import { Cover } from './AnimeCard.jsx';
 import Icon from './Icon.jsx';
 import ShareImage from './ShareImage.jsx';
 import { fetchShared } from '../lib/shareApi.js';
+import { useAiringOf } from '../lib/ongoing.js';
 
 const when = (t) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -24,6 +25,7 @@ export default function SharedList({ id }) {
   const snap = state.snap;
   const theirs = useMemo(() => Object.fromEntries((snap?.tiers ?? []).flatMap((t, i) => t.items.map((s) => [s.id, i]))), [snap]);
   const shows = useMemo(() => Object.fromEntries((snap?.tiers ?? []).flatMap((t) => t.items.map((s) => [s.id, s]))), [snap]);
+  useAiringOf(useMemo(() => Object.keys(shows), [shows]));
   const placement = remix ?? theirs;
   const tiers = (snap?.tiers ?? []).map((t, i) => ({ ...t, show: Object.keys(placement).filter((sid) => placement[sid] === i).map((sid) => shows[sid]) }));
   // Their order inside a tier is kept for the ones that stay.

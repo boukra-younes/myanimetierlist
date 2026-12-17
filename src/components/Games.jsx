@@ -328,7 +328,7 @@ export function Guess({ list }) {
       <Score items={[['round', `${game.results.length + (answered ? 0 : 1)}/${ROUNDS}`], ['points', game.points]]} />
       <div className="g-guess">
         {mode === 'cover'
-          ? <span className="g-cover g-blur" style={{ '--blur': `${Math.round(share * 26)}px`, '--zoom': 1 + share * 1.6 }}><Cover item={{ ...item, title: '' }} /></span>
+          ? <span className="g-cover g-blur" style={{ '--blur': `${Math.round(share * 26)}px`, '--zoom': 1 + share * 1.6 }}><Cover item={{ ...item, title: '' }} badge={false} /></span>
           : <blockquote className="g-clue">{clue}</blockquote>}
         <div className="g-side">
           <div className="g-timer" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
