@@ -80,6 +80,18 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
   const [view, setView] = useState(() => pref.get('lib-view') ?? 'grid');
   const [group, setGroup] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  // The search bar floats under the top of the screen while the list scrolls, and settles back in place at the top.
+  const markRef = useRef(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const mark = markRef.current;
+    const bar = mark?.nextElementSibling;
+    if (!mark || !bar || typeof IntersectionObserver === 'undefined') return undefined;
+    const top = Math.ceil(parseFloat(getComputedStyle(bar).top) || 0);
+    const watch = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting && e.boundingClientRect.top < top + 1), { rootMargin: `-${top + 1}px 0px 0px 0px` });
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, []);
   const [limit, setLimit] = useState(PAGE);
   const [checked, setChecked] = useState(() => new Set());
   const [removing, setRemoving] = useState(false);
@@ -215,9 +227,16 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
           <button key={s} aria-pressed={filters.status === s} className={filters.status === s ? 'primary' : ''} onClick={() => setFilters((f) => ({ ...f, status: s }))}>{label} <span className="n">{n}</span></button>
         ))}
       </div>
-      <div className="row">
+      <span className="lib-mark" ref={markRef} aria-hidden="true" />
+      <div className={`row lib-search${stuck ? ' stuck' : ''}`}>
         <input ref={searchRef} type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
-        <button aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filters{active.length ? ` (${active.length})` : ''}</button>
+        <button aria-expanded={showFilters} onClick={() => {
+          // Filters open below the controls: from far down the list, go back up to them.
+          if (!showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          setShowFilters((v) => !v);
+        }}>Filters{active.length ? ` (${active.length})` : ''}</button>
+      </div>
+      <div className="row">
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
         <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>

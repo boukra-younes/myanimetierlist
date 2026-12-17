@@ -1393,3 +1393,17 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .library .cover .ongoing { top: 16px; left: 42px; }
 .library .cover .ongoing:hover { top: 13px; }
 .library.rows .cover .ongoing, .library.rows .cover .ongoing:hover { top: 42px; left: 15px; }
+
+/* Library: the search bar floats under the top bar while scrolling, and settles back in place at the top. */
+.lib-mark { display: block; height: 0; scroll-margin-top: 80px; }
+.lib-search {
+  position: sticky; top: 72px; z-index: 3; flex-wrap: nowrap; margin-inline: -8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 24px;
+  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
+}
+.lib-search.stuck { background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-color: var(--line); box-shadow: var(--shadow); }
+.lib-search + .row { margin-top: 0; }
+@media (max-width: 860px) {
+  .lib-search { top: calc(env(safe-area-inset-top) + 57px); z-index: 2; margin-inline: -6px; padding: 5px 6px; }
+  .lib-mark { scroll-margin-top: calc(env(safe-area-inset-top) + 64px); }
+}
+@media (prefers-reduced-motion: reduce) { .lib-search { transition: none; } }
