@@ -63,3 +63,37 @@ describe('two-way sync', () => {
     expect([...out.paired].sort()).toEqual(['1', '3']);
   });
 });
+
+describe('sync and AniList limits', () => {
+  it('waits when AniList is busy, goes on in smaller batches, and copies everything', async () => {
+    const mal = Array.from({ length: 45 }, (_, i) => e(i + 1, 'completed'));
+    const plan = planSync(mal, []);
+    const sizes = [];
+    let busyOnce = true;
+    const waits = [];
+    const out = await applySync(plan, {
+      ani: {
+        ids: async (ids) => new Map(ids.map((id) => [id, Number(id) + 1000])),
+        save: async (part) => { if (busyOnce && sizes.length === 1) { busyOnce = false; throw Object.assign(new Error('AniList is busy'), { busy: true }); } sizes.push(part.length); },
+        remove: async () => {},
+      },
+      writeMal: async () => ({ status: 200 }),
+      wait: async (ms) => { waits.push(ms); },
+    });
+    expect(waits).toEqual([60000]);
+    expect(sizes).toEqual([20, 10, 10, 5]);
+    expect(out).toMatchObject({ toAni: 45, error: null });
+    expect(out.paired.size).toBe(45);
+  });
+  it('stops on other errors and keeps what was copied', async () => {
+    const plan = planSync(Array.from({ length: 30 }, (_, i) => e(i + 1, 'completed')), []);
+    let calls = 0;
+    const out = await applySync(plan, {
+      ani: { ids: async (ids) => new Map(ids.map((id) => [id, 1])), save: async () => { if (++calls === 2) throw new Error('nope'); }, remove: async () => {} },
+      writeMal: async () => ({ status: 200 }),
+      wait: async () => {},
+    });
+    expect(out.toAni).toBe(20);
+    expect(out.error.message).toBe('nope');
+  });
+});

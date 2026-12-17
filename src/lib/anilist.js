@@ -25,7 +25,8 @@ async function send({ query, variables, token }, retry = true) {
   if (token && res.status === 401) throw Object.assign(new Error('Your AniList login expired. Log in with AniList again.'), { expired: true });
   const body = await res.json().catch(() => null);
   if (token && body?.errors?.some((e) => /invalid token|unauthorized/i.test(e.message ?? ''))) throw Object.assign(new Error('Your AniList login expired. Log in with AniList again.'), { expired: true });
-  if (!res.ok || !body?.data) throw new Error(res.status === 429 ? 'AniList is busy, try again in a minute' : body?.errors?.[0]?.message ?? 'AniList request failed');
+  if (res.status === 429) throw Object.assign(new Error('AniList is busy, try again in a minute'), { busy: true });
+  if (!res.ok || !body?.data) throw new Error(body?.errors?.[0]?.message ?? 'AniList request failed');
   return body.data;
 }
 

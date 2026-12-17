@@ -408,6 +408,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       ani: { ids: (malIds) => aniIds(malIds, token), save: (part) => aniSaveBatch(part, token), remove: (part) => aniDeleteBatch(part, token) },
       writeMal: api.writeMal,
       onProgress: (n, total) => setMal((m) => ({ ...m, syncing: n < total ? `Syncing MyAnimeList and AniList… ${n} of ${total}` : '' })),
+      onWait: () => setMal((m) => ({ ...m, syncing: `${m.syncing?.replace(/ · AniList asked.*$/, '') ?? 'Syncing'} · AniList asked to slow down, going on in a minute` })),
     });
     syncing.current = false;
     savePaired(user.id, result.paired);

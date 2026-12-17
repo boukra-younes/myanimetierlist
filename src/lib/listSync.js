@@ -78,31 +78,44 @@ const BATCH = 20;
  * -> {status, body}. Resolves {paired, toAni, toMal, removed, missing, error}: what is now on both lists, how many
  * changes went each way, and the first error that stopped a side (the other side still goes ahead).
  */
-export async function applySync(plan, { ani, writeMal, onProgress = () => {} }) {
+export async function applySync(plan, { ani, writeMal, onProgress = () => {}, onWait = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const paired = new Set(plan.both);
   const result = { toAni: 0, toMal: 0, removed: 0, missing: 0, error: null };
   const total = plan.toAni.length + plan.delAni.length + plan.toMal.length + plan.delMal.length;
   let n = 0;
   const step = (k = 1) => { n += k; onProgress(n, total); };
+  // AniList allows only so many requests a minute: when it says it is busy, wait a minute and go on.
+  let size = BATCH;
+  const patient = async (run) => {
+    for (let tries = 0; ; tries++) {
+      try { return await run(); } catch (error) {
+        if (!error.busy || tries >= 20) throw error;
+        size = Math.max(5, Math.floor(size / 2));
+        onWait();
+        await wait(60000);
+      }
+    }
+  };
 
   try {
     const need = plan.toAni.filter((e) => !e.aniId).map((e) => e.id);
-    const found = need.length ? await ani.ids(need) : new Map();
+    const found = need.length ? await patient(() => ani.ids(need)) : new Map();
     const save = plan.toAni.map((e) => ({ ...e, aniId: e.aniId ?? found.get(e.id) })).filter((e) => e.aniId);
     result.missing = plan.toAni.length - save.length;
     step(result.missing);
-    for (let i = 0; i < save.length; i += BATCH) {
-      const part = save.slice(i, i + BATCH);
-      await ani.save(part);
+    for (let i = 0; i < save.length;) {
+      const part = await patient(async () => { const p = save.slice(i, i + size); await ani.save(p); return p; }); // smaller after a wait
       for (const e of part) paired.add(e.id);
       result.toAni += part.length;
+      i += part.length;
       step(part.length);
     }
     const gone = plan.delAni.map((a) => a.entryId).filter(Boolean);
-    for (let i = 0; i < gone.length; i += BATCH) {
-      await ani.remove(gone.slice(i, i + BATCH));
-      result.removed += Math.min(BATCH, gone.length - i);
-      step(Math.min(BATCH, gone.length - i));
+    for (let i = 0; i < gone.length;) {
+      const part = await patient(async () => { const p = gone.slice(i, i + size); await ani.remove(p); return p; });
+      result.removed += part.length;
+      i += part.length;
+      step(part.length);
     }
   } catch (error) { result.error ??= error; }
 
