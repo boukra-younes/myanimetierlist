@@ -1375,24 +1375,28 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 /* Still airing: a small green mark in the top left corner of every cover, "Ongoing" when pointed at. */
 :where(*):has(> .ongoing) { position: relative; }
 .ongoing {
-  position: absolute; top: 4px; left: 4px; z-index: 2; display: inline-flex; align-items: center;
-  min-width: 10px; height: 10px; border-radius: 999px; background: #22c55e; color: #052e14;
-  box-shadow: 0 0 0 2px rgb(0 0 0 / .55); font-size: .62rem; font-weight: 700; line-height: 1;
-  white-space: nowrap; overflow: hidden; pointer-events: auto; cursor: default;
+  position: absolute; top: 5px; left: 5px; z-index: 2; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 14px; height: 14px; border-radius: 999px; background: #2ee66f; color: #04230f;
+  box-shadow: 0 0 0 2.5px #fff, 0 0 10px 2px rgb(46 230 111 / .75), 0 2px 6px rgb(0 0 0 / .55);
+  font-size: .66rem; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: auto; cursor: default;
   transition: height 140ms var(--ease), padding 140ms var(--ease);
 }
+/* A ring that keeps rippling out, like a "live" light. */
+.ongoing::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #2ee66f; z-index: -1; animation: ongoing-ping 1.8s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes ongoing-ping { 0% { transform: scale(1); opacity: .8; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
 .ongoing::after { content: ''; position: absolute; inset: -6px; } /* easier to point at */
-.ongoing-text { max-width: 0; opacity: 0; transition: max-width 140ms var(--ease), opacity 140ms var(--ease); }
-.ongoing:hover, .ongoing:focus-visible { height: 16px; padding: 0 6px; }
+.ongoing-text { display: inline-block; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 140ms var(--ease), opacity 140ms var(--ease); }
+.ongoing:hover, .ongoing:focus-visible { height: 19px; padding: 0 8px; }
+.ongoing:hover::before, .ongoing:focus-visible::before { animation: none; opacity: 0; }
 .ongoing:hover .ongoing-text, .ongoing:focus-visible .ongoing-text { max-width: 6em; opacity: 1; }
-.card .ongoing { top: 5px; left: 5px; }
-.card:has(> .ongoing) :is(.status, .twin-badge, .parts) { left: 20px; }
-@media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } }
-.card:has(> .ongoing) .status { max-width: calc(60% - 17px); }
+.card .ongoing { top: 6px; left: 6px; }
+.card:has(> .ongoing) :is(.twin-badge, .parts) { left: 25px; }
+.card:has(> .ongoing) .status { top: 25px; }
+@media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } .ongoing::before { animation: none; opacity: 0; } }
 /* In the Library the corner holds the select box: the mark sits just beside it (below it in narrow rows). */
-.library .cover .ongoing { top: 16px; left: 42px; }
-.library .cover .ongoing:hover { top: 13px; }
-.library.rows .cover .ongoing, .library.rows .cover .ongoing:hover { top: 42px; left: 15px; }
+.library .cover .ongoing { top: 14px; left: 44px; }
+.library .cover .ongoing:hover { top: 11px; }
+.library.rows .cover .ongoing, .library.rows .cover .ongoing:hover { top: 44px; left: 14px; }
 
 /* Library: the search bar floats under the top bar while scrolling, and settles back in place at the top. */
 .lib-mark { display: block; height: 0; scroll-margin-top: 80px; }
