@@ -65,3 +65,14 @@ restrict the 6 MB workspace cap. The browser's own local storage (often about 5 
 ## Episode alerts
 
 The Currently watching shelf shows how many new episodes of an airing show are out. In the phone app (build 3, version 1.2, and later) Settings has "Episode alerts": it plans local notifications for the next episodes of shows with the status Watching, two weeks ahead, and plans them again each time the app opens. Nothing is sent from a server. The website cannot send notifications; it only shows the count.
+
+## AniList
+
+- Log in with MyAnimeList or AniList. AniList uses its browser login with the public client id `60445` (redirect URL
+  `https://myanimetierlist.vercel.app/`); no client secret is used or needed.
+- Settings and Profile can link the other site to the same account (store `accounts` in the `kv` table). Either login
+  then opens it, and the tokens are kept sealed with the account so every device can use both.
+- With both linked, the two lists are kept the same each time the app opens: the side changed last wins, a show on one
+  side only is copied to the other, and a show removed from one side since the last sync on this device is removed from
+  the other (only a few at a time; many at once are copied back instead). Edits made in the app go to both.
+- The phone app needs build 4 (1.3) for the AniList login, which opens inside the app.
