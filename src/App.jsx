@@ -168,7 +168,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     const linked = params.get('linked');
     const failed = params.get('login') === 'link-failed' || params.get('login') === 'failed';
     if (!linked && !failed) return;
-    history.replaceState(null, '', location.pathname);
+    window.history.replaceState(null, '', location.pathname); // `history` is the undo history in this component
     if (linked) notify(`${linked === 'ani' ? 'AniList' : 'MyAnimeList'} is linked. Your two lists are now kept the same.`);
     else notify(params.get('why')?.slice(0, 200) || 'Linking did not finish. Please try again.', true);
   }, [notify]);

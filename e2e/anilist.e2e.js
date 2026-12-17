@@ -149,3 +149,21 @@ test('profile: links AniList from the top, then shows the AniList profile', asyn
   await expect(head).toContainText('AniList: aniTester · since 2020 · 42 anime · 10.0 days · mean score 7.8');
   await expect(head.getByRole('button', { name: 'Link AniList' })).toHaveCount(0);
 });
+
+test('back from linking AniList: the page says so, cleans the address, and syncs', async ({ page }) => {
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester', mal: { id: 7, name: 'tester' }, ani: { id: 55, name: 'aniTester' }, main: 'mal' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { next: null, items: [{ id: '1', title: 'Show 1', status: 'completed', score: 8, progress: 12, updated: 1000 }] } }));
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query } = r.request().postDataJSON();
+    if (query.includes('MediaListCollection')) return r.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [] } } } });
+    if (query.includes('{id idMal}')) return r.fulfill({ json: { data: { Page: { media: [{ id: 101, idMal: 1 }] } } } });
+    if (query.startsWith('mutation')) return r.fulfill({ json: { data: { s0: { id: 1 } } } });
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } });
+  });
+  await page.addInitScript((t) => localStorage.setItem('atl:anilist-token', t), TOKEN);
+  await page.goto('/?linked=ani');
+  await expect(page.getByRole('status').filter({ hasText: 'AniList is linked' }).or(page.getByRole('status').filter({ hasText: 'synced' })).first()).toBeVisible();
+  await expect.poll(() => page.url()).not.toContain('linked=');
+  await expect(page.getByRole('status').filter({ hasText: 'MyAnimeList and AniList synced: 1 to AniList' })).toBeVisible({ timeout: 20000 });
+});
