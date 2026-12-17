@@ -8,6 +8,7 @@ import Related, { RemoveRelated } from './components/Related.jsx';
 import { getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
+import ShareImage from './components/ShareImage.jsx';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
 import Library from './components/Library.jsx';
@@ -97,6 +98,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [poolSort, setPoolSort] = useState('added');
   const [tall, setTall] = useState(false);
   const [mal, setMal] = useState({ busy: '' });
+  const [sharing, setSharing] = useState(false);
   const [malIds, setMalIds] = useState(() => new Set()); // everything on the MAL list, so it is never recommended
   const [malPlanned, setMalPlanned] = useState([]); // Plan to Watch on MAL: not put on the boards, but counted in Statistics
   const [accountReady, setAccountReady] = useState(!auth.user);
@@ -604,6 +606,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                   <button key={label} aria-pressed={grouped === v} onClick={() => setting({ series: v })}>{label}</button>
                 ))}
               </span>
+              <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
               <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
             </div>
             <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
@@ -676,6 +679,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
           onClose={() => setSeriesOpen(null)} />;
       })()}
+      {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
