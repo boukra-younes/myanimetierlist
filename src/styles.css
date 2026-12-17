@@ -1391,7 +1391,22 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .ongoing:hover .ongoing-text, .ongoing:focus-visible .ongoing-text { max-width: 6em; opacity: 1; }
 .card .ongoing { top: 6px; left: 6px; }
 .card:has(> .ongoing) :is(.twin-badge, .parts) { left: 25px; }
-.card:has(> .ongoing) .status { top: 25px; }
+/* Beside the green dot the status (Watching, On hold, Dropped, Plan to Watch) is a dot in its colour too; its name shows when pointed at. */
+.card:has(> .ongoing) .status { top: 5px; left: 25px; width: 12px; height: 12px; max-width: none; padding: 0; border-radius: 50%; border: 2px solid rgb(0 0 0 / .6); box-sizing: content-box; background: var(--st-plan_to_watch); }
+.card:has(> .ongoing) .status.s-watching { background: var(--st-watching); }
+.card:has(> .ongoing) .status.s-on_hold { background: var(--st-on_hold); }
+.card:has(> .ongoing) .status.s-dropped { background: var(--st-dropped); }
+.card:has(> .ongoing) .status .status-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.card:has(> .ongoing):has(> .status) :is(.twin-badge, .parts) { left: 45px; }
+/* Phone cards are narrow: smaller dots, and the score without its star, so all three fit on one line. */
+@media (max-width: 600px) {
+  .card .ongoing { top: 4px; left: 4px; min-width: 11px; height: 11px; box-shadow: 0 0 0 2px #fff, 0 0 8px 1px rgb(46 230 111 / .75), 0 1px 4px rgb(0 0 0 / .55); }
+  .card:has(> .ongoing) .status { top: 4px; left: 20px; width: 9px; height: 9px; }
+  .card:has(> .ongoing) .score { padding: 0 5px; }
+  .card:has(> .ongoing) .score svg { display: none; }
+  .card:has(> .ongoing) :is(.twin-badge, .parts) { left: 20px; }
+  .card:has(> .ongoing):has(> .status) :is(.twin-badge, .parts) { left: 3px; top: 20px; }
+}
 @media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } .ongoing::before { animation: none; opacity: 0; } }
 /* In the Library the corner holds the select box: the mark sits just beside it (below it in narrow rows). */
 .library .cover .ongoing { top: 14px; left: 44px; }
