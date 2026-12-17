@@ -9,6 +9,7 @@ import { getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
 import ShareImage from './components/ShareImage.jsx';
+import ShareLink from './components/ShareLink.jsx';
 import { readCollections } from './lib/collections.js';
 import Importer from './components/Importer.jsx';
 import Settings from './components/Settings.jsx';
@@ -100,6 +101,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [tall, setTall] = useState(false);
   const [mal, setMal] = useState({ busy: '' });
   const [sharing, setSharing] = useState(false);
+  const [linking, setLinking] = useState(false);
   const [malIds, setMalIds] = useState(() => new Set()); // everything on the MAL list, so it is never recommended
   const [malPlanned, setMalPlanned] = useState([]); // Plan to Watch on MAL: not put on the boards, but counted in Statistics
   const [accountReady, setAccountReady] = useState(!auth.user);
@@ -612,6 +614,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                 ))}
               </span>
               <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
+              <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
               <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
             </div>
             <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
@@ -684,6 +687,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
           onClose={() => setSeriesOpen(null)} />;
       })()}
+      {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
       {options && <Settings onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}

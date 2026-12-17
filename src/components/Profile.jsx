@@ -12,9 +12,10 @@ import { Cover } from './AnimeCard.jsx';
 import { Face } from './Avatar.jsx';
 import { Bars, Heatmap, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
+import Compare from './Compare.jsx';
 import YourData from './YourData.jsx';
 
-const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-account', 'Your data']];
+const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-compare', 'Compare'], ['p-account', 'Your data']];
 const fixed = (v, digits = 1) => (v === null || v === undefined ? '–' : v.toFixed(digits));
 const ago = (t, now = Date.now()) => {
   const days = Math.floor((now - t) / 86400000);
@@ -338,6 +339,10 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
             ))}
           </ul>
         ) : <p className="panel muted">Nothing recorded yet. Ranking shows, counting episodes and adding anime all show up here.</p>}
+      </Section>
+
+      <Section id="p-compare" title="Compare with a friend">
+        <Compare items={items} saved={new Set(Object.keys(ws.watchlist))} onDetails={onDetails} />
       </Section>
 
       <Section id="p-account" title="Account and data">
