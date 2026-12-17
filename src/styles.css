@@ -1368,3 +1368,6 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .d-staff .d-person img, .d-staff .d-face-none { width: 36px; height: 36px; border-radius: 50%; }
 .strip.ani-recs { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); overflow: visible; }
 .ani-rec-title { font-size: .85rem; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.p-ani { display: flex; align-items: center; gap: 8px; }
+.p-ani img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex: none; }
+.p-link-ani { background: #02a9ff; color: #fff; border-color: transparent; }

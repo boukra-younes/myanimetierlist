@@ -6,16 +6,25 @@ import { Confirm } from './Dialog.jsx';
 
 const SITES = [['mal', 'MyAnimeList'], ['ani', 'AniList']];
 
+/** Starts linking MyAnimeList ('mal') or AniList ('ani') to the account logged in. */
+export function linkSite(kind) {
+  if (kind === 'ani') return startAnilistLogin(true);
+  if (!startAppLogin(true)) location.assign('/api/login?link=1');
+}
+
+/** False in phone apps too old for AniList's login. */
+export function useAniLogin() {
+  const [ok, setOk] = useState(true);
+  useEffect(() => { anilistLoginAvailable().then(setOk); }, []);
+  return ok;
+}
+
 /** The logins of the account: link the other site, or take off the one it was not made with. */
 export default function Logins({ user, notify }) {
-  const [aniOk, setAniOk] = useState(true);
+  const aniOk = useAniLogin();
   const [unlinking, setUnlinking] = useState(null);
-  useEffect(() => { anilistLoginAvailable().then(setAniOk); }, []);
   if (!user) return null;
-  const link = (kind) => {
-    if (kind === 'ani') return startAnilistLogin(true);
-    if (!startAppLogin(true)) location.assign('/api/login?link=1');
-  };
+  const link = linkSite;
   const unlink = async (kind) => {
     const res = await api.unlinkLogin(kind).catch(() => null);
     if (res?.status === 200) location.reload();

@@ -14,7 +14,8 @@ import { Bars, Heatmap, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
 import Compare from './Compare.jsx';
 import YourData from './YourData.jsx';
-import Logins from './Logins.jsx';
+import Logins, { linkSite, useAniLogin } from './Logins.jsx';
+import { anilist } from '../lib/anilist.js';
 import AniRecs from './AniRecs.jsx';
 
 const SECTIONS = [['p-overview', 'Overview'], ['p-watching', 'Watching'], ['p-recs', 'Recommended'], ['p-taste', 'Taste'], ['p-goals', 'Goals'], ['p-achievements', 'Achievements'], ['p-records', 'Records'], ['p-activity', 'Activity'], ['p-compare', 'Compare'], ['p-account', 'Your data']];
@@ -109,6 +110,19 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
     return () => { live = false; };
   }, [user]);
 
+  // The AniList profile: public, so no login is needed to read it.
+  const [ani, setAni] = useState(null);
+  const aniOk = useAniLogin();
+  useEffect(() => {
+    if (!user?.ani) return undefined;
+    let live = true;
+    anilist('query($id:Int){User(id:$id){name createdAt avatar{large} statistics{anime{count episodesWatched minutesWatched meanScore}}}}', { id: user.ani.id }, true)
+      .then((d) => live && setAni(d.User ?? null), () => {});
+    return () => { live = false; };
+  }, [user]);
+  const aniSince = ani?.createdAt ? new Date(ani.createdAt * 1000).getFullYear() : null;
+  const aniStats = ani?.statistics?.anime;
+
   const later = useMemo(() => Object.values(ws.watchlist).sort((a, b) => b.at - a.at), [ws.watchlist]);
   const saved = useMemo(() => later.filter((w) => !list.items[w.id]), [later, list.items]);
   const loaded = useCards(useMemo(() => [...Object.keys(list.items), ...saved.map((w) => w.id)], [list.items, saved]));
@@ -177,10 +191,21 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
             </p>
           )}
           {since && <p className="muted">On MyAnimeList since {since} ({Math.max(0, new Date().getFullYear() - since)} years){mal.location && ` · ${mal.location}`}</p>}
+          {user?.ani && (
+            <p className="muted p-ani">
+              {ani?.avatar?.large && <img src={ani.avatar.large} alt="" referrerPolicy="no-referrer" />}
+              <span>
+                AniList: {user.ani.name}{aniSince ? ` · since ${aniSince}` : ''}
+                {aniStats && ` · ${aniStats.count} anime · ${(aniStats.minutesWatched / 1440).toFixed(1)} days · mean score ${aniStats.meanScore ? (aniStats.meanScore / 10).toFixed(1) : '–'}`}
+              </span>
+            </p>
+          )}
         </div>
         <div className="row">
           {user?.mal && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.mal.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
           {user?.ani && <a href={`https://anilist.co/user/${encodeURIComponent(user.ani.name)}`} target="_blank" rel="noreferrer">AniList profile <Icon name="external" /></a>}
+          {user && !user.mal && <button className="primary" onClick={() => linkSite('mal')}>Link MyAnimeList</button>}
+          {user && !user.ani && aniOk && <button className="primary p-link-ani" onClick={() => linkSite('ani')}>Link AniList</button>}
           {onSync && <button onClick={onSync}><Icon name="refresh" /> Sync now</button>}
           <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my summary</button>
           <button onClick={onShortcuts}>Keyboard shortcuts</button>

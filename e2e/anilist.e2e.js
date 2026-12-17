@@ -118,3 +118,34 @@ test('details show the characters, their voice actors and the staff; the profile
   await expect(recs).toContainText('Because you liked');
   await expect(recs.getByRole('button', { name: /Details of Show [1-6]$/ })).toHaveCount(0); // already on the list
 });
+
+test('profile: links AniList from the top, then shows the AniList profile', async ({ page }) => {
+  let linked = false;
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester', mal: { id: 7, name: 'tester' }, ani: linked ? { id: 55, name: 'aniTester' } : null, main: 'mal' } }));
+  await page.route('**/api/tierlist', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 404, json: {} }) : r.fulfill({ json: { rev: 1 } })));
+  await page.route('https://anilist.co/**', (r) => r.fulfill({ contentType: 'text/html', body: '<p>AniList login</p>' }));
+  await seed(page, workspace(3), 7);
+  const openProfile = async () => {
+    await page.getByRole('button', { name: 'Account' }).first().click();
+    await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
+  };
+  await page.goto('/');
+  await openProfile();
+  await page.locator('.profile-head').getByRole('button', { name: 'Link AniList' }).click();
+  await page.waitForURL(/anilist\.co\/api\/v2\/oauth\/authorize\?client_id=60445&response_type=token/);
+  expect(await page.evaluate(() => sessionStorage.getItem('atl:anilist-link'))).toBe(null); // another site: its own storage
+
+  linked = true;
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    const { query } = r.request().postDataJSON();
+    if (query.includes('User(id')) return r.fulfill({ json: { data: { User: { name: 'aniTester', createdAt: 1600000000, avatar: { large: null }, statistics: { anime: { count: 42, episodesWatched: 500, minutesWatched: 14400, meanScore: 78.5 } } } } } });
+    if (query.includes('MediaListCollection')) return r.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [] } } } });
+    return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } });
+  });
+  await page.goto('/');
+  await openProfile();
+  const head = page.locator('.profile-head');
+  await expect(head.getByRole('link', { name: /AniList profile/ })).toHaveAttribute('href', 'https://anilist.co/user/aniTester');
+  await expect(head).toContainText('AniList: aniTester · since 2020 · 42 anime · 10.0 days · mean score 7.8');
+  await expect(head.getByRole('button', { name: 'Link AniList' })).toHaveCount(0);
+});
