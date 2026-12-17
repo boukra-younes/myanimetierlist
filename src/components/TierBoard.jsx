@@ -33,7 +33,7 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
             selected={selected} label={`Tier ${tier.name}`} empty="Drop shows here" onMove={onMove} onSelect={onSelect}
           />
           <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-            <summary aria-label={`Options for tier ${tier.name}`} title="Tier options">⋯</summary>
+            <summary aria-label={`Options for tier ${tier.name}`} title="Tier options"><Icon name="more" /></summary>
             <div className="tools">
             {!tier.locked && (
               <>

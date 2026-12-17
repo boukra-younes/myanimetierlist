@@ -98,7 +98,7 @@ dialog::backdrop { background: rgb(5 5 15 / .65); backdrop-filter: blur(4px); an
   .toast { bottom: 76px; }
   :root { --card: 68px; }
 }
-@media (pointer: coarse) { button, select, input:not([type='checkbox']), .file, .tools button { min-height: 44px; min-width: 44px; } label { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; } }
+@media (pointer: coarse) { button, select, input:not([type='checkbox']), .file, .tools button { min-height: 44px; min-width: 44px; } .segmented button { min-height: 36px; } label { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 860px) {
   .top { gap: 2px 12px; padding: 6px 10px; font-size: .85rem; }
@@ -200,8 +200,9 @@ button, .file, input, select, textarea { transition: background var(--fast), bor
 button:not(:disabled):hover, .file:hover, select:hover { border-color: var(--muted); }
 button:not(:disabled):active { transform: scale(.97); }
 button.primary:not(:disabled):hover { filter: brightness(.92); }
-.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; background: var(--glass); border: 1px solid var(--line); border-radius: 28px; }
-.segmented button { background: none; border-color: transparent; }
+/* As tall as the buttons beside it: the control's own padding and border (4px a side) come off its buttons. */
+.segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--glass); border: 1px solid var(--line); border-radius: 28px; }
+.segmented button { background: none; border-color: transparent; padding-block: 3px; }
 .panel, .entry { background: var(--glass); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .panel { padding: 16px 18px; }
 .tier { border-radius: var(--radius); box-shadow: 0 3px 10px rgb(0 0 0 / .2); }
@@ -379,7 +380,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .login-card p { margin: 0; font-size: .85rem; }
 /* Avatar menu and profile page. */
 .avatar-wrap { position: relative; display: inline-flex; }
-nav .avatar-wrap button.avatar, button.avatar { flex: none; padding: 0; min-height: 0; border: 0; background: none; border-radius: 50%; }
+nav .avatar-wrap button.avatar, button.avatar { flex: none; display: inline-grid; place-items: center; padding: 0; min-height: 0; border: 0; background: none; border-radius: 50%; }
 .face { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--accent); color: var(--bg); font-weight: 800; }
 .face img { width: 100%; height: 100%; object-fit: cover; }
 .avatar-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; display: flex; flex-direction: column; gap: 4px; min-width: 200px; padding: 10px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); }
@@ -534,7 +535,7 @@ nav .ic svg { width: 17px; height: 17px; }
 .new-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
 .discover.swiping { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 4px; }
 .discover.swiping h1, .discover.swiping > .row:first-child { margin: 0; }
-.discover.swiping .discover-search { order: 1; flex: 1 1 220px; width: auto; min-width: 0; margin: 0; }
+.discover.swiping .discover-search { order: 1; flex: 1 1 220px; width: auto; min-width: 0; margin: 0; padding: 7px 16px; font-size: inherit; } /* as tall as the switch beside it */
 .discover.swiping .sw { order: 2; flex: 0 0 100%; min-width: 0; }
 .sw-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 16px; }
 .sw-decks, .sw-tools { display: flex; gap: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -607,6 +608,8 @@ nav .ic svg { width: 17px; height: 17px; }
   .sw-actions button { min-height: 46px; font-size: .82rem; }
   .sw-keys { display: none; }
 }
+/* The narrowest phones: "Watch later" still fits on its button. */
+@media (max-width: 400px) { .sw-actions { gap: 6px; } .sw-actions button { gap: 5px; padding: 0 4px; font-size: .78rem; } }
 @media (prefers-reduced-motion: reduce) { .sw * { animation: none !important; } .sw-card.leaving { display: none; } }
 /* Tournament */
 .cup-formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0 0 12px; }
@@ -1122,6 +1125,7 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   .top-title { display: block; flex: 1; min-width: 0; font: 700 1.15rem 'Bricolage Grotesque', Inter, sans-serif; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .top .avatar-wrap.in-header { margin-left: 0; }
   .top .face { width: 34px; height: 34px; }
+  @media (pointer: coarse) { .top button.avatar { margin-right: calc((34px - 44px) / 2); } } /* the picture, not its wider tap area, meets the edge */
   main { padding: 10px var(--edge) calc(var(--tabbar) + 18px); }
   main h1 { font-size: 1.5rem; margin: 2px 0 10px; }
 
@@ -1180,7 +1184,7 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   .pool { bottom: var(--tabbar); margin-inline: calc(-1 * var(--edge)); padding: 8px var(--edge) 10px; border: 0; border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .12); --card: 64px; }
   .pool > .row { margin: 0 0 6px; flex-wrap: nowrap; }
   .pool h2 { flex: 1; min-width: 0; white-space: nowrap; font-size: 1rem; }
-  .pool .random { display: inline-flex; order: 0; }
+  .pool .random { display: inline-flex; align-items: center; justify-content: center; order: 0; }
   .pool:not(.tall) > .row :is(input, select) { display: none; }
   .pool.tall > .row { flex-wrap: wrap; }
   .pool.tall > .row h2 { flex: 1 1 0; }

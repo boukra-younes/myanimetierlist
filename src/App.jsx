@@ -590,7 +590,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
               {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
               {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
-              {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}>⟳ Refresh</button>}
+              {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
               <button onClick={() => {
                 const el = boardRef.current;
                 if (document.fullscreenElement) document.exitFullscreen();
