@@ -61,6 +61,7 @@ function AppTabs() {
     }}>
       {tab('index', 'Tier list', 'editor')}
       {tab('library', 'Library', 'library')}
+      {tab('explore', 'Explore', 'discover')}
       {tab('stats', 'Statistics', 'stats')}
       {tab('profile', 'Profile', 'user')}
     </Tabs>
