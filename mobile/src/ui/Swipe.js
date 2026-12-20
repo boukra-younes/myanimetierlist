@@ -61,6 +61,7 @@ export default function Swipe() {
   });
   const [filters, setFilters] = useState({ genre: '', year: '', format: '', min: '' });
   const [include, setInclude] = useState(false);
+  const [ask, setAsk] = useState(() => pref.get('swipe-ask') !== 'no');
   const [later, setLater] = useState(false);
   const [panel, setPanel] = useState(false);
   const [view, setView] = useState('deck');
@@ -120,7 +121,7 @@ export default function Swipe() {
     const show = live.current.current;
     if (!show) return;
     let added = false;
-    if (kindOf === 'add' && !ws.watchlist[show.id] && !list.items[show.id]) { watchLater(show); added = true; }
+    if (kindOf === 'add' && !ws.watchlist[show.id] && !list.items[show.id]) { watchLater(show, ask && 'quiet'); added = true; }
     if (kindOf === 'skip') saveSkipped({ ...skipped, [show.id]: { id: show.id, title: show.title, img: show.img } });
     if (kindOf === 'seen') {
       added = !list.items[show.id];
@@ -144,7 +145,7 @@ export default function Swipe() {
     const last = history.at(-1);
     if (!last) return;
     const { id, title } = last.show;
-    if (last.kind === 'add' && last.added && ws.watchlist[id]) watchLater(last.show);
+    if (last.kind === 'add' && last.added && ws.watchlist[id]) watchLater(last.show, false);
     if (last.kind === 'skip') { const next = { ...skipped }; delete next[id]; saveSkipped(next); }
     if (last.kind === 'seen' && last.added && list.items[id]) {
       act({ type: 'remove', ids: [id] });
@@ -208,6 +209,7 @@ export default function Swipe() {
           </View>
           <Check label="Show later seasons" value={later} onChange={(v) => { setLater(v); reset(); }} />
           <Check label="Include my collection" value={include} onChange={(v) => { setInclude(v); reset(); }} />
+          <Check label="Ask about sequels when saving" value={ask} onChange={(v) => { setAsk(v); pref.set('swipe-ask', v ? 'yes' : 'no'); }} />
         </Panel>
       )}
 

@@ -27,6 +27,7 @@ export function ShowActions({ show, toItem }) {
           onChange={(to) => !tier?.locked && act({ type: 'move', ids: [show.id], to, before: null })} />
         {editMal ? <Picker label="Status" any={null} value={item.status} options={STATUSES.map((st) => [st, STATUS_LABELS[st]])} onChange={(st) => editMal(show.id, { status: st })} />
           : <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700' }}>{STATUS_LABELS[item.status]}</Text>}
+        {editMal && <Picker label="Score" any={null} value={String(item.score || 0)} options={[['0', 'No score'], ...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => [String(n), `${n}/10`])]} onChange={(v) => editMal(show.id, { score: Number(v) })} />}
       </View>
     );
   }

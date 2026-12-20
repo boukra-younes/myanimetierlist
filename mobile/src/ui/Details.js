@@ -15,6 +15,10 @@ import { milestones, nextMilestone } from '../../../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../../../src/lib/episodes.js';
 import { pref } from '../../../src/lib/storage.js';
 import { standing } from '../lib/watching';
+import { useRouter } from 'expo-router';
+import { twinsOf } from '../../../src/lib/same.js';
+import { ListsCard } from './Extras';
+import { SameToggle } from './Settings';
 import Cover from './Cover';
 import Icon from './Icon';
 import { Button, Chip, Muted, Panel } from './kit';
@@ -43,7 +47,8 @@ function Section({ title, children }) { return <Panel style={{ gap: 6 }}><Label>
 function Details({ startId, onClose }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { list, ws, act, editMal, addShow, watchLater, removeShow, setFinished } = useApp();
+  const { list, ws, act, move, editMal, addShow, watchLater, removeShow, setFinished, queue, setPick, offerRelatives } = useApp();
+  const router = useRouter();
   const [trail, setTrail] = useState([{ id: startId }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
   const open = (s) => setTrail((tr) => [...tr, { id: s.id, title: s.title }]);
@@ -164,23 +169,27 @@ function Details({ startId, onClose }) {
                 <Muted>Place in</Muted>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {[...list.tiers, { id: 'pool', name: 'Unranked' }].map((tier) => (
-                    <Pressable key={tier.id} disabled={tier.locked} onPress={() => { act({ type: 'move', ids: [id], to: tier.id, before: null }); onClose(); }} accessibilityRole="button" accessibilityState={{ selected: here === tier.id, disabled: !!tier.locked }}
+                    <Pressable key={tier.id} disabled={tier.locked} onPress={() => { move([id], tier.id); onClose(); }} accessibilityRole="button" accessibilityState={{ selected: here === tier.id, disabled: !!tier.locked }}
                       style={{ minWidth: 48, minHeight: 40, paddingHorizontal: 12, borderRadius: 10, alignItems: 'center', justifyContent: 'center', opacity: tier.locked ? 0.4 : 1, backgroundColor: tier.color ?? t.raised, borderWidth: here === tier.id ? 3 : 0, borderColor: t.text }}>
                       <Text style={{ color: tier.color ? readable(tier.color) : t.text, fontWeight: '800' }}>{tier.name}</Text>
                     </Pressable>
                   ))}
                 </View>
+                <Button title="Choose a spot" onPress={() => { setPick(id); onClose(); router.navigate('/'); }} />
               </>
             ) : (
               <>
                 <Muted>Seen it? Add it to your tier list as:</Muted>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {STATUSES.filter((s) => s !== 'plan_to_watch').map((s) => <Chip key={s} title={STATUS_LABELS[s]} onPress={() => data && addShow(toItem(data), s)} />)}
+                  {STATUSES.filter((s) => s !== 'plan_to_watch').map((s) => <Chip key={s} title={STATUS_LABELS[s]} onPress={() => data && addShow(toItem(data), s, true)} />)}
                 </View>
                 <Button kind={watchlist[id] ? 'plain' : 'primary'} icon={watchlist[id] ? 'check' : undefined} disabled={!data && !watchlist[id]} title={watchlist[id] ? 'Saved for later' : 'Watch later'}
                   onPress={() => (watchlist[id] ? confirmUnsave() : watchLater({ ...show, id, title }))} />
               </>
             )}
+            {(item || watchlist[id]) && <Button title="Find sequels and prequels" onPress={() => offerRelatives({ ...show, id, title }, item && item.status !== 'plan_to_watch' ? item.status : null, false, true)} />}
+            {!item && watchlist[id] && <Button icon={queue.ids.includes(id) ? 'check' : 'play'} title={queue.ids.includes(id) ? 'In Up next' : 'Add to Up next'}
+              onPress={() => (queue.ids.includes(id) ? queue.remove(id) : queue.add([id]))} />}
             {item && <Button kind="danger" icon="x" title="Remove from list" disabled={lockedHere} onPress={confirmRemove} />}
             {lockedHere && <Muted>Unlock its tier first to remove it.</Muted>}
           </Section>
@@ -223,6 +232,20 @@ function Details({ startId, onClose }) {
             </Section>
           )}
           {data && show.format !== 'MUSIC' && <WatchOrder key={id} root={{ id, title, format: show.format, year: show.year }} list={list} watchlist={watchlist} onOpen={open} />}
+          {(item || watchlist[id]) && <Section title="Your lists"><ListsCard id={id} /></Section>}
+          {item && (data?.relations ?? []).some((r) => r.type === 'ALTERNATIVE') && (
+            <Section title="Alternative versions">
+              {data.relations.filter((r) => r.type === 'ALTERNATIVE').map((r) => (
+                <View key={r.id} style={{ gap: 4, paddingVertical: 4 }}>
+                  <Text style={{ color: t.text, fontWeight: '600' }}>{r.title}</Text>
+                  {list.items[r.id] ? <>
+                    <Muted>{twinsOf(list, id).includes(r.id) ? 'Counts as one item with this show.' : [id, r.id].some((x) => twinsOf(list, x).length > 1) ? 'On your list.' : 'On your list. Same show to you?'}</Muted>
+                    <SameToggle list={list} a={id} b={r.id} act={act} />
+                  </> : <Muted>Not on your list.</Muted>}
+                </View>
+              ))}
+            </Section>
+          )}
           {data && (
             <Section title="Where to watch">
               {data.watch?.length > 0

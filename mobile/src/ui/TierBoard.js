@@ -1,9 +1,10 @@
 // The tier list: rows of covers. Long-press a cover and drag it to any tier, between two covers, or to Unranked.
 // A tap picks a show up instead; then a tap on a tier (or on a cover) places it there, as on the website's phone layout.
-import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, ScrollView, usePanGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import { STATUS_LABELS } from '../../../shared/schema.js';
+import { LinearGradient } from 'expo-linear-gradient';
 import Cover from './Cover';
 import { useOngoing } from '../../../src/lib/ongoing.js';
 import Icon from './Icon';
@@ -12,15 +13,20 @@ import { useApp } from '../state/app';
 
 const PAD = 12, LABEL = 58, GAP = 4, MIN_CARD = 64, BORDER = 1.5, INSET = 6;
 
-export function useBoardSize() {
+const MIN = { compact: 48, normal: MIN_CARD, comfy: 86 };
+export const BACKDROPS = { midnight: ['#10123a', '#05060f'], forest: ['#143d2b', '#07170f'], dusk: ['#4a2350', '#1b1030'], paper: ['#e9e2cf', '#e9e2cf'] };
+const TITLE_H = 30;
+
+export function useBoardSize(density = 'normal', titles = false) {
   const { width } = useWindowDimensions();
   const area = width - PAD * 2 - BORDER * 2 - LABEL - INSET * 2 - 2;
-  const cols = Math.max(3, Math.floor((area + GAP) / (MIN_CARD + GAP)));
+  const cols = Math.max(3, Math.floor((area + GAP) / ((MIN[density] ?? MIN_CARD) + GAP)));
   const w = (area - GAP * (cols - 1)) / cols;
-  return { area, cols, w, h: w * 320 / 225 };
+  const h = w * 320 / 225;
+  return { area, cols, w, h, line: h + (titles ? TITLE_H : 0) };
 }
 
-const Card = memo(function Card({ item, size, picked, dragging, showScore, onTap, onDragStart, onDragMove, onDragEnd }) {
+const Card = memo(function Card({ item, size, picked, dragging, showScore, showTitle, onTap, onDragStart, onDragMove, onDragEnd }) {
   const t = useTheme();
   const pan = usePanGesture({
     activateAfterLongPress: 280, runOnJS: true,
@@ -34,22 +40,26 @@ const Card = memo(function Card({ item, size, picked, dragging, showScore, onTap
   const ongoing = useOngoing(item);
   return (
     <GestureDetector gesture={gesture}>
-      <View accessible accessibilityRole="button" accessibilityLabel={`${item.title}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
+      <View accessible accessibilityRole="button" accessibilityLabel={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}, ${STATUS_LABELS[item.status]}${item.score ? `, score ${item.score}` : ''}`}
         accessibilityState={{ selected: picked }} style={{ opacity: dragging ? 0.25 : 1 }}>
         <Cover item={item} style={[{ width: size.w, height: size.h }, picked && { borderWidth: 3, borderColor: t.accent }]}>
           {status && <View style={[styles.status, { left: ongoing ? 24 : 6, backgroundColor: t.status[status] }]} />}
+          {item.parts > 1 && <View style={[styles.score, { left: 6, right: undefined, top: 6, bottom: undefined }]}><Icon name="cards" size={9} color="#fff" /><Text style={styles.scoreText}>{item.parts}</Text></View>}
           {showScore && item.score > 0 && <View style={styles.score}><Icon name="star" size={9} color="#fff" /><Text style={styles.scoreText}>{item.score}</Text></View>}
         </Cover>
+        {showTitle && <Text style={{ color: t.text, fontSize: 10, width: size.w, height: TITLE_H, paddingTop: 2 }} numberOfLines={2}>{item.title}</Text>}
       </View>
     </GestureDetector>
   );
 });
 
-export default function TierBoard({ list, act, header }) {
-  const { openDetails } = useApp();
+export default function TierBoard({ list, act, header, footer, poolIds, poolTools, onMove = (ids, to, before) => act({ type: 'move', ids, to, before }) }) {
+  const { openDetails, setSeriesOpen, pick, setPick } = useApp();
+  const grouped = !!list.settings?.series && Object.values(list.items).some((i) => i.members);
   const t = useTheme();
-  const size = useBoardSize();
+  const size = useBoardSize(list.settings?.density, !!list.settings?.titles);
   const [picked, setPicked] = useState(null);
+  useEffect(() => { if (pick) { setPicked(list.items[pick] ? pick : Object.values(list.items).find((g) => g.members?.includes(pick))?.id ?? null); setPick(null); } }, [pick]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drag, setDrag] = useState(null); // { id }
   const [target, setTarget] = useState(null); // { zone, index }
   const pos = useRef(new Animated.ValueXY()).current;
@@ -57,8 +67,9 @@ export default function TierBoard({ list, act, header }) {
   const geo = useRef({ rows: {}, scrollY: 0, top: 0, viewH: 0, auto: null, finger: null });
   const boardRef = useRef(null);
   const showScore = list.settings?.scores !== false;
+  const bg = list.settings?.background || '';
 
-  const zones = useMemo(() => [...list.tiers.map((tier) => ({ id: tier.id, tier, ids: tier.items })), { id: 'pool', tier: null, ids: list.pool }], [list]);
+  const zones = useMemo(() => [...list.tiers.map((tier) => ({ id: tier.id, tier, ids: tier.items })), { id: 'pool', tier: null, ids: poolIds ?? list.pool }], [list, poolIds]);
 
   // Where a finger at (x, y) on the screen would drop: a zone and the index in it.
   const hit = useCallback((x, y) => {
@@ -68,7 +79,7 @@ export default function TierBoard({ list, act, header }) {
       const r = g.rows[z.id];
       if (!r || cy < r.y || cy > r.y + r.h) continue;
       const lx = x - (PAD + BORDER + LABEL + INSET), ly = cy - r.y - r.cardsY;
-      const line = Math.max(0, Math.floor(ly / (size.h + GAP)));
+      const line = Math.max(0, Math.floor(ly / (size.line + GAP)));
       const col = Math.min(size.cols, Math.max(0, Math.round(lx / (size.w + GAP))));
       return { zone: z.id, index: Math.min(z.ids.length, line * size.cols + col) };
     }
@@ -108,12 +119,12 @@ export default function TierBoard({ list, act, header }) {
         const zone = zones.find((z) => z.id === spot.zone);
         const ids = zone.ids.filter((i) => i !== d.id);
         const at = Math.min(spot.index - (zone.ids.indexOf(d.id) > -1 && zone.ids.indexOf(d.id) < spot.index ? 1 : 0), ids.length);
-        act({ type: 'move', ids: [d.id], to: spot.zone, before: ids[at] ?? null });
+        onMove([d.id], spot.zone, ids[at] ?? null);
       }
       return null;
     });
     setTarget(null);
-  }, [hit, zones, act]);
+  }, [hit, zones, onMove]);
 
   const pickedRef = useRef(null);
   pickedRef.current = picked;
@@ -123,23 +134,27 @@ export default function TierBoard({ list, act, header }) {
     setPicked(null);
     if (p === id) return;
     const zone = zones.find((z) => z.ids.includes(id));
-    act({ type: 'move', ids: [p], to: zone.id, before: id });
-  }, [zones, act]);
-  const placeIn = (zoneId) => { if (picked) { act({ type: 'move', ids: [picked], to: zoneId, before: null }); setPicked(null); } };
+    onMove([p], zone.id, id);
+  }, [zones, onMove]);
+  const placeIn = (zoneId) => { if (picked) { onMove([picked], zoneId, null); setPicked(null); } };
 
   const dragged = drag ? list.items[drag.id] : null;
   const pickedItem = picked ? list.items[picked] : null;
   return (
-    <View ref={boardRef} style={{ flex: 1 }} collapsable={false}
+    <View ref={boardRef} style={{ flex: 1, backgroundColor: bg?.startsWith('#') ? bg : undefined }} collapsable={false}
       onLayout={() => boardRef.current?.measureInWindow((bx, by, bw, bh) => { geo.current.top = by; geo.current.viewH = bh; })}>
+      {BACKDROPS[bg] && <LinearGradient colors={BACKDROPS[bg]} start={{ x: 0, y: 0 }} end={{ x: 0.6, y: 1 }} style={StyleSheet.absoluteFill} />}
       <ScrollView ref={scroll} scrollEnabled={!drag} contentContainerStyle={{ padding: PAD, paddingBottom: 120 }}
         onScroll={(e) => { geo.current.scrollY = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}>
+
         {header}
         {zones.map((z) => {
           const tier = z.tier;
           const over = target?.zone === z.id;
           return (
-            <View key={z.id} onLayout={(e) => { const { y, height } = e.nativeEvent.layout; geo.current.rows[z.id] = { ...geo.current.rows[z.id], y, h: height, cardsY: geo.current.rows[z.id]?.cardsY ?? 6 }; }}
+            <Fragment key={z.id}>
+            {!tier && poolTools}
+            <View onLayout={(e) => { const { y, height } = e.nativeEvent.layout; geo.current.rows[z.id] = { ...geo.current.rows[z.id], y, h: height, cardsY: geo.current.rows[z.id]?.cardsY ?? 6 }; }}
               style={[styles.row, { backgroundColor: t.surface, borderColor: over ? t.accent : t.line, marginTop: tier ? 0 : 14 }]}
               accessibilityRole="list" accessibilityLabel={tier ? `Tier ${tier.name}` : 'Unranked'}>
               <Pressable onPress={() => placeIn(z.id)} disabled={!picked} style={[styles.label, { backgroundColor: tier ? tier.color : t.raised }]}
@@ -157,7 +172,7 @@ export default function TierBoard({ list, act, header }) {
                   return (
                     <View key={id} style={styles.slot}>
                       {over && target.index === i && <View style={[styles.caret, { backgroundColor: t.accent, height: size.h }]} />}
-                      <Card item={item} size={size} picked={picked === id} dragging={drag?.id === id} showScore={showScore}
+                      <Card item={item} size={size} picked={picked === id} dragging={drag?.id === id} showScore={showScore} showTitle={!!list.settings?.titles}
                         onTap={onTap} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} />
                     </View>
                   );
@@ -166,13 +181,15 @@ export default function TierBoard({ list, act, header }) {
                 {!z.ids.length && !over && <Text pointerEvents="none" style={[styles.empty, { color: t.muted, height: size.h * 0.5 }]}>{tier ? 'Drop shows here' : 'Nothing unranked'}</Text>}
               </View>
             </View>
+            </Fragment>
           );
         })}
+        {footer}
       </ScrollView>
       {pickedItem && (
         <View style={[styles.bar, { backgroundColor: t.glass, borderColor: t.line }]}>
           <Text style={[styles.barText, { color: t.text }]} numberOfLines={2}>{pickedItem.title}: tap a tier or a cover to place it</Text>
-          <Pressable onPress={() => { openDetails(pickedItem.id); setPicked(null); }} style={[styles.barBtn, { backgroundColor: t.raised }]} accessibilityRole="button"><Text style={{ color: t.text, fontWeight: '600' }}>Details</Text></Pressable>
+          <Pressable onPress={() => { if (pickedItem.members) setSeriesOpen(pickedItem.id); else openDetails(pickedItem.id); setPicked(null); }} style={[styles.barBtn, { backgroundColor: t.raised }]} accessibilityRole="button"><Text style={{ color: t.text, fontWeight: '600' }}>Details</Text></Pressable>
           <Pressable onPress={() => setPicked(null)} style={[styles.barBtn, { backgroundColor: t.raised }]} accessibilityRole="button"><Text style={{ color: t.text, fontWeight: '600' }}>Cancel</Text></Pressable>
         </View>
       )}

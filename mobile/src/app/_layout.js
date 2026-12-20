@@ -76,5 +76,7 @@ function Overlays() {
   const Toast = require('../ui/Toast').default;
   const Finished = require('../ui/Toast').Finished;
   useApp();
-  return <><DetailsHost /><Toast /><Finished /></>;
+  const RelatedHost = require('../ui/Related').default;
+  const SeriesHost = require('../ui/Extras').SeriesHost;
+  return <><DetailsHost /><RelatedHost /><SeriesHost /><Toast /><Finished /></>;
 }

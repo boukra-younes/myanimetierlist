@@ -483,7 +483,7 @@ function Compare({ items, saved }) {
 }
 
 const SITES = [['mal', 'MyAnimeList'], ['ani', 'AniList']];
-function Logins({ user, session, notify }) {
+export function Logins({ user, session, notify }) {
   const t = useTheme();
   const [aniOpen, setAniOpen] = useState(false);
   const link = async (kind) => {
