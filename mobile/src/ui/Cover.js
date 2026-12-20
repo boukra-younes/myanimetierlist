@@ -23,14 +23,14 @@ export function OngoingDot({ size = 13 }) {
   );
 }
 
-export default function Cover({ item, style, badge = true, children, radius = 8 }) {
+export default function Cover({ item, style, badge = true, children, radius = 8, blur = 0 }) {
   const t = useTheme();
   const [failed, setFailed] = useState(null);
   const ongoing = useOngoing(item) && badge;
   return (
     <View style={[{ overflow: 'hidden', borderRadius: radius, backgroundColor: t.raised }, style]}>
       {item.img && failed !== item.img
-        ? <Image source={item.img} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} recyclingKey={String(item.id)} onError={() => setFailed(item.img)} accessible={false} />
+        ? <Image source={item.img} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={blur} transition={150} recyclingKey={String(item.id)} onError={() => setFailed(item.img)} accessible={false} />
         : <View style={[StyleSheet.absoluteFill, styles.nocover]}><Text style={styles.nocoverText} numberOfLines={5}>{item.title}</Text></View>}
       {children}
       {ongoing && <View style={styles.corner}><OngoingDot /></View>}

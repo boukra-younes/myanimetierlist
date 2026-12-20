@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Text, View } from 'react-native';
+import Picture from '../ui/Picture';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import TierBoard from '../ui/TierBoard';
 import { Button, Muted } from '../ui/kit';
@@ -9,6 +11,7 @@ export default function TierList() {
   const t = useTheme();
   const { list, act, canUndo, canRedo, undo, redo } = useApp();
   const total = Object.keys(list.items).length;
+  const [picture, setPicture] = useState(false);
   const ranked = list.tiers.reduce((n, tier) => n + tier.items.length, 0);
   const header = (
     <View style={{ gap: 8, marginBottom: 12 }}>
@@ -17,8 +20,9 @@ export default function TierList() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button small icon="undo" title="Undo" onPress={undo} disabled={!canUndo} />
         <Button small title="Redo" onPress={redo} disabled={!canRedo} />
+        <Button small icon="image" title="Save as image" onPress={() => setPicture(true)} />
       </View>
     </View>
   );
-  return <SafeAreaView edges={['top']} style={{ flex: 1 }}><TierBoard list={list} act={act} header={header} /></SafeAreaView>;
+  return <SafeAreaView edges={['top']} style={{ flex: 1 }}><TierBoard list={list} act={act} header={header} /><Picture visible={picture} onClose={() => setPicture(false)} /></SafeAreaView>;
 }

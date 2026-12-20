@@ -4,14 +4,14 @@ import { Platform } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
 
-export async function savePicture(ref, name) {
+export async function savePicture(ref, name, width = 1080) {
   if (!ref.current) throw new Error('Nothing to save yet');
   if (Platform.OS === 'web') {
     const uri = await captureRef(ref, { format: 'png', quality: 1, result: 'data-uri' });
     Object.assign(document.createElement('a'), { href: uri, download: `${name}.png` }).click();
     return 'saved';
   }
-  const uri = await captureRef(ref, { format: 'png', quality: 1, width: 1080 });
+  const uri = await captureRef(ref, { format: 'png', quality: 1, width });
   if (!(await Sharing.isAvailableAsync())) throw new Error('This phone cannot share pictures');
   await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Save or share your picture' });
   return 'shared';

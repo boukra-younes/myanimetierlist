@@ -23,6 +23,7 @@ import Cover from './Cover';
 import { Button, H1, Muted, Panel } from './kit';
 import { readable, useTheme } from '../theme';
 import { useApp } from '../state/app';
+import { useLocalSearchParams } from 'expo-router';
 
 const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity'], ['year', 'Year in review']];
 const RANKINGS = {
@@ -454,6 +455,8 @@ export default function Stats() {
   const insets = useSafeAreaInsets();
   const { list, ws, user, notify, drill: open } = useApp();
   const [tab, setTab] = useState('overview');
+  const asked = useLocalSearchParams().tab;
+  useEffect(() => { if (asked && TABS.some(([k]) => k === asked)) setTab(asked); }, [asked]);
   const [scope, setScope] = useState('all');
   const saved = useMemo(() => Object.values(ws.watchlist).filter((w) => !list.items[w.id]), [ws.watchlist, list.items]);
   const ids = useMemo(() => [...Object.keys(list.items), ...saved.map((w) => w.id)], [list.items, saved]);
