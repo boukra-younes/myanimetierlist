@@ -8,6 +8,7 @@ import Cover from './Cover';
 import { useOngoing } from '../../../src/lib/ongoing.js';
 import Icon from './Icon';
 import { readable, useTheme } from '../theme';
+import { useApp } from '../state/app';
 
 const PAD = 12, LABEL = 58, GAP = 4, MIN_CARD = 64, BORDER = 1.5, INSET = 6;
 
@@ -45,6 +46,7 @@ const Card = memo(function Card({ item, size, picked, dragging, showScore, onTap
 });
 
 export default function TierBoard({ list, act, header }) {
+  const { openDetails } = useApp();
   const t = useTheme();
   const size = useBoardSize();
   const [picked, setPicked] = useState(null);
@@ -170,6 +172,7 @@ export default function TierBoard({ list, act, header }) {
       {pickedItem && (
         <View style={[styles.bar, { backgroundColor: t.glass, borderColor: t.line }]}>
           <Text style={[styles.barText, { color: t.text }]} numberOfLines={2}>{pickedItem.title}: tap a tier or a cover to place it</Text>
+          <Pressable onPress={() => { openDetails(pickedItem.id); setPicked(null); }} style={[styles.barBtn, { backgroundColor: t.raised }]} accessibilityRole="button"><Text style={{ color: t.text, fontWeight: '600' }}>Details</Text></Pressable>
           <Pressable onPress={() => setPicked(null)} style={[styles.barBtn, { backgroundColor: t.raised }]} accessibilityRole="button"><Text style={{ color: t.text, fontWeight: '600' }}>Cancel</Text></Pressable>
         </View>
       )}

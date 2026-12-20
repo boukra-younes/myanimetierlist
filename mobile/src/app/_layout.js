@@ -43,6 +43,7 @@ function Gate() {
   return (
     <AppProvider key={user?.id ?? 'guest'} user={user} session={session}>
       <AppTabs />
+      <Overlays />
     </AppProvider>
   );
 }
@@ -60,7 +61,18 @@ function AppTabs() {
     }}>
       {tab('index', 'Tier list', 'editor')}
       {tab('library', 'Library', 'library')}
-      {tab('account', 'Account', 'user')}
+      {tab('stats', 'Statistics', 'stats')}
+      {tab('profile', 'Profile', 'user')}
     </Tabs>
   );
+}
+
+// Over every tab: a show's details, the short messages at the bottom, and the question after the last episode.
+function Overlays() {
+  const { useApp } = require('../state/app');
+  const DetailsHost = require('../ui/Details').default;
+  const Toast = require('../ui/Toast').default;
+  const Finished = require('../ui/Toast').Finished;
+  useApp();
+  return <><DetailsHost /><Toast /><Finished /></>;
 }
