@@ -266,7 +266,7 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
       )}
 
       <div className="row summary">
-        <span className="muted" role="status">{shown.length} of {all.length} anime match{scored.length > 0 && ` · average score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
+        <span className="muted" role="status">{shown.length} of {all.length} anime match{scored.length > 0 && ` · mean score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
         {progress ? <span className="muted" role="status">{progress}</span> : missing.length > 0 && <button onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
         <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all</button>
         <button disabled={!shown.length} onClick={() => onDetails(shown[Math.floor(Math.random() * shown.length)].id)}>Surprise me</button>

@@ -590,7 +590,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   return (
     <div className="app">
       <header className="top">
-        <img className="brand-mobile" src={logoIcon} alt="Anime Tier List" />
+        <img className="brand-mobile" src={logoIcon} alt="MyAnimeTierList" />
         <span className="top-title" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <AvatarMenu className="in-header" {...account} />

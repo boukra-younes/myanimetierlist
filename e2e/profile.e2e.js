@@ -83,7 +83,7 @@ test('profile: works without the card database and with an empty list', async ({
   await page.goto('/');
   await openProfile(page);
   await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible();
-  await expect(page.locator('.tiles li', { hasText: 'Anime' }).first()).toContainText('60');
+  await expect(page.locator('.tiles li', { hasText: 'Shows' }).first()).toContainText('60');
 });
 
 test('profile: an empty account shows what to do first', async ({ page }) => {

@@ -10,7 +10,7 @@ export const BULK_ADD = 15; // more shows added on one day than this is an impor
 
 export const SCOPES = [
   ['all', 'Everything'], ['watched', 'Started'], ['completed', 'Completed'], ['watching', 'Watching'],
-  ['on_hold', 'On hold'], ['dropped', 'Dropped'], ['plan_to_watch', 'Plan to Watch'],
+  ['on_hold', 'On-Hold'], ['dropped', 'Dropped'], ['plan_to_watch', 'Plan to Watch'],
 ];
 export const inScope = (item, scope) => (scope === 'all' ? true : scope === 'watched' ? item.status !== 'plan_to_watch' : item.status === scope);
 

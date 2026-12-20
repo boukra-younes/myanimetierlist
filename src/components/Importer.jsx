@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { EXAMPLE, fetchMalList, readExportFile } from '../lib/mal.js';
 import { pref } from '../lib/storage.js';
 
-const GROUPS = [['Completed', ['completed']], ['Watching', ['watching']], ['On-hold / dropped', ['on_hold', 'dropped']]];
+const GROUPS = [['Completed', ['completed']], ['Watching', ['watching']], ['On-Hold / Dropped', ['on_hold', 'dropped']]];
 
 export default function Importer({ open, signedIn, onImport, notify }) {
   const [username, setUsername] = useState(pref.get('username') ?? '');

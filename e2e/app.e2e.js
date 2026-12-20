@@ -237,7 +237,7 @@ test('library: quick ranking, shift-select, filters, rows and CSV', async ({ pag
 
   await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByLabel('Score', { exact: true }).selectOption('10');
-  await expect(page.getByText('27 of 300 anime match · average score 10.0')).toBeVisible();
+  await expect(page.getByText('27 of 300 anime match · mean score 10.0')).toBeVisible();
   await page.getByRole('button', { name: 'Rows' }).click();
   await page.getByLabel('Group by').selectOption('tier');
   await expect(page.locator('.group-name').first()).toContainText('S');

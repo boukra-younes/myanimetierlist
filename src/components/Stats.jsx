@@ -15,7 +15,7 @@ import { reviewYears, yearReview } from '../lib/yearReview.js';
 import { THEMES, makeYearImage } from '../lib/tierImage.js';
 import { pref } from '../lib/storage.js';
 
-const TABS = [['year', 'Year in review'], ['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity']];
+const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity'], ['year', 'Year in review']];
 const RANKINGS = {
   genres: { key: 'genre', one: 'genre', about: 'Every genre on your list, AniList style: how many shows, your mean score and the time you spent.', filter: 'genre' },
   tags: { key: 'tag', one: 'tag', about: 'AniList tags that describe a show well (rank 40% or more), spoilers left out.', credits: true },
@@ -98,7 +98,7 @@ function Overview({ items, all, data, list, drill, onDetails, tiers }) {
       <Explorer items={items} drill={drill} />
       {years.length > 1 && (
         <Panel title="Release years" about="When the shows you have came out. Click a year to see them." wide>
-          <Columns label="Shows per release year" data={years.map((y) => ({ key: String(y.year), label: String(y.year), value: y.count, tip: `${y.year}: ${y.count} ${y.count === 1 ? 'show' : 'shows'}${y.average ? `, average score ${fixed(y.average)}` : ''}` }))} onPick={(year) => drill({ year })} labels={10} />
+          <Columns label="Shows per release year" data={years.map((y) => ({ key: String(y.year), label: String(y.year), value: y.count, tip: `${y.year}: ${y.count} ${y.count === 1 ? 'show' : 'shows'}${y.average ? `, mean score ${fixed(y.average)}` : ''}` }))} onPick={(year) => drill({ year })} labels={10} />
         </Panel>
       )}
       <Panel title="Episode count" about="How long the shows you pick are, by number of episodes.">
@@ -386,7 +386,7 @@ function Insights({ list }) {
         {sides.map(([title, s]) => (
           <div key={title}>
             <h3>{title}</h3>
-            <p>{s.count ? `${s.count} shows, average score ${fixed(s.average)}` : 'No shows there.'}</p>
+            <p>{s.count ? `${s.count} shows, mean score ${fixed(s.average)}` : 'No shows there.'}</p>
             {s.genres.length > 0 && <p className="muted">Common genres: {s.genres.map((g) => `${g.key} (${g.count})`).join(', ')}</p>}
           </div>
         ))}

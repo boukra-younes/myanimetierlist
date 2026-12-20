@@ -220,9 +220,9 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
       <Section id="p-overview" title="At a glance">
         <ul className="tiles p-tiles">
           {tile('Watch time', o.minutes ? duration(o.minutes) : '–', `${o.episodes} episodes${o.timeOf > o.timeKnown ? ` · ${o.timeKnown} of ${o.timeOf} shows with a known length` : ''}`, () => onGo('stats'))}
-          {tile('Anime', items.length, `${o.completed} completed · ${o.watching} watching`, () => onDrill({}))}
+          {tile('Shows', o.shows, `${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`, () => onDrill({}))}
           {tile('Ranked', `${inTier.size} (${percent(inTier.size, items.length)})`, `${unranked} unranked`, () => onDrill({ ranked: 'yes' }))}
-          {tile('Average score', fixed(stats.average), stats.count ? `${stats.count} scored · median ${fixed(stats.median, stats.median % 1 ? 1 : 0)}` : 'no scores yet')}
+          {tile('Mean score', fixed(stats.average), stats.count ? `${stats.count} scored · median ${fixed(stats.median, stats.median % 1 ? 1 : 0)}` : 'no scores yet')}
           {tile('Day streak', active.current, `longest ${active.longest} · ${active.activeDays} active days`, () => go('p-activity'))}
           {tile('Still to watch', o.backlog.minutes ? duration(o.backlog.minutes) : '–', `${o.backlog.shows} shows`, () => onDrill({ status: 'plan_to_watch' }))}
         </ul>

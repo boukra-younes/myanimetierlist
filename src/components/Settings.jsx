@@ -23,7 +23,7 @@ function AlertsSetting({ on, onChange, notify }) {
     onChange(want);
   };
   if (can === null) return null;
-  if (!can) return <p className="muted">Alerts are sent by the Tier List phone app. Here, new episodes show on the Currently watching shelf in the Editor.</p>;
+  if (!can) return <p className="muted">Alerts are sent by the MyAnimeTierList phone app. Here, new episodes show on the Currently watching shelf in the Editor.</p>;
   return (
     <>
       <label><input type="checkbox" checked={on} onChange={(e) => turn(e.target.checked)} /> Tell me when a new episode of a show I am watching comes out</label>

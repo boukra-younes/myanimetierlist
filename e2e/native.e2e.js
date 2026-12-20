@@ -219,5 +219,5 @@ test('episode alerts: the website says they come with the phone app, and older a
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Alerts are sent by the Tier List phone app');
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Alerts are sent by the MyAnimeTierList phone app');
 });
