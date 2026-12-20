@@ -2,7 +2,7 @@
   "expo": {
     "name": "Tier List",
     "slug": "myanimetierlist",
-    "version": "2.3.0",
+    "version": "2.3.1",
     "scheme": "com.myanimetierlist.app",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
     "ios": { "supportsTablet": true, "bundleIdentifier": "com.myanimetierlist.app", "buildNumber": "5" },
     "android": {
       "package": "com.myanimetierlist.app",
-      "versionCode": 8,
+      "versionCode": 9,
       "adaptiveIcon": { "backgroundColor": "#111113", "foregroundImage": "./assets/android-icon-foreground.png" }
     },
     "plugins": [

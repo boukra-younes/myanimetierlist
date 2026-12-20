@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 // What the shared website logic expects from a browser, for the phone: a synchronous localStorage (kept in memory,
 // saved to AsyncStorage in the background, loaded once before the app starts), the site's address for its own
 // "/api/..." requests, and `location`.
@@ -29,7 +30,11 @@ export function installBrowser() {
     if (!native.site) {
       const fetchSite = (input, init = {}) => {
         const url = typeof input === 'string' && input.startsWith('/') ? SITE + input : input;
-        return native(url, typeof input === 'string' && input.startsWith('/') ? { credentials: 'include', ...init } : init);
+        if (!(typeof input === 'string' && input.startsWith('/'))) return native(input, init);
+        // The site refuses changes from other sites. A browser says where a request comes from; the app says so here.
+        const headers = new Headers(init.headers);
+        if (Platform.OS !== 'web') headers.set('Origin', SITE);
+        return native(url, { credentials: 'include', ...init, headers });
       };
       fetchSite.site = true;
       globalThis.fetch = fetchSite;
