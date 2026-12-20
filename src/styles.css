@@ -1426,3 +1426,17 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
   .lib-mark { scroll-margin-top: calc(env(safe-area-inset-top) + 64px); }
 }
 @media (prefers-reduced-motion: reduce) { .lib-search { transition: none; } }
+
+/* Statistics: Year in review */
+.yr-bar { align-items: center; }
+.yr-bar label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.yr-hero { display: grid; gap: 4px; margin: 12px 0; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--surface)), var(--surface) 60%); }
+.yr-year { font: 800 clamp(2.6rem, 9vw, 4.5rem)/1 'Bricolage Grotesque', Inter, sans-serif; letter-spacing: -.02em; }
+.yr-hero .tiles { margin: 10px 0 0; }
+.yr-hero .tiles strong { color: var(--accent); }
+.yr-best { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.yr-best li { border-radius: 8px; }
+.yr-tier { position: absolute; left: 6px; bottom: 6px; z-index: 2; min-width: 24px; padding: 2px 8px; border-radius: 8px; font-weight: 800; font-size: .8rem; text-align: center; color: #14141a; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
+.yr-facts { display: grid; gap: 10px; }
+.yr-facts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.yr-facts li > .muted:first-child { min-width: 110px; }

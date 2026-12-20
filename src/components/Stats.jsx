@@ -11,8 +11,11 @@ import Icon from './Icon.jsx';
 import { Cover } from './AnimeCard.jsx';
 import { KEYS, SORTS, dated, episodeCounts, headline, rankRows } from '../lib/aniStats.js';
 import { loadCredits } from '../lib/credits.js';
+import { reviewYears, yearReview } from '../lib/yearReview.js';
+import { THEMES, makeYearImage } from '../lib/tierImage.js';
+import { pref } from '../lib/storage.js';
 
-const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity']];
+const TABS = [['year', 'Year in review'], ['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity']];
 const RANKINGS = {
   genres: { key: 'genre', one: 'genre', about: 'Every genre on your list, AniList style: how many shows, your mean score and the time you spent.', filter: 'genre' },
   tags: { key: 'tag', one: 'tag', about: 'AniList tags that describe a show well (rank 40% or more), spoilers left out.', credits: true },
@@ -398,6 +401,80 @@ function Insights({ list }) {
   );
 }
 
+/** One calendar year: what was finished and watched, the best of it, and a picture to share. */
+function YearReview({ items, list, user, notify, onDetails }) {
+  const years = useMemo(() => reviewYears(items, list), [items, list]);
+  const [year, setYear] = useState(years[0]);
+  const r = useMemo(() => yearReview(items, list, year), [items, list, year]);
+  const [theme, setTheme] = useState(() => (THEMES[pref.get('image-theme')] ? pref.get('image-theme') : 'midnight'));
+  const [busy, setBusy] = useState('');
+  const save = () => {
+    setBusy('Drawing…');
+    makeYearImage(r, theme, user?.name, (done, total) => setBusy(`Loading cover ${done} of ${total}…`))
+      .then((blob) => {
+        const url = URL.createObjectURL(blob);
+        Object.assign(document.createElement('a'), { href: url, download: `anime-${r.year}.png` }).click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        notify(`Your ${r.year} picture is saved.`);
+      }, (e) => notify(e.message, true))
+      .finally(() => setBusy(''));
+  };
+  const hours = Math.round(r.minutes / 60);
+  return (
+    <div className="yr">
+      <div className="row yr-bar">
+        {years.length > 1 && (
+          <label>Year <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+        )}
+        <span className="grow" />
+        <select value={theme} onChange={(e) => { setTheme(e.target.value); pref.set('image-theme', e.target.value); }} aria-label="Picture colours">
+          {Object.entries(THEMES).map(([k, t]) => <option key={k} value={k}>{t.name}</option>)}
+        </select>
+        <button className="primary" onClick={save} disabled={!!busy}><Icon name="image" /> {busy || 'Save as picture'}</button>
+      </div>
+      <header className="panel yr-hero">
+        <span className="muted">{user?.name ? `${user.name}'s year in anime` : 'Your year in anime'}</span>
+        <strong className="yr-year">{r.year}</strong>
+        <ul className="tiles">
+          <Tile label="Shows finished" value={r.finished} note={r.started ? `${r.started} started` : undefined} />
+          <Tile label="Episodes" value={r.episodes} />
+          <Tile label="Watch time" value={hours ? `${hours}h` : '—'} note={hours ? `${fixed(r.minutes / 1440)} days` : 'needs episode lengths'} />
+          <Tile label="Mean score" value={fixed(r.mean)} note={r.scored ? `${r.scored} scored` : 'nothing scored'} />
+        </ul>
+      </header>
+      {!r.finished && !r.episodes ? (
+        <p className="panel">Nothing finished in {r.year} yet. Finish dates come from MyAnimeList or AniList, and episodes you count here are added too.</p>
+      ) : (
+        <div className="stat-grid">
+          <Panel title="Best of the year" about="Finished this year, highest tier first, then score." wide>
+            <ul className="rank-covers yr-best" aria-label={`Best of ${r.year}`}>
+              {r.best.map(({ item, tier }) => (
+                <li key={item.id}>
+                  <button onClick={() => onDetails?.(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
+                  {tier && <span className="yr-tier" style={{ background: tier.color }}>{tier.name}</span>}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <Panel title="Favourites">
+            <ul className="plain yr-facts">
+              {r.genre && <li><span className="muted">Top genre</span> <strong>{r.genre[0]}</strong> <small className="muted">{r.genre[1]} shows</small></li>}
+              {r.studio && <li><span className="muted">Top studio</span> <strong>{r.studio[0]}</strong> <small className="muted">{r.studio[1]} shows</small></li>}
+              {r.busiest && <li><span className="muted">Busiest month</span> <strong>{r.busiest.label}</strong> <small className="muted">{r.busiest.value} finished</small></li>}
+              {r.moved && <li><span className="muted">Most moved</span> <button className="link" onClick={() => onDetails?.(r.moved.item.id)}>{r.moved.item.title}</button> <small className="muted">{r.moved.times} times between tiers</small></li>}
+              {r.first && <li><span className="muted">First finished</span> <button className="link" onClick={() => onDetails?.(r.first.id)}>{r.first.title}</button></li>}
+              {r.last && r.last !== r.first && <li><span className="muted">Latest finished</span> <button className="link" onClick={() => onDetails?.(r.last.id)}>{r.last.title}</button></li>}
+            </ul>
+          </Panel>
+          <Panel title="Finished per month">
+            <Columns label={`Shows finished per month in ${r.year}`} data={r.months.map((m) => ({ ...m, key: m.label, tip: `${m.label}: ${m.value} finished` }))} labels={12} />
+          </Panel>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Stats({ list, watchlist = [], planned = [], user, notify = () => {}, onDrill, onDetails }) {
   const [tab, setTab] = useState('overview');
   const [scope, setScope] = useState('all');
@@ -449,12 +526,12 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
         <>
           <div className="ss-bar">
             <Segmented label="Section" options={TABS} value={tab} onChange={setTab} className="ss-tabs" />
-            {tab !== 'activity' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
+            {tab !== 'activity' && tab !== 'year' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
           </div>
           {loading && <p className="muted" role="status">Loading details for your shows: {loaded.done} of {loaded.total}. Time and genres fill in as they arrive.</p>}
           {!loading && loaded.failed > 0 && <p className="muted" role="status">Details for {loaded.failed} shows could not be loaded, so they are missing from time and genre figures.</p>}
 
-          {tab !== 'activity' && (
+          {tab !== 'activity' && tab !== 'year' && (
             <ul className="tiles ss-hero">
               <Tile label="Watch time" value={o.minutes ? duration(o.minutes) : '—'} note={`${fixed(head.days)} days · ${timeNote}`} />
               <Tile label="Shows" value={o.shows} note={`${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`} />
@@ -465,7 +542,8 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
             </ul>
           )}
 
-          {!items.length && tab !== 'activity' ? <p className="panel">No shows with this status.</p>
+          {tab === 'year' ? <YearReview items={all} list={list} user={user} notify={notify} onDetails={onDetails} />
+            : !items.length && tab !== 'activity' ? <p className="panel">No shows with this status.</p>
             : tab === 'overview' ? <Overview items={items} all={all} data={data} list={list} drill={drill} onDetails={onDetails} tiers={tiers} />
               : ranking ? <Ranking key={tab} rows={items} spec={ranking} credits={credits} drill={drill} onDetails={onDetails} />
               : tab === 'taste' ? <Taste items={items} tiers={tiers} data={data} drill={drill} onDetails={onDetails} stats={stats} crowd={crowd} />

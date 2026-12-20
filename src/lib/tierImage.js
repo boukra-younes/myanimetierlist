@@ -145,3 +145,61 @@ export async function makeImage(kind, list, themeKey, onProgress) {
   const theme = THEMES[themeKey] ?? THEMES.midnight;
   return toBlob(kind === 'tiers' ? await tierPicture(list, theme, onProgress) : await wallpaper(list, theme, kind, onProgress));
 }
+
+/** Year in review as a picture to share (portrait, the shape social apps show whole). */
+export async function makeYearImage(r, themeKey, name, onProgress) {
+  const theme = THEMES[themeKey] ?? THEMES.midnight;
+  const W = 1080, H = 1350, PAD = 64;
+  const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const c = canvas.getContext('2d');
+  background(c, W, H, theme);
+  c.fillStyle = theme.soft; c.font = `600 30px ${FONT}`; c.fillText(name ? `${name}'s year in anime` : 'My year in anime', PAD, 96, W - PAD * 2);
+  c.fillStyle = theme.ink; c.font = `800 120px ${FONT}`; c.fillText(String(r.year), PAD, 210);
+
+  // Four big numbers.
+  const hours = Math.round(r.minutes / 60);
+  const tiles = [[r.finished, 'shows finished'], [r.episodes, 'episodes'], [hours ? `${hours}h` : '—', 'watched'], [r.mean === null ? '—' : r.mean.toFixed(1), 'mean score']];
+  const tw = (W - PAD * 2 - 3 * 20) / 4;
+  tiles.forEach(([v, label], i) => {
+    const x = PAD + i * (tw + 20), y = 250;
+    c.fillStyle = theme.card; round(c, x, y, tw, 150, 22); c.fill();
+    c.fillStyle = theme.ink; c.font = `800 56px ${FONT}`; c.fillText(String(v), x + 22, y + 78, tw - 40);
+    c.fillStyle = theme.soft; c.font = `500 22px ${FONT}`; c.fillText(label, x + 22, y + 120, tw - 40);
+  });
+
+  // The best five.
+  c.fillStyle = theme.ink; c.font = `700 34px ${FONT}`; c.fillText('Best of the year', PAD, 466);
+  const best = r.best.slice(0, 5);
+  const images = await loadAll(best.map((b) => b.item), onProgress);
+  const cw = (W - PAD * 2 - 4 * 18) / 5, ch = cw * 1.45;
+  best.forEach(({ item, tier }, i) => {
+    const x = PAD + i * (cw + 18), y = 496;
+    cover(c, images.get(item.id), item, x, y, cw, ch, theme, 14);
+    if (tier) {
+      c.font = `800 22px ${FONT}`;
+      const tw2 = Math.max(40, c.measureText(tier.name).width + 22);
+      c.fillStyle = tier.color; round(c, x + 8, y + 8, tw2, 36, 10); c.fill();
+      c.fillStyle = readable(tier.color); c.textAlign = 'center'; c.fillText(tier.name, x + 8 + tw2 / 2, y + 34, tw2 - 8); c.textAlign = 'left';
+    }
+    c.fillStyle = theme.ink; c.font = `600 19px ${FONT}`; c.fillText(item.title, x, y + ch + 30, cw);
+  });
+  if (!best.length) { c.fillStyle = theme.soft; c.font = `500 26px ${FONT}`; c.fillText('No finished shows with a date this year.', PAD, 560); }
+
+  // Favourites and the months.
+  const y0 = 496 + ch + 90;
+  const facts = [['Top genre', r.genre?.[0]], ['Top studio', r.studio?.[0]], ['Busiest month', r.busiest?.label]].filter(([, v]) => v);
+  facts.forEach(([label, v], i) => {
+    const x = PAD + i * ((W - PAD * 2) / 3);
+    c.fillStyle = theme.soft; c.font = `500 22px ${FONT}`; c.fillText(label, x, y0);
+    c.fillStyle = theme.ink; c.font = `700 32px ${FONT}`; c.fillText(v, x, y0 + 42, (W - PAD * 2) / 3 - 20);
+  });
+  const max = Math.max(1, ...r.months.map((m) => m.value));
+  const bw = (W - PAD * 2) / 12, by = H - 110, bh = Math.min(200, by - (y0 + 90));
+  r.months.forEach((m, i) => {
+    const h = Math.max(4, (m.value / max) * bh);
+    c.fillStyle = m.value ? theme.ink : theme.card; round(c, PAD + i * bw + 6, by - h, bw - 12, h, 6); c.fill();
+    c.fillStyle = theme.soft; c.font = `500 18px ${FONT}`; c.textAlign = 'center'; c.fillText(m.label, PAD + i * bw + bw / 2, by + 28); c.textAlign = 'left';
+  });
+  c.fillStyle = theme.soft; c.font = `500 22px ${FONT}`; c.fillText('MyAnimeTierList', PAD, H - 36);
+  return toBlob(canvas);
+}
