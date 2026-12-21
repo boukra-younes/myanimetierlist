@@ -252,7 +252,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
               </>
             ) : (
               <>
-                <div className="what flex flex-col gap-0.5 text-[.85rem] [&>strong]:text-base [&_.tag]:ml-2 [&_.tag]:text-[.7rem] [&_p]:mt-1 [&_p]:mb-0 max-tab:[&_p]:hidden">
+                <div className="what flex flex-col gap-0.5 text-[.85rem] [&>strong]:text-[1rem] [&_.tag]:ml-2 [&_.tag]:text-[.7rem] [&_p]:mt-1 [&_p]:mb-0 max-tab:[&_p]:hidden">
                   <strong>{s.title}{s.story && <span className="tag">{KINDS[s.story]}</span>}</strong>
                   <span className="muted">{[s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.studio, s.airing === 'RELEASING' && 'Airing', s.airing === 'NOT_YET_RELEASED' && 'Upcoming'].filter(Boolean).join(' · ')}</span>
                   <span className="muted">{s.genres.slice(0, 4).join(', ')}</span>

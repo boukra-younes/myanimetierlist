@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CARD, LABEL, SUB } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getRelations } from '../lib/anilist.js';
 import { franchise } from '../lib/franchise.js';
@@ -25,8 +26,8 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
 
   if (state.status !== 'ready') {
     return (
-      <section className="d-card" aria-label="Watch order">
-        <h3 className="d-label">Watch order</h3>
+      <section className={CARD} aria-label="Watch order">
+        <h3 className={LABEL}>Watch order</h3>
         <p className="muted">Every season and movie of this story, in the order to watch it.</p>
         {state.status === 'error' && <p role="alert">Could not look up the series right now.</p>}
         <button disabled={state.status === 'loading'} onClick={load}>{state.status === 'loading' ? 'Looking it up…' : <><Icon name="lists" /> {state.status === 'error' ? 'Try again' : 'Show the watch order'}</>}</button>
@@ -47,19 +48,19 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
   );
   const watchedCount = story.filter((s) => list.items[s.id] && !['plan_to_watch'].includes(list.items[s.id].status)).length;
   return (
-    <section className="d-card" aria-label="Watch order">
-      <h3 className="d-label">Watch order</h3>
+    <section className={CARD} aria-label="Watch order">
+      <h3 className={LABEL}>Watch order</h3>
       <p className="muted">{story.length === 1 ? 'This story has no other seasons or movies.' : `${story.length} parts in story order · ${watchedCount} on your list as started or finished.`}</p>
       <ol className="plain wo-list">{story.map((s, i) => row(s, i))}</ol>
       {upcoming.length > 0 && (
         <>
-          <h4 className="d-sub">Coming next</h4>
+          <h4 className={SUB}>Coming next</h4>
           <ul className="plain wo-list">{upcoming.map((s) => row(s, 0, '·'))}</ul>
         </>
       )}
       {extras.length > 0 && (
         <>
-          <h4 className="d-sub">Optional extras</h4>
+          <h4 className={SUB}>Optional extras</h4>
           <ul className="plain wo-list">
             {extras.map(({ show, kind }) => (
               <li key={show.id} className="wo-row">

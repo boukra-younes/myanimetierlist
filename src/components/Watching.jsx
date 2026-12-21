@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LABEL } from '../lib/ui.js';
 import { freshEpisodes } from '../lib/alerts.js';
 import { getAiring } from '../lib/anilist.js';
 import { milestones, nextMilestone } from '../lib/milestones.js';
@@ -82,7 +83,7 @@ export function Tracker({ item, onEdit, onFinished }) {
   };
   return (
     <section className="tracker" aria-label="Episode tracking">
-      <h3 className="d-label">Episode tracking</h3>
+      <h3 className={LABEL}>Episode tracking</h3>
       <div className="tracker-top">
         <strong>Episode {progress}{episodes ? <span className="muted"> of {episodes}</span> : ''}</strong>
         <span className="muted">{done ? 'Finished' : caughtUp ? 'Caught up' : ahead ? `${ahead.label} in ${ahead.at - progress}` : ''}</span>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CARD, LABEL, LINK, SECTION, SUB, TAGS } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getAiring, getDetails, getMalFacts, getRelations, toItem } from '../lib/anilist.js';
 import { bingeOf, formatBinge, optionalContent } from '../lib/binge.js';
@@ -23,9 +24,9 @@ const LONG = 520; // characters of synopsis shown before "Read more"
 
 function Stat({ label, value, icon, note }) {
   return (
-    <div className="d-stat">
-      <span className="d-stat-value">{icon && <Icon name={icon} />}{value}</span>
-      <span className="d-stat-label">{label}{note && <span className="muted"> · {note}</span>}</span>
+    <div className="grid gap-0.5 min-w-[92px] px-3.5 py-2.5 rounded-[14px] bg-[color-mix(in_srgb,var(--raised)_75%,transparent)] border border-line max-tab:min-w-0 max-tab:px-2.5 max-tab:py-2">
+      <span className="inline-flex items-center gap-[5px] text-[1.15rem] max-tab:text-[1rem] font-bold tabular-nums [&_svg]:size-[.85em] [&_svg]:text-[#e8a400]">{icon && <Icon name={icon} />}{value}</span>
+      <span className="text-[.74rem] text-muted">{label}{note && <span className="muted"> · {note}</span>}</span>
     </div>
   );
 }
@@ -36,8 +37,8 @@ function Synopsis({ text }) {
   const long = text.length > LONG;
   return (
     <>
-      <p className={`d-synopsis${long && !open ? ' clamped' : ''}`}>{text}</p>
-      {long && <button className="link d-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : 'Read more'}</button>}
+      <p className={`mt-2.5 mb-0 whitespace-pre-line text-[1.02rem] leading-[1.75] max-w-[70ch] ${long && !open ? 'line-clamp-7' : ''}`}>{text}</p>
+      {long && <button className="link mt-1.5 font-semibold" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Show less' : 'Read more'}</button>}
     </>
   );
 }
@@ -109,17 +110,17 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const lockedHere = !!here && !!list.tiers.find((t) => t.id === here)?.locked;
   return (
     <>
-    <Dialog title={title} onClose={onClose} className="full details-dialog">
-      <div className={`d-hero${data?.banner ? ' has-banner' : ''}`}>
-        {backdrop && <img className="d-backdrop" src={backdrop} alt="" aria-hidden="true" decoding="async" />}
-        {trail.length > 1 && <button className="d-back" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
-        <div className="d-head">
-          <div className="d-poster"><Cover item={{ ...show, title }} /></div>
-          <div className="d-ident">
-            {kicker.length > 0 && <p className="d-kicker">{kicker.join(' · ')}</p>}
-            <p className="d-title" aria-hidden="true">{title}</p>
+    <Dialog title={title} onClose={onClose} className="full w-[min(1140px,calc(100vw-40px))] max-w-none max-h-[calc(100dvh-40px)] p-0 overflow-auto bg-surface [backdrop-filter:none] [&_.dialog-body]:p-0 [&_.dialog-body]:relative [&_.dialog-body>header]:absolute [&_.dialog-body>header]:top-3.5 [&_.dialog-body>header]:right-3.5 [&_.dialog-body>header]:z-4 [&_.dialog-body>header_h2]:sr-only [&_.dialog-body>header_button]:bg-black/45 [&_.dialog-body>header_button]:text-white [&_.dialog-body>header_button]:border-transparent [&_.dialog-body>header_button]:backdrop-blur-[8px] max-tab:w-full max-tab:max-w-full max-tab:h-dvh max-tab:max-h-dvh max-tab:m-0 max-tab:border-0 max-tab:rounded-none max-tab:[&_.dialog-body]:pt-[calc(16px+env(safe-area-inset-top))]">
+      <div className="relative overflow-hidden isolate pt-[72px] px-9 pb-7 max-tab:pt-16 max-tab:px-5 max-tab:pb-5 after:content-[''] after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(180deg,transparent_0,color-mix(in_srgb,var(--surface)_55%,transparent)_90px,var(--surface)_220px)]">
+        {backdrop && <img className={`absolute inset-0 w-full object-cover -z-2 ${data?.banner ? 'h-[220px]' : 'h-full blur-[28px] saturate-[1.2] scale-[1.2] opacity-55'}`} src={backdrop} alt="" aria-hidden="true" decoding="async" />}
+        {trail.length > 1 && <button className="absolute top-3.5 left-3.5 z-3 bg-black/45 text-white border-transparent backdrop-blur-[8px]" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
+        <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-8 items-end max-tab:grid-cols-[112px_minmax(0,1fr)] max-tab:gap-4 max-[520px]:grid-cols-1">
+          <div className="w-[200px] max-tab:w-[112px] max-[520px]:w-[132px] aspect-[225/320] rounded-2xl max-tab:rounded-xl overflow-hidden shadow-[0_18px_40px_rgb(0_0_0/.35)] bg-raised [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full"><Cover item={{ ...show, title }} /></div>
+          <div className="grid gap-2.5 min-w-0 pb-1">
+            {kicker.length > 0 && <p className="m-0 text-[.78rem] font-bold tracking-[.06em] uppercase text-muted">{kicker.join(' · ')}</p>}
+            <p className="m-0 font-display text-[clamp(1.6rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-.01em]" aria-hidden="true">{title}</p>
             {binge && (
-              <div className="d-binge" role="group" aria-label="Binge time">
+              <div className="flex flex-wrap gap-2 mt-1 mb-0.5" role="group" aria-label="Binge time">
                 <span className="binge" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
                   <Icon name="sofa" /> {formatBinge(binge.minutes)}{binge.partial && <small> so far</small>}
                 </span>
@@ -132,34 +133,34 @@ export default function Details({ list, id: startId, watchlist, collections = []
                 {left > 0 && <span className="binge left" title={`Episode ${progress} of ${binge.episodes} watched`}>{formatBinge(left)} left</span>}
               </div>
             )}
-            {data?.altTitles?.length > 0 && <p className="d-alt">{data.altTitles.slice(0, 3).join(' · ')}</p>}
-            <div className="d-stats">
+            {data?.altTitles?.length > 0 && <p className="m-0 text-muted text-[.92rem]">{data.altTitles.slice(0, 3).join(' · ')}</p>}
+            <div className="flex flex-wrap gap-2.5 mt-1.5 max-tab:gap-2 max-[520px]:grid max-[520px]:grid-cols-3">
               <Stat label="MAL score" icon="star" value={malValue(mal?.mean)} />
               <Stat label="MAL rank" value={malValue(mal?.rank && `#${mal.rank}`)} />
               <Stat label="Members" value={malValue(mal?.members && compact(mal.members))} />
               {data?.anilistScore && <Stat label="AniList" value={`${data.anilistScore}%`} />}
               {item?.score > 0 && <Stat label="Your score" icon="star" value={item.score} />}
             </div>
-            <p className="d-links">
-              {data?.trailer && <a className="d-link" href={`https://www.youtube.com/watch?v=${data.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
-              <a className="d-link" href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer"><Icon name="external" /> MyAnimeList</a>
-              <a className="d-link" href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer"><Icon name="discover" /> Search AniList</a>
+            <p className="flex flex-wrap gap-2 mt-1 mb-0">
+              {data?.trailer && <a className={LINK} href={`https://www.youtube.com/watch?v=${data.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
+              <a className={LINK} href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer"><Icon name="external" /> MyAnimeList</a>
+              <a className={LINK} href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer"><Icon name="discover" /> Search AniList</a>
             </p>
           </div>
         </div>
       </div>
 
-      <div className="d-body">
-        <section className="d-mine d-card" aria-label="On your list">
-          <h3 className="d-label">{item ? 'On your list' : watchlist[id] ? 'Saved for later' : 'Not on your list'}</h3>
-          {item && <p className="d-status">{STATUS_LABELS[item.status]} · {item.score ? `Your score ${item.score}/10` : 'Not scored'}</p>}
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] [grid-template-areas:'main_mine'_'main_info'] grid-rows-[auto_1fr] gap-x-9 gap-y-6 pt-2 px-9 pb-9 items-start max-tab:grid-cols-1 max-tab:[grid-template-areas:'mine'_'main'_'info'] max-tab:pt-1 max-tab:px-5 max-tab:pb-7 max-tab:gap-5">
+        <section className={`${CARD} [grid-area:mine]`} aria-label="On your list">
+          <h3 className={LABEL}>{item ? 'On your list' : watchlist[id] ? 'Saved for later' : 'Not on your list'}</h3>
+          {item && <p className="m-0 font-semibold">{STATUS_LABELS[item.status]} · {item.score ? `Your score ${item.score}/10` : 'Not scored'}</p>}
           {item && (onEdit
             ? <div className="row"><MalControls item={item} onEdit={onEdit} /></div>
             : <p className="muted">Log in with MyAnimeList to change status or score.</p>)}
           {item ? (
             <>
-              <h4 className="d-sub">Place in</h4>
-              <div className="d-tiers">
+              <h4 className={SUB}>Place in</h4>
+              <div className="flex flex-wrap gap-1.5 [&_button]:min-w-10 [&_button[style]]:shadow-[inset_0_-3px_0_var(--tier)]">
                 {[...list.tiers, { id: 'pool', name: 'Unranked' }].map((t) => (
                   <button key={t.id} disabled={t.locked} aria-current={here === t.id} className={here === t.id ? 'primary' : ''}
                     style={t.color && here !== t.id ? { '--tier': t.color } : undefined} onClick={() => { onMove([id], t.id); onClose(); }}>{t.name}</button>
@@ -191,24 +192,24 @@ export default function Details({ list, id: startId, watchlist, collections = []
           )}
         </section>
 
-        <div className="d-main">
-          <section className="d-section" aria-label="Synopsis">
-            <h3 className="d-label">Story</h3>
+        <div className="[grid-area:main] grid gap-7 min-w-0 [&>*+*]:border-t [&>*+*]:border-line [&>*+*]:pt-[26px]">
+          <section className={SECTION} aria-label="Synopsis">
+            <h3 className={LABEL}>Story</h3>
             {info.status === 'loading' && <p className="muted" role="status">Loading details…</p>}
             {info.status === 'error' && <p role="alert">{info.error} <button onClick={() => setAttempt((a) => a + 1)}>Retry</button></p>}
             {data && <Synopsis key={id} text={data.synopsis} />}
           </section>
-          {item?.status === 'watching' && <div className="d-section"><Tracker item={item} onEdit={onEdit} onFinished={onFinished} /></div>}
-          {item && item.status !== 'plan_to_watch' && <div className="d-section"><Timeline item={item} /></div>}
-          {!['MOVIE', 'MUSIC'].includes(show.format) && <div className="d-section"><EpisodeRatings key={id} id={id} item={item} /></div>}
+          {item?.status === 'watching' && <div className={SECTION}><Tracker item={item} onEdit={onEdit} onFinished={onFinished} /></div>}
+          {item && item.status !== 'plan_to_watch' && <div className={SECTION}><Timeline item={item} /></div>}
+          {!['MOVIE', 'MUSIC'].includes(show.format) && <div className={SECTION}><EpisodeRatings key={id} id={id} item={item} /></div>}
           <Cast credits={credits} />
         </div>
 
-        <aside className="d-info">
+        <aside className="[grid-area:info] grid gap-4">
           {facts.length > 0 && (
-            <section className="d-card" aria-label="Facts">
-              <h3 className="d-label">Details</h3>
-              <dl className="d-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <section className={CARD} aria-label="Facts">
+              <h3 className={LABEL}>Details</h3>
+              <dl className="grid gap-0 m-0 [&_div]:flex [&_div]:justify-between [&_div]:gap-4 [&_div]:py-[9px] [&_div]:border-b [&_div]:border-line [&_div:last-child]:border-b-0 [&_div:last-child]:pb-0 [&_div:first-child]:pt-0 [&_dt]:text-muted [&_dt]:text-[.88rem] [&_dd]:m-0 [&_dd]:font-semibold [&_dd]:text-[.92rem] [&_dd]:text-right">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
             </section>
           )}
           {data && show.format !== 'MUSIC' && (
@@ -216,28 +217,28 @@ export default function Details({ list, id: startId, watchlist, collections = []
           )}
           {onCollections && onList && <ListsCard lists={collections} id={id} onChange={onCollections} />}
           {data && (
-            <section className="d-card" aria-label="Where to watch">
-              <h3 className="d-label">Where to watch</h3>
+            <section className={CARD} aria-label="Where to watch">
+              <h3 className={LABEL}>Where to watch</h3>
               {data.watch?.length > 0
-                ? <ul className="plain d-where">{data.watch.map((w) => <li key={w.site}><a className="d-link" href={w.url} target="_blank" rel="noreferrer"><Icon name="play" /> {w.site} <Icon name="external" /></a></li>)}</ul>
+                ? <ul className="plain flex flex-wrap gap-2 mt-0 mb-1.5">{data.watch.map((w) => <li key={w.site}><a className={LINK} href={w.url} target="_blank" rel="noreferrer"><Icon name="play" /> {w.site} <Icon name="external" /></a></li>)}</ul>
                 : <p className="muted">No streaming service is listed for this show.</p>}
               {data.watch?.length > 0 && <p className="muted">From AniList. What is offered depends on your country.</p>}
             </section>
           )}
           <Staff credits={credits} />
           {tags.length > 0 && (
-            <section className="d-card" aria-label="Genres and themes">
-              <h3 className="d-label">Genres and themes</h3>
-              <div className="d-tags">{tags.map((g, i) => <span key={g} className={`tag${data && i >= data.genres.length ? ' theme' : ''}`}>{g}</span>)}</div>
+            <section className={CARD} aria-label="Genres and themes">
+              <h3 className={LABEL}>Genres and themes</h3>
+              <div className={TAGS}>{tags.map((g, i) => <span key={g} className={`tag${data && i >= data.genres.length ? ' theme' : ''}`}>{g}</span>)}</div>
             </section>
           )}
           {item && onSame && alternatives.length > 0 && (
-            <section className="d-card" aria-label="Alternative versions">
-              <h3 className="d-label">Alternative versions</h3>
-              <ul className="plain d-alt-list">
+            <section className={CARD} aria-label="Alternative versions">
+              <h3 className={LABEL}>Alternative versions</h3>
+              <ul className="plain grid gap-3 [&>li]:grid [&>li]:gap-1.5 [&>li]:justify-items-start">
                 {alternatives.map((r) => (
                   <li key={r.id}>
-                    <span className="d-rel-title">{r.title}</span>
+                    <span className="col-start-1 font-semibold truncate">{r.title}</span>
                     {list.items[r.id]
                       ? (
                         <>
@@ -252,14 +253,14 @@ export default function Details({ list, id: startId, watchlist, collections = []
             </section>
           )}
           {data?.relations.length > 0 && (
-            <section className="d-card" aria-label="Related">
-              <h3 className="d-label">Related</h3>
-              <ul className="plain d-related">
+            <section className={CARD} aria-label="Related">
+              <h3 className={LABEL}>Related</h3>
+              <ul className="plain grid gap-1.5">
                 {data.relations.map((r) => (
                   <li key={r.id}>
-                    <button className="d-rel" onClick={() => setTrail((t) => [...t, { id: r.id, title: r.title }])}>
-                      <span className="d-rel-type">{words(r.type)}</span>
-                      <span className="d-rel-title">{r.title}</span>
+                    <button className="w-full grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-2 text-left px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-accent [&_svg]:col-start-2 [&_svg]:row-[1/3] [&_svg]:self-center [&_svg]:size-[1em] [&_svg]:text-muted" onClick={() => setTrail((t) => [...t, { id: r.id, title: r.title }])}>
+                      <span className="text-[.72rem] font-bold tracking-[.04em] uppercase text-muted">{words(r.type)}</span>
+                      <span className="col-start-1 font-semibold truncate">{r.title}</span>
                       <Icon name="right" />
                     </button>
                   </li>
@@ -267,7 +268,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
               </ul>
             </section>
           )}
-          {data && <p className="muted d-credit">Details from AniList; MAL figures from MyAnimeList.</p>}
+          {data && <p className="muted text-[.78rem] m-0">Details from AniList; MAL figures from MyAnimeList.</p>}
         </aside>
       </div>
     </Dialog>

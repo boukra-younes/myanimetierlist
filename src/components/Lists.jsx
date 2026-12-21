@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CARD, LABEL, TAGS } from '../lib/ui.js';
 import { MAX_IN_LIST, MAX_LISTS, NAME_MAX, addToList, createList, deleteList, listsOf, removeFromList, renameList } from '../lib/collections.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
@@ -86,10 +87,10 @@ export function ListsCard({ lists, id, onChange }) {
   const here = new Set(listsOf(lists, id).map((l) => l.id));
   const toggle = (l) => onChange(here.has(l.id) ? removeFromList(lists, l.id, [id]) : addToList(lists, l.id, [id]));
   return (
-    <section className="d-card" aria-label="Your lists">
-      <h3 className="d-label">Your lists</h3>
+    <section className={CARD} aria-label="Your lists">
+      <h3 className={LABEL}>Your lists</h3>
       {lists.length > 0 && (
-        <div className="d-tags">
+        <div className={TAGS}>
           {lists.map((l) => (
             <button key={l.id} className="tag list-chip" aria-pressed={here.has(l.id)} disabled={!here.has(l.id) && l.ids.length >= MAX_IN_LIST} onClick={() => toggle(l)}>
               {here.has(l.id) && <Icon name="check" />} {l.name}

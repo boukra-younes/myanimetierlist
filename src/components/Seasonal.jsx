@@ -211,7 +211,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
                 {day.shows.map((s) => (
                   <li key={s.id} className={`flex gap-3 m-0 p-2.5 min-w-0 border border-line rounded-2xl ${has(s) || s.sequelTo ? 'bg-[color-mix(in_srgb,var(--tone)_18%,var(--surface))]' : 'bg-surface'}`}>
                     <button className="flex-none w-[72px] h-[102px] min-h-0 p-0 border-0 rounded-[10px] overflow-hidden [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full" onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}><Cover item={s} /></button>
-                    <div className="flex flex-col gap-0.5 min-w-0 flex-1 text-[.85rem] [&_time]:font-extrabold [&_time]:text-base [&_strong]:line-clamp-2">
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1 text-[.85rem] [&_time]:font-extrabold [&_time]:text-[1rem] [&_strong]:line-clamp-2">
                       <time dateTime={new Date(s.next.at).toISOString()}>{day.key === 7 ? `${new Date(s.next.at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}, ` : ''}{clock(s.next.at)}</time>
                       <strong title={s.title}>{s.title}</strong>
                       <span className="muted">Ep {s.next.episode} · {until(s.next.at)}</span>
