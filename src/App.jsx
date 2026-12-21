@@ -832,7 +832,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
       {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
-      {looking.length > 0 && <p className="looking" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
+      {looking.length > 0 && <p className="fixed left-1/2 -translate-x-1/2 bottom-4 z-30 m-0 py-2 px-4 w-max max-w-[92vw] text-[.85rem] bg-surface border border-accent rounded-full shadow-card max-tab:bottom-[calc(var(--tabbar)+10px)]" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}
           onConfirm={(rows) => {

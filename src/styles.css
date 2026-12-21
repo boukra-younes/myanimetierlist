@@ -93,12 +93,6 @@ button.pill { border: 0; }
 .thumb { display: block; width: 46px; height: 65px; flex: none; overflow: hidden; border-radius: 6px; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .thumb .nocover { font-size: .5rem; }
-.library { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 8px; }
-.entry { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 132px; }
-.entry.selected { outline: 2px solid var(--accent); }
-.entry label { display: flex; gap: 8px; align-items: center; }
-.entry .name { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.entry .row { margin: 6px 0 0; }
 .tag { border-radius: 6px; padding: 1px 8px; border: 1px solid var(--line); font-size: .8rem; font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .scroll { max-height: 40vh; overflow: auto; }
 :root { --st-watching: #338ced; --st-completed: #e76624; --st-on_hold: #00a888; --st-dropped: #d28e05; --st-plan_to_watch: #e24d8b; }
@@ -154,7 +148,7 @@ button.primary:not(:disabled):hover { filter: brightness(.92); }
 /* As tall as the buttons beside it: the control's own padding and border (4px a side) come off its buttons. */
 .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--glass); border: 1px solid var(--line); border-radius: 28px; }
 .segmented button { background: none; border-color: transparent; padding-block: 3px; }
-.panel, .entry { background: var(--glass); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.panel { background: var(--glass); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .panel { padding: 16px 18px; }
 .card, button.card { border-radius: 10px; padding: 0; }
 .card { border-color: color-mix(in srgb, var(--line) 70%, transparent); }
@@ -200,32 +194,8 @@ summary::marker { color: var(--muted); }
 @media (max-width: 860px) {
 }
 /* Library: poster grid or rows, status tabs, floating bulk bar. */
-.status-tabs .n { opacity: .65; font-weight: 500; }
-input.grow { flex: 1; min-width: 180px; }
-.filter-panel { gap: 12px; }
 .load-more { display: block; margin: 16px auto; }
 .group-name { margin: 20px 0 10px; }
-.library { gap: 14px; }
-.library.grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); }
-.library.rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 8px; }
-.library .entry { position: relative; margin: 0; padding: 0; overflow: hidden; border-top: 3px solid var(--tier); content-visibility: visible; }
-.library .cover { display: block; position: relative; width: 100%; aspect-ratio: 225 / 320; padding: 0; border: 0; border-radius: 0; overflow: hidden; }
-.library .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.library .cover .nocover { height: 100%; }
-.library .score { position: absolute; right: 6px; bottom: 6px; background: rgb(0 0 0 / .78); color: #fff; border-radius: var(--pill); padding: 0 8px; font-size: .75rem; }
-.library .pick { position: absolute; top: 8px; left: 8px; width: 20px; height: 20px; min-width: 0; min-height: 0; margin: 0; padding: 0; accent-color: var(--accent); cursor: pointer; }
-.library .info { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px 10px; min-width: 0; }
-.library .name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; font-size: .9rem; min-height: 2.6em; }
-.library .meta { font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.library .controls { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-.library .controls select { font-size: .75rem; padding: 3px 6px; min-width: 0; max-width: 100%; }
-.library .tier-pick { flex: 1; font-weight: 700; border-color: var(--tier); }
-.library.rows .entry { display: grid; grid-template-columns: 72px minmax(0, 1fr); border-top: 0; border-left: 3px solid var(--tier); }
-.library.rows .score { right: 3px; bottom: 3px; padding: 0 5px; font-size: .65rem; }
-.library.rows .name { min-height: 0; }
-.library.rows .tier-pick { flex: 0 0 auto; }
-.bulk { position: sticky; bottom: 10px; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; padding: 12px 16px; background: color-mix(in srgb, var(--surface) 96%, transparent); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-@media (max-width: 860px) { .bulk { bottom: calc(78px + env(safe-area-inset-bottom)); } .bulk select, .bulk button { font-size: .8rem; padding: 4px 10px; } }
 /* Messages appear at the top so they never cover the docked tray or the selection bar. */
 /* For you: spotlight, shelves, mood filters. */
 .notice { margin: 0 0 12px; }
@@ -273,8 +243,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 /* Seven labels share the bar: no side padding or gaps, so the longest words fit even at 320px. */
 @media (max-width: 860px) { nav { gap: 0; padding-inline: 3px; } nav button { padding-inline: 0; letter-spacing: -.02em; overflow: visible; text-overflow: clip; } nav button .ic svg { width: 18px; height: 18px; } }
 @media (max-width: 400px) { nav button { font-size: .52rem; } }
-.looking { position: fixed; left: 50%; transform: translateX(-50%); bottom: 16px; z-index: 30; margin: 0; padding: 8px 16px; width: max-content; max-width: 92vw; font-size: .85rem; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--pill); box-shadow: var(--shadow); }
-@media (max-width: 860px) { .looking { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 
 .rec-cover .story { position: absolute; left: 8px; bottom: 8px; border-radius: var(--pill); padding: 1px 10px; font-size: .7rem; font-weight: 700; background: rgb(0 0 0 / .78); color: #fff; }
 .rec-cover .story.side { background: #d28e05; color: #17171a; }
@@ -303,35 +271,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 }
 
 /* Library cards: the shared card frame, plus what matters when managing a collection. */
-.library .entry { container-type: inline-size; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-top: 4px solid var(--tier); border-radius: 18px; box-shadow: 0 4px 16px rgb(0 0 0 / .08); transition: transform var(--fast), box-shadow var(--fast); }
-.library.grid .entry:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
-.library .entry.selected { outline: 3px solid var(--accent); outline-offset: 0; }
-.library .tier-badge { position: absolute; left: 6px; bottom: 6px; max-width: 70%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: var(--pill); padding: 1px 10px; font-size: .72rem; font-weight: 800; background: var(--tier); color: #17171a; }
-.library .tier-badge.none { background: rgb(0 0 0 / .72); color: #fff; font-weight: 600; }
-.library .pick { appearance: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: rgb(0 0 0 / .5); box-shadow: 0 1px 6px rgb(0 0 0 / .4); display: grid; place-items: center; }
-.library .pick:checked { background: var(--accent); }
-.library .pick:checked::after { content: ''; width: 6px; height: 11px; margin-top: -2px; border: solid #fff; border-width: 0 3px 3px 0; transform: rotate(45deg); }
-.library .info { flex: 1; gap: 5px; padding: 10px 10px 12px; }
-.library .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: auto; padding-top: 4px; }
-.library .controls > * { width: 100%; min-width: 0; min-height: 32px; font-size: .75rem; padding: 3px 8px; }
-.library .controls > .tier-pick, .library .controls > .tag { grid-column: 1 / -1; }
-.library .controls > .tag { display: grid; place-items: center; }
-@container (max-width: 190px) { .library.grid .controls { grid-template-columns: minmax(0, 1fr); } }
-.library.rows .entry { display: grid; grid-template-columns: 84px minmax(0, 1fr); border-top: 1px solid var(--line); border-left: 4px solid var(--tier); }
-.library.rows .tier-badge, .library.rows .score { display: none; }
-.library.rows .pick { width: 22px; height: 22px; top: 6px; left: 6px; }
-.library.rows .controls { display: flex; flex-wrap: wrap; }
-.library.rows .controls > * { width: auto; }
-.library.grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 196px), 1fr)); }
-.library.grid .controls { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
-.library.grid .controls > select { padding-left: 6px; padding-right: 2px; }
-.library.rows .cover { height: 100%; aspect-ratio: auto; min-height: 104px; }
-@container (max-width: 190px) { .library.grid .controls { grid-template-columns: minmax(0, 1fr); } }
 /* The tier shows inside the card: a soft wash behind the details and a medallion on the cover. No coloured edges. */
-.library .entry, .library.rows .entry { border: 1px solid var(--line); }
-.library .info { background: linear-gradient(180deg, color-mix(in srgb, var(--tier) 22%, var(--surface)), var(--surface) 75%); }
-.library .tier-badge:not(.none) { left: 8px; bottom: 8px; min-width: 34px; height: 34px; display: grid; place-items: center; padding: 0 10px; border-radius: 11px; font-size: 1rem; box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 4px 12px rgb(0 0 0 / .35); }
-.library .controls .tier-pick { border: 1px solid transparent; background-color: color-mix(in srgb, var(--tier) 28%, var(--surface)); font-weight: 800; }
 .rec-tools a { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / .65); color: #fff; font-size: .75rem; text-decoration: none; }
 .rec-tools a:hover { background: var(--accent); }
 .shows a.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); font-weight: 700; text-decoration: none; color: inherit; }
@@ -360,7 +300,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .score-chip { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
 .series-entry .cover .parts-count { position: absolute; top: 6px; left: 6px; display: inline-flex; align-items: center; gap: 3px; font-size: .75rem; font-weight: 600; background: var(--brand); color: var(--on-brand); border-radius: var(--pill); padding: 1px 8px; }
 .series-entry .cover .parts-count svg { width: .85em; height: .85em; }
-.series-entry .progress-line { font-size: .8rem; }
 
 /* ---- currently watching ---- */
 .watching h2 .muted { font-size: .9rem; font-weight: 500; }
@@ -457,11 +396,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 560px) { .alt-list li { grid-template-columns: minmax(0, 1fr); } .alt-join { display: none; } .alt-action { justify-content: flex-start; } }
 
 /* A small remove button in the corner of a Library card. */
-.library .entry-remove { position: absolute; top: 8px; right: 8px; z-index: 2; display: grid; place-items: center; width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; box-shadow: 0 1px 6px rgb(0 0 0 / .4); }
-.library .entry-remove:not(:disabled):hover, .library .entry-remove:focus-visible { background: var(--danger, #c62828); }
-.library .entry-remove:disabled { opacity: .45; }
-.library .entry-remove svg { width: 12px; height: 12px; }
-.library.rows .entry-remove { top: 6px; right: auto; left: 40px; }
 
 /* parts badge on the cover of a show being watched */
 .watch-cover { position: relative; }
@@ -549,8 +483,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   /* Tab bar: flush with the screen edge, icon in a pill when selected. */
 
   /* Things that float above the content sit above the tab bar. */
-  .bulk { bottom: calc(var(--tabbar) + 8px); }
-  .looking { bottom: calc(var(--tabbar) + 10px); }
 
   /* Dialogs rise from the bottom as sheets; full-screen ones (details, settings) stay full screen. */
   .dlg:not(.full) { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; border-radius: 26px 26px 0 0; border-inline: 0; border-bottom: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom); animation: sheet-up 280ms var(--ease); }
@@ -746,23 +678,9 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 }
 @media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } .ongoing::before { animation: none; opacity: 0; } }
 /* In the Library the corner holds the select box: the mark sits just beside it (below it in narrow rows). */
-.library .cover .ongoing { top: 14px; left: 44px; }
-.library .cover .ongoing:hover { top: 11px; }
-.library.rows .cover .ongoing, .library.rows .cover .ongoing:hover { top: 44px; left: 14px; }
 
-/* Library: the search bar floats under the top bar while scrolling, and settles back in place at the top. */
-.lib-mark { display: block; height: 0; scroll-margin-top: 80px; }
-.lib-search {
-  position: sticky; top: 72px; z-index: 3; flex-wrap: nowrap; margin-inline: -8px; padding: 6px 8px; border: 1px solid transparent; border-radius: 24px;
-  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), border-color 180ms var(--ease);
-}
-.lib-search.stuck { background: var(--glass); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-color: var(--line); box-shadow: var(--shadow); }
-.lib-search + .row { margin-top: 0; }
 @media (max-width: 860px) {
-  .lib-search { top: calc(env(safe-area-inset-top) + 57px); z-index: 2; margin-inline: -6px; padding: 5px 6px; }
-  .lib-mark { scroll-margin-top: calc(env(safe-area-inset-top) + 64px); }
 }
-@media (prefers-reduced-motion: reduce) { .lib-search { transition: none; } }
 
 /* Statistics: Year in review */
 
@@ -771,28 +689,11 @@ main { --gap: 14px; }
 
 /* Editor: counts on the left, actions on the right; on phones the actions scroll sideways in one line. */
 @media (max-width: 860px) {
-  .lib-controls, .status-tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding: 2px 12px 4px; scrollbar-width: none; justify-content: flex-start; width: calc(100% + 24px); }
-  .lib-controls::-webkit-scrollbar, .status-tabs::-webkit-scrollbar { display: none; }
-  .lib-controls > *, .status-tabs > * { flex: none; }
-  .lib-controls select { max-width: 170px; }
   /* The unranked tray keeps one row of cards; it scrolls inside, so the tiers stay in view. */
 }
 
 /* Library: more posters per row, and a shorter card under each. */
-.library.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-.library.grid .info { justify-content: flex-start; }
-.library.grid .info { padding: 8px; gap: 4px; }
-.library.grid .name { font-size: .85rem; }
-.library.grid .meta { font-size: .72rem; }
-.library .summary { gap: 6px; }
-.library .summary button, .row.summary button { padding: 5px 12px; font-size: .82rem; min-height: 32px; }
 @media (max-width: 860px) {
-  .library.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .library.grid .meta { display: none; }
-  .library.grid .controls { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .library.grid .controls select, .library.grid .controls button { font-size: .72rem; padding: 3px 4px; min-height: 28px; }
-  .library .entry { border-radius: 12px; }
-  .library .pick { transform: scale(.85); transform-origin: top left; }
 }
 
 /* Statistics: cards fill the gaps left by shorter ones. */
@@ -809,5 +710,4 @@ main { --gap: 14px; }
 }
 /* With a mouse there is no swipe: those rows wrap instead. */
 @media (max-width: 860px) and (pointer: fine) {
-  .lib-controls, .status-tabs { flex-wrap: wrap; overflow: visible; width: auto; margin-inline: 0; padding-inline: 0; }
 }

@@ -28,24 +28,42 @@ function useColumns(probe, view) {
   }, [probe, view]);
   return cols;
 }
+// A show in the Library: a poster card, or a row. The list (LIB) says which, with data-view.
+const SCROLL = "max-tab:flex-nowrap max-tab:overflow-x-auto max-tab:-mx-3 max-tab:px-3 max-tab:pt-0.5 max-tab:pb-1 max-tab:[scrollbar-width:none] max-tab:[&::-webkit-scrollbar]:hidden max-tab:justify-start max-tab:w-[calc(100%+24px)] max-tab:[&>*]:flex-none max-tab:pointer-fine:flex-wrap max-tab:pointer-fine:overflow-visible max-tab:pointer-fine:w-auto max-tab:pointer-fine:mx-0 max-tab:pointer-fine:px-0";
+const LIB = "group/lib list-none p-0 grid data-[view=grid]:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] data-[view=grid]:gap-3 data-[view=grid]:max-tab:grid-cols-3 data-[view=grid]:max-tab:gap-2 data-[view=rows]:grid-cols-[repeat(auto-fill,minmax(min(100%,420px),1fr))] data-[view=rows]:gap-2";
+const ENTRY = "entry relative m-0 p-0 overflow-hidden min-w-0 [content-visibility:visible] @container flex flex-col bg-surface border border-line rounded-[18px] max-tab:rounded-xl shadow-[0_4px_16px_rgb(0_0_0/.08)] [transition:transform_var(--fast),box-shadow_var(--fast)] group-data-[view=grid]/lib:hover:[transform:translateY(-3px)] group-data-[view=grid]/lib:hover:shadow-card group-data-[view=rows]/lib:grid group-data-[view=rows]/lib:grid-cols-[84px_minmax(0,1fr)]";
+const SELECTED = "outline-3 outline-accent outline-offset-0";
+const COVER = "cover block relative w-full aspect-[225/320] p-0 border-0 rounded-none overflow-hidden [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full [&_.ongoing]:top-3.5 [&_.ongoing]:left-11 [&_.ongoing:hover]:top-[11px] group-data-[view=rows]/lib:h-full group-data-[view=rows]/lib:aspect-auto group-data-[view=rows]/lib:min-h-[104px] group-data-[view=rows]/lib:[&_.ongoing]:top-11 group-data-[view=rows]/lib:[&_.ongoing]:left-3.5 group-data-[view=rows]/lib:[&_.ongoing:hover]:top-11";
+const SCORE = "score absolute right-1.5 bottom-1.5 bg-[rgb(0_0_0/.78)] text-white rounded-full px-2 text-[.75rem] group-data-[view=rows]/lib:hidden";
+const BADGE = "absolute max-w-[70%] overflow-hidden whitespace-nowrap text-ellipsis";
+const BADGE_ON = "left-2 bottom-2 min-w-[34px] h-[34px] grid place-items-center py-0 px-2.5 rounded-[11px] text-[1rem] font-extrabold text-[#17171a] bg-(--tier) shadow-[inset_0_1px_0_rgb(255_255_255/.55),0_4px_12px_rgb(0_0_0/.35)]";
+const BADGE_OFF = "left-1.5 bottom-1.5 rounded-full py-px px-2.5 text-[.72rem] bg-[rgb(0_0_0/.72)] text-white font-semibold group-data-[view=rows]/lib:hidden";
+const REMOVE = "entry-remove absolute top-2 right-2 z-2 grid place-items-center size-[26px] min-w-0 min-h-0 p-0 border-2 border-white enabled:hover:border-muted rounded-full bg-[rgb(0_0_0/.5)] text-white shadow-[0_1px_6px_rgb(0_0_0/.4)] enabled:hover:bg-danger focus-visible:bg-danger disabled:opacity-45 [&_svg]:size-3 group-data-[view=rows]/lib:top-1.5 group-data-[view=rows]/lib:right-auto group-data-[view=rows]/lib:left-10";
+const PICK = "pick absolute top-2 left-2 m-0 p-0 min-w-0 min-h-0 appearance-none size-[26px] rounded-full border-2 border-white bg-[rgb(0_0_0/.5)] shadow-[0_1px_6px_rgb(0_0_0/.4)] grid place-items-center accent-accent cursor-pointer checked:bg-accent checked:after:content-[''] checked:after:w-1.5 checked:after:h-[11px] checked:after:-mt-0.5 checked:after:border-solid checked:after:border-white checked:after:border-t-0 checked:after:border-l-0 checked:after:border-r-3 checked:after:border-b-3 checked:after:rotate-45 max-tab:scale-85 max-tab:origin-top-left group-data-[view=rows]/lib:size-[22px] group-data-[view=rows]/lib:top-1.5 group-data-[view=rows]/lib:left-1.5";
+const INFO = "info flex flex-col flex-1 min-w-0 bg-[linear-gradient(180deg,color-mix(in_srgb,var(--tier)_22%,var(--surface)),var(--surface)_75%)] group-data-[view=grid]/lib:justify-start group-data-[view=grid]/lib:p-2 group-data-[view=grid]/lib:gap-1 group-data-[view=rows]/lib:gap-[5px] group-data-[view=rows]/lib:pt-2.5 group-data-[view=rows]/lib:px-2.5 group-data-[view=rows]/lib:pb-3";
+const NAME = "[display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical] overflow-hidden leading-[1.3] min-w-0 group-data-[view=grid]/lib:text-[.85rem] group-data-[view=grid]/lib:min-h-[2.6em] group-data-[view=rows]/lib:text-[.9rem]";
+const META = "meta muted whitespace-nowrap overflow-hidden text-ellipsis group-data-[view=grid]/lib:text-[.72rem] group-data-[view=grid]/lib:max-tab:hidden"
+const META_ROWS = "group-data-[view=rows]/lib:text-[.75rem]";
+const SERIES_ROWS = "group-data-[view=rows]/lib:text-[.8rem]";;
+const CONTROLS = "grid gap-1.5 mt-auto pt-1 [&>*]:w-full [&>*]:min-w-0 [&>*]:min-h-8 [&>*]:text-[.75rem] [&>*]:py-[3px] [&>:not(select)]:px-2 [&_select]:px-1.5 [&_select]:max-w-full [&>.tier-pick]:col-span-full [&>.tag]:col-span-full [&>.tag]:grid [&>.tag]:place-items-center [&_.tier-pick]:font-extrabold [&_.tier-pick]:border [&_.tier-pick]:border-transparent [&_.tier-pick]:bg-[color-mix(in_srgb,var(--tier)_28%,var(--surface))] group-data-[view=grid]/lib:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] group-data-[view=grid]/lib:@max-[190px]:grid-cols-1 group-data-[view=grid]/lib:[&>select]:pl-1.5 group-data-[view=grid]/lib:[&>select]:pr-0.5 group-data-[view=grid]/lib:max-tab:grid-cols-1 group-data-[view=grid]/lib:max-tab:gap-1 group-data-[view=grid]/lib:max-tab:[&_:is(select,button)]:text-[.72rem] group-data-[view=grid]/lib:max-tab:[&_:is(select,button)]:py-[3px] group-data-[view=grid]/lib:max-tab:[&_:is(select,button)]:px-1 group-data-[view=grid]/lib:max-tab:[&_:is(select,button)]:min-h-7 group-data-[view=grid]/lib:max-tab:[&>select]:pl-1 group-data-[view=grid]/lib:max-tab:[&>select]:pr-1 group-data-[view=rows]/lib:flex group-data-[view=rows]/lib:flex-wrap group-data-[view=rows]/lib:[&>*]:w-auto group-data-[view=rows]/lib:[&_.tier-pick]:flex-none";
 const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
 const fetching = new Set(); // lists whose details are being loaded
 
 const Entry = memo(function Entry({ item, checked, tierId, tierColor, tiers, onToggle, onMove, onDetails, onEdit, onAdd, onLater, onRemove }) {
   const locked = tiers.find((t) => t.id === tierId)?.locked;
   return (
-    <li className={`entry${checked ? ' selected' : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
-      <button className="cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
+    <li className={`${ENTRY}${checked ? ` selected ${SELECTED}` : ''}`} style={{ '--tier': tierColor ?? 'var(--line)' }}>
+      <button className={COVER} onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
-        {item.score > 0 && <span className="score"><Icon name="star" /> {item.score}</span>}
-        <span className={`tier-badge${tierColor ? '' : ' none'}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
+        {item.score > 0 && <span className={SCORE}><Icon name="star" /> {item.score}</span>}
+        <span className={`${BADGE} ${tierColor ? BADGE_ON : BADGE_OFF}`}>{item.planned ? 'Plan to Watch' : tiers.find((t) => t.id === tierId)?.name}</span>
       </button>
- {item.planned && <button className="entry-remove" disabled={!!locked} title={locked ? 'Unlock its tier first' : 'Remove from your list'} aria-label={`Remove ${item.title} from your list`} onClick={() => onRemove(item)}><Icon name="x" /></button>}
-      <input type="checkbox" className="pick" checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
-      <div className="info">
-        <strong className="name" title={item.title}>{item.title}</strong>
-        <span className="muted meta">{[item.year, words(item.format), item.studio].filter(Boolean).join(' · ') || STATUS_LABELS[item.status]}</span>
-        <div className="controls">
+ {item.planned && <button className={REMOVE} disabled={!!locked} title={locked ? 'Unlock its tier first' : 'Remove from your list'} aria-label={`Remove ${item.title} from your list`} onClick={() => onRemove(item)}><Icon name="x" /></button>}
+      <input type="checkbox" className={PICK} checked={checked} onClick={(e) => onToggle(item.id, e.shiftKey)} onChange={() => {}} aria-label={`Select ${item.title}`} />
+      <div className={INFO}>
+        <strong className={NAME} title={item.title}>{item.title}</strong>
+        <span className={`${META} ${META_ROWS}`}>{[item.year, words(item.format), item.studio].filter(Boolean).join(' · ') || STATUS_LABELS[item.status]}</span>
+        <div className={CONTROLS}>
           {item.planned ? (
             <>
               <SeenIt onPick={(status) => onAdd({ id: item.id, title: item.title, img: item.img, format: item.format, year: item.year, en: true }, status)} />
@@ -71,16 +89,16 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   const score = seriesScore(watched, series, (id) => items[id].score, same);
   const tier = tierOf.get(lead.id);
   return (
-    <li className="entry series-entry" style={{ '--tier': tier?.color ?? 'var(--line)' }}>
-      <button className="cover" onClick={() => onOpen(lead.id)} aria-label={`All parts of ${lead.title}`}>
+    <li className={`${ENTRY} series-entry`} style={{ '--tier': tier?.color ?? 'var(--line)' }}>
+      <button className={COVER} onClick={() => onOpen(lead.id)} aria-label={`All parts of ${lead.title}`}>
         <Cover item={lead} />
         <span className="parts-count"><Icon name="cards" /> {members.length}</span>
-        {score > 0 && <span className="score"><Icon name="star" /> {score}</span>}
+        {score > 0 && <span className={SCORE}><Icon name="star" /> {score}</span>}
       </button>
-      <div className="info">
-        <strong className="name" title={lead.title}>{lead.title}</strong>
-        <span className="muted meta progress-line">{[watched.length && `${watched.length} watched`, members.length - watched.length && `${members.length - watched.length} planned`].filter(Boolean).join(' · ')}</span>
-        <div className="controls"><button onClick={() => onOpen(lead.id)}>See all parts</button></div>
+      <div className={INFO}>
+        <strong className={NAME} title={lead.title}>{lead.title}</strong>
+        <span className={`${META} ${SERIES_ROWS}`}>{[watched.length && `${watched.length} watched`, members.length - watched.length && `${members.length - watched.length} planned`].filter(Boolean).join(' · ')}</span>
+        <div className={CONTROLS}><button onClick={() => onOpen(lead.id)}>See all parts</button></div>
       </div>
     </li>
   );
@@ -249,21 +267,21 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     <>
       <h1>Library</h1>
       {top}
-      <div className="row status-tabs" role="group" aria-label="Status">
+      <div className={`row status-tabs ${SCROLL} [&_.n]:opacity-65 [&_.n]:font-medium`} role="group" aria-label="Status">
         {[['', 'All', all.length], ...STATUSES.map((s) => [s, STATUS_LABELS[s], statusCount(s)])].filter(([s, , n]) => !s || n).map(([s, label, n]) => (
           <button key={s} aria-pressed={filters.status === s} className={filters.status === s ? 'primary' : ''} onClick={() => setFilters((f) => ({ ...f, status: s }))}>{label} <span className="n">{n}</span></button>
         ))}
       </div>
-      <span className="lib-mark" ref={markRef} aria-hidden="true" />
-      <div className={`row lib-search${stuck ? ' stuck' : ''}`}>
-        <input ref={searchRef} type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
+      <span className="block h-0 scroll-mt-20 max-tab:scroll-mt-[calc(env(safe-area-inset-top)+64px)]" ref={markRef} aria-hidden="true" />
+      <div className={`row lib-search sticky top-[72px] z-3 flex-nowrap -mx-2 py-1.5 px-2 border rounded-3xl transition-[background-color,box-shadow,border-color] duration-180 ease-(--ease) motion-reduce:transition-none max-tab:top-[calc(env(safe-area-inset-top)+57px)] max-tab:z-2 max-tab:-mx-1.5 max-tab:py-[5px] max-tab:px-1.5 ${stuck ? 'stuck bg-glass backdrop-blur-[18px] border-line shadow-card' : 'border-transparent'}`}>
+        <input ref={searchRef} type="search" className="flex-1 min-w-[180px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
         <button aria-expanded={showFilters} onClick={() => {
           // Filters open below the controls: from far down the list, go back up to them.
           if (!showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           setShowFilters((v) => !v);
         }}>Filters{active.length ? ` (${active.length})` : ''}</button>
       </div>
-      <div className="row lib-controls">
+      <div className={`row lib-controls mt-0 ${SCROLL} max-tab:[&_select]:max-w-[170px]`}>
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
         <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
@@ -273,7 +291,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
         </span>
       </div>
       {showFilters && (
-        <div className="row panel filter-panel">
+        <div className="row panel filter-panel gap-3">
           {select('score', 'Score', [...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])])}
           {select('genre', 'Genre', genres.map((g) => [g, g]))}
           {select('year', 'Year', years.map((y) => [String(y), String(y)]))}
@@ -292,7 +310,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
         </div>
       )}
 
-      <div className="row summary">
+      <div className="row [&_button]:py-[5px] [&_button]:px-3 [&_button]:text-[.82rem] [&_button]:min-h-8">
         <span className="muted" role="status">{shown.length} of {all.length} anime match{scored.length > 0 && ` · mean score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
         {progress ? <span className="muted" role="status">{progress}</span> : missing.length > 0 && <button onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
         <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all</button>
@@ -304,7 +322,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
 
       {/* Only the rows near the screen are drawn (TanStack Virtual); the probe tells how many shows fit across. */}
-      <ul ref={probe} className={`library ${view} !m-0 !h-0 overflow-hidden`} aria-hidden="true" />
+      <ul ref={probe} data-view={view} className={`library ${LIB} !m-0 !h-0 overflow-hidden`} aria-hidden="true" />
       <div ref={listRef} className="relative" style={{ height: virtual.getTotalSize() }}>
         {virtual.getVirtualItems().map((v) => {
           const row = rows[v.index];
@@ -312,7 +330,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
             <div key={v.key} data-index={v.index} ref={virtual.measureElement} className="absolute inset-x-0 top-0 pb-3"
               style={{ transform: `translateY(${v.start - virtual.options.scrollMargin}px)` }}>
               {row.head ? <h2 className="group-name">{row.head} <span className="muted">{row.count}</span></h2> : (
-                <ul className={`library ${view} !m-0`}>
+                <ul data-view={view} className={`library ${LIB} !m-0`}>
                   {row.entries.map(({ item, members }) => {
                     if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} same={list.same} series={series} tierOf={tierOf} onOpen={onSeries} />;
                     const tier = tierOf.get(item.id);
@@ -326,7 +344,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       </div>
 
       {selected.length > 0 && (
-        <div className="bulk" role="group" aria-label="Selected anime">
+        <div className="sticky bottom-2.5 z-3 flex flex-wrap gap-2 items-center my-3 py-3 px-4 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] border border-line rounded-card shadow-card max-tab:bottom-[calc(var(--tabbar)+8px)] max-tab:[&_:is(select,button)]:text-[.8rem] max-tab:[&_:is(select,button)]:py-1 max-tab:[&_:is(select,button)]:px-2.5" role="group" aria-label="Selected anime">
           <strong role="status">{selected.length} selected{hidden > 0 ? ` (${hidden} hidden by filters)` : ''}</strong>
           <select value="" aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: onBoard, to: e.target.value })}>
             <option value="" disabled>Move to tier…</option>
