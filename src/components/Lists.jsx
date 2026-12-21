@@ -38,7 +38,7 @@ export function AddToList({ lists, ids, onChange, onClose, notify }) {
   return (
     <Dialog title={`Add ${ids.length} to a list`} onClose={onClose}>
       {lists.length > 0 && (
-        <ul className="plain list-choices" aria-label="Your lists">
+        <ul className="plain grid gap-1.5 mt-0 mb-3 [&_button]:flex [&_button]:justify-between [&_button]:items-center [&_button]:gap-3 [&_button]:w-full [&_button]:text-left" aria-label="Your lists">
           {lists.map((l) => <li key={l.id}><button onClick={() => put(l.id)}><span>{l.name}</span><span className="muted">{l.ids.length} {l.ids.length === 1 ? 'show' : 'shows'}</span></button></li>)}
         </ul>
       )}
@@ -54,12 +54,12 @@ export function ManageLists({ lists, onChange, onShow, onClose }) {
   const save = () => { onChange(renameList(lists, editing, draft)); setEditing(null); };
   return (
     <Dialog title="Your lists" onClose={onClose}>
-      <ul className="plain list-manage">
+      <ul className="plain grid gap-1.5 mt-0 mb-3">
         {lists.map((l) => (
           <li key={l.id} className="row">
             {editing === l.id
               ? (
-                <form className="row grow" onSubmit={(e) => { e.preventDefault(); save(); }}>
+                <form className="row flex-auto justify-start text-left" onSubmit={(e) => { e.preventDefault(); save(); }}>
                   <input value={draft} maxLength={NAME_MAX} autoFocus onChange={(e) => setDraft(e.target.value)} aria-label={`New name for ${l.name}`} />
                   <button className="primary" disabled={!draft.trim()}>Save</button>
                   <button type="button" onClick={() => setEditing(null)}>Cancel</button>
@@ -67,7 +67,7 @@ export function ManageLists({ lists, onChange, onShow, onClose }) {
               )
               : (
                 <>
-                  <button className="link grow" onClick={() => { onShow(l.id); onClose(); }}>{l.name} <span className="muted">· {l.ids.length}</span></button>
+                  <button className="link flex-auto justify-start text-left" onClick={() => { onShow(l.id); onClose(); }}>{l.name} <span className="muted">· {l.ids.length}</span></button>
                   <button onClick={() => { setEditing(l.id); setDraft(l.name); }} aria-label={`Rename ${l.name}`}>Rename</button>
                   <button className="danger" onClick={() => onChange(deleteList(lists, l.id))} aria-label={`Delete ${l.name}`}><Icon name="x" /> Delete</button>
                 </>
@@ -92,7 +92,7 @@ export function ListsCard({ lists, id, onChange }) {
       {lists.length > 0 && (
         <div className={TAGS}>
           {lists.map((l) => (
-            <button key={l.id} className="tag list-chip" aria-pressed={here.has(l.id)} disabled={!here.has(l.id) && l.ids.length >= MAX_IN_LIST} onClick={() => toggle(l)}>
+            <button key={l.id} className="tag inline-flex items-center gap-1.5 cursor-pointer aria-pressed:bg-accent aria-pressed:border-accent aria-pressed:text-white" aria-pressed={here.has(l.id)} disabled={!here.has(l.id) && l.ids.length >= MAX_IN_LIST} onClick={() => toggle(l)}>
               {here.has(l.id) && <Icon name="check" />} {l.name}
             </button>
           ))}

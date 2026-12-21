@@ -9,6 +9,8 @@ import Icon from './Icon.jsx';
 const FORMATS = { TV: 'TV series', TV_SHORT: 'Short', MOVIE: 'Movie', ONA: 'ONA', OVA: 'OVA', SPECIAL: 'Special' };
 
 /** The story of a franchise in the order to watch it, with where each part stands on the person's list. */
+const ROW = 'grid grid-cols-[1.6em_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 [&_.tag]:col-start-3 [&_.tag]:row-span-2 [&_.tag]:row-start-1 [&_.tag]:self-center';
+
 export default function WatchOrder({ root, list, watchlist, onOpen }) {
   const [state, setState] = useState({ status: 'idle' });
   const load = () => {
@@ -37,12 +39,12 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
   const { main, extras, upcoming } = state.found;
   const story = [root, ...main].sort((a, b) => (a.year || 9999) - (b.year || 9999));
   const row = (s, i, mark) => (
-    <li key={s.id} className={`wo-row${s.id === root.id ? ' here' : ''}`}>
-      <span className="wo-n" aria-hidden="true">{mark ?? i + 1}</span>
+    <li key={s.id} className={`${ROW}${s.id === root.id ? ' [&_.wo-title]:text-accent' : ''}`}>
+      <span className="row-span-2 text-muted font-bold text-right" aria-hidden="true">{mark ?? i + 1}</span>
       {s.id === root.id
-        ? <span className="wo-title">{s.title} <span className="muted">(this show)</span></span>
-        : <button className="link wo-title" onClick={() => onOpen(s)}>{s.title}</button>}
-      <span className="muted wo-meta">{[FORMATS[s.format] ?? words(s.format), s.year].filter(Boolean).join(' · ')}</span>
+        ? <span className="wo-title text-left justify-self-start font-semibold">{s.title} <span className="muted">(this show)</span></span>
+        : <button className="link wo-title text-left justify-self-start font-semibold" onClick={() => onOpen(s)}>{s.title}</button>}
+      <span className="muted col-start-2 text-[.82rem]">{[FORMATS[s.format] ?? words(s.format), s.year].filter(Boolean).join(' · ')}</span>
       {stand(s.id) && <span className="tag">{stand(s.id)}</span>}
     </li>
   );
@@ -51,22 +53,22 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
     <section className={CARD} aria-label="Watch order">
       <h3 className={LABEL}>Watch order</h3>
       <p className="muted">{story.length === 1 ? 'This story has no other seasons or movies.' : `${story.length} parts in story order · ${watchedCount} on your list as started or finished.`}</p>
-      <ol className="plain wo-list">{story.map((s, i) => row(s, i))}</ol>
+      <ol className="plain grid gap-2 mt-2 mx-0 mb-0">{story.map((s, i) => row(s, i))}</ol>
       {upcoming.length > 0 && (
         <>
           <h4 className={SUB}>Coming next</h4>
-          <ul className="plain wo-list">{upcoming.map((s) => row(s, 0, '·'))}</ul>
+          <ul className="plain grid gap-2 mt-2 mx-0 mb-0">{upcoming.map((s) => row(s, 0, '·'))}</ul>
         </>
       )}
       {extras.length > 0 && (
         <>
           <h4 className={SUB}>Optional extras</h4>
-          <ul className="plain wo-list">
+          <ul className="plain grid gap-2 mt-2 mx-0 mb-0">
             {extras.map(({ show, kind }) => (
-              <li key={show.id} className="wo-row">
-                <span className="wo-n" aria-hidden="true">·</span>
-                <button className="link wo-title" onClick={() => onOpen(show)}>{show.title}</button>
-                <span className="muted wo-meta">{[kind, FORMATS[show.format] ?? words(show.format), show.year].filter(Boolean).join(' · ')}</span>
+              <li key={show.id} className={ROW}>
+                <span className="row-span-2 text-muted font-bold text-right" aria-hidden="true">·</span>
+                <button className="link wo-title text-left justify-self-start font-semibold" onClick={() => onOpen(show)}>{show.title}</button>
+                <span className="muted col-start-2 text-[.82rem]">{[kind, FORMATS[show.format] ?? words(show.format), show.year].filter(Boolean).join(' · ')}</span>
                 {stand(show.id) && <span className="tag">{stand(show.id)}</span>}
               </li>
             ))}
