@@ -84,19 +84,19 @@ test('guess the anime: synopsis rounds score points', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /^\d+ points$/ })).toBeVisible();
 });
 
-test('episode duel: pick the episode MyAnimeList rated higher', async ({ page }) => {
+test('episode duel: pick the episode IMDb rated higher', async ({ page }) => {
   await seed(page, workspace(3, { pooled: 0 }));
-  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: { malId: Number(new URL(r.request().url()).searchParams.get('id')), entries: [Number(new URL(r.request().url()).searchParams.get('id'))], anilist: {} } }));
-  await page.route('https://api.jikan.moe/**', (r) => r.fulfill({ json: r.request().url().includes('/episodes')
-    ? { data: [{ mal_id: 1, title: 'Pilot', score: 3.55 }, { mal_id: 2, title: 'Twist', score: 4.7 }], pagination: { has_next_page: false } }
-    : { data: { title: 'Show', score: 8.12 } } }));
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
+    found: true, imdb: 'tt1', season: 1, title: 'Show', updatedAt: '2026-12-14T06:00:00Z',
+    episodes: [[1, 1, 7.1, 900, 'Pilot', 'tt11'], [1, 2, 9.4, 800, 'Twist', 'tt12']],
+  } }));
   await page.goto('/');
   await open(page, 'Episode duel');
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Pick Season 1, episode 2' }).click();
   await expect(page.getByText('Right.')).toBeVisible();
-  await expect(page.getByText('9.4/10 on MyAnimeList')).toBeVisible();
-  await expect(page.getByText(/Episode scores from MyAnimeList episode polls/)).toBeVisible();
+  await expect(page.getByText('9.4 on IMDb')).toBeVisible();
+  await expect(page.getByText(/Information courtesy of IMDb/)).toBeVisible();
 });
 
 test('tournament: a themed, seeded knockout enters the hall of champions', async ({ page }) => {

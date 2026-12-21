@@ -768,7 +768,7 @@ test('details: binge time next to the name, and with the optional content saved 
   await expect(second.locator('.binge.plus')).toHaveCount(0);
 });
 
-test('currently watching: +1 episode, the finale asks to complete, and episode ratings hide what is not watched', async ({ page }) => {
+test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
   const items = [
     { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },
     { id: '5001', title: 'Just Started', status: 'watching', score: 0, progress: 1, episodes: 3 },
@@ -783,10 +783,10 @@ test('currently watching: +1 episode, the finale asks to complete, and episode r
     writes.push(body);
     return r.fulfill({ json: { status: body.status ?? 'watching', score: 0, progress: body.progress ?? 12 } });
   });
-  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: { malId: 5001, entries: [5001], anilist: { 5001: 79 } } }));
-  await page.route('https://api.jikan.moe/**', (r) => r.fulfill({ json: r.request().url().includes('/episodes')
-    ? { data: [{ mal_id: 1, title: 'Pilot', score: 4.2 }, { mal_id: 2, title: 'Twist', score: 4.55 }, { mal_id: 3, title: null, score: null }], pagination: { has_next_page: false } }
-    : { data: { title: 'Just Started', score: 8.12 } } }));
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
+    found: true, imdb: 'tt1', season: 1, title: 'Just Started', updatedAt: '2026-12-14T06:00:00Z',
+    episodes: [[1, 1, 8.4, 900, 'Pilot', 'tt11'], [1, 2, 9.1, 800, 'Twist', 'tt12'], [1, 3, null, 0, null, 'tt13']],
+  } }));
   await page.goto('/');
   // includeHidden: the page behind an open dialog is hidden from screen readers, and some checks look there.
   const strip = page.getByRole('region', { name: 'Currently watching', includeHidden: true });
@@ -815,16 +815,15 @@ test('currently watching: +1 episode, the finale asks to complete, and episode r
   await expect.poll(() => writes.at(-1)).toEqual({ id: '5001', progress: 2, onlyIfMissing: false });
   await tracker.getByRole('button', { name: 'Back one episode' }).click();
   await expect(tracker).toContainText('Episode 1 of 3');
-  await expect(ratings.getByLabel('Season 1 episode 1, 8.4/10 on MyAnimeList')).toHaveText('8.4');
+  await expect(ratings.getByLabel('Season 1 episode 1, 8.4 from 900 votes')).toHaveText('8.4');
   await expect(ratings.getByLabel('Season 1 episode 2, hidden')).toHaveText('');
   await expect(ratings).toContainText('2 episodes you have not watched are hidden.');
   await ratings.getByRole('button', { name: 'Show all' }).click();
-  await expect(ratings.getByLabel('Season 1 episode 2, 9.1/10 on MyAnimeList')).toHaveText('9.1');
-  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on MyAnimeList yet')).toHaveText('–');
+  await expect(ratings.getByLabel('Season 1 episode 2, 9.1 from 800 votes')).toHaveText('9.1');
+  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on IMDb yet')).toHaveText('–');
   await ratings.getByRole('button', { name: 'Line' }).click();
   await expect(ratings.getByRole('img', { name: 'Episode ratings across the series' })).toBeVisible();
-  await expect(ratings.getByRole('list', { name: 'Season scores' })).toContainText('AniList 7.9');
-  await expect(ratings).toContainText('Episode scores from MyAnimeList');
+  await expect(ratings).toContainText('Information courtesy of IMDb');
 });
 
 test('alternative versions: the person decides, the pair shares a tier and stays side by side', async ({ page }) => {

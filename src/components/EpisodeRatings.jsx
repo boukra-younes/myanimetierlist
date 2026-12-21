@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getEpisodeRatings } from '../lib/malEpisodes.js';
+import { getEpisodeRatings } from '../lib/anilist.js';
 import { bySeason, hereOf, seenTest } from '../lib/episodes.js';
 import { pref } from '../lib/storage.js';
 import { CartesianGrid, Line as RLine, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
@@ -20,7 +20,7 @@ const fill = (r) => `rgb(${rgb(r).join(',')})`;
 const ink = (r) => { const l = lum(rgb(r)); return (l + 0.05) / 0.058 >= 1.05 / (l + 0.05) ? '#17171a' : '#fff'; };
 const SCALE = `linear-gradient(90deg, ${STOPS.map(([at, c]) => `rgb(${c.join(',')}) ${Math.round(((at - LOW) / (HIGH - LOW)) * 100)}%`).join(', ')})`;
 const label = (e) => `S${e.season} E${e.n}${e.title && !/^Episode #?\d/.test(e.title) ? ` · ${e.title}` : ''}`;
-const about = (e) => (e.rating ? `${e.rating.toFixed(1)}/10 on MyAnimeList` : 'Not rated on MyAnimeList yet');
+const about = (e) => (e.rating ? `${e.rating.toFixed(1)} from ${e.votes.toLocaleString()} votes` : 'Not rated on IMDb yet');
 
 const MASK = '[background:repeating-linear-gradient(135deg,var(--raised)_0_4px,var(--line)_4px_8px)]';
 const SCROLL = 'overflow-auto max-h-[460px] mt-2.5 rounded-[10px]';
@@ -44,7 +44,7 @@ function Columns({ seasons, current, ...rest }) {
   return (
     <div className={SCROLL}>
       <table className="border-separate border-spacing-0.5 [&_th]:text-[.72rem] [&_th]:text-muted [&_th]:font-semibold [&_th]:py-0.5 [&_th]:px-1 [&_th]:sticky [&_th]:bg-surface [&_thead_th]:top-0 [&_thead_th]:z-2 [&_tbody_th]:left-0 [&_tbody_th]:z-1 [&_tbody_th]:text-right [&_thead_th.mine]:text-accent [&_td]:p-0">
-        <thead><tr><th scope="col"><span className="sr-only">Episode</span></th>{seasons.map((s) => <th key={s.season} scope="col" className={s.season === current ? 'mine' : ''} title={s.title ?? undefined}>S{s.season}</th>)}</tr></thead>
+        <thead><tr><th scope="col"><span className="sr-only">Episode</span></th>{seasons.map((s) => <th key={s.season} scope="col" className={s.season === current ? 'mine' : ''}>S{s.season}</th>)}</tr></thead>
         <tbody>
           {Array.from({ length: rows }, (_, i) => (
             <tr key={i}>
@@ -115,7 +115,7 @@ function Line({ seasons, seen, hide, here }) {
   );
 }
 
-/** MyAnimeList scores of every episode of the series a show belongs to (out of 10), like a series graph. */
+/** IMDb ratings of every episode of the series a show belongs to, like a series graph. */
 export default function EpisodeRatings({ id, item }) {
   const [state, setState] = useState({ status: 'loading' });
   const [view, setView] = useState(() => pref.get('ep-view') || 'grid');
@@ -125,18 +125,23 @@ export default function EpisodeRatings({ id, item }) {
   useEffect(() => {
     let live = true;
     setState({ status: 'loading' });
-    // Seasons arrive one by one from MyAnimeList: show each as it comes.
-    getEpisodeRatings(id, (data) => live && data.found && setState({ status: 'ok', data }))
-      .then((data) => live && setState({ status: 'ok', data }), (e) => live && setState((s) => (s.status === 'ok' ? s : { status: 'error', error: e.message })));
-    return () => { live = false; };
+    let timer;
+    // The server reads English names a little at a time on long series: ask again until it is finished.
+    const load = (tries, force) => getEpisodeRatings(id, force).then((data) => {
+      if (!live) return;
+      setState({ status: 'ok', data });
+      if (data.partial && tries < 12) timer = setTimeout(() => load(tries + 1, true), 1200);
+    }, (e) => live && setState((s) => (s.status === 'ok' ? s : { status: 'error', error: e.message })));
+    load(0, false);
+    return () => { live = false; clearTimeout(timer); };
   }, [id]);
 
-  if (state.status === 'loading') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading MyAnimeList ratings…</p></section>;
+  if (state.status === 'loading') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading IMDb ratings…</p></section>;
   if (state.status === 'error') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{state.error}</p></section>;
   const { data } = state;
-  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">MyAnimeList has no episode scores for this show yet.</p></section>;
+  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">IMDb has no episode ratings linked to this show.</p></section>;
 
-  const seasons = bySeason(data.episodes).map((s) => ({ ...s, title: data.seasons?.find((x) => x.season === s.season)?.title ?? null }));
+  const seasons = bySeason(data.episodes);
   const seen = seenTest(seasons, item, data.season);
   const here = hereOf(seasons, item, seen);
   const hiddenCount = hide ? seasons.reduce((n, s) => n + s.episodes.filter((e) => !seen(e.season, e.n)).length, 0) : 0;
@@ -150,7 +155,7 @@ export default function EpisodeRatings({ id, item }) {
   return (
     <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings" ref={box}>
       <div className="row justify-between items-center [&_h3]:m-0 [&_h3_.muted]:font-medium [&_h3_.muted]:text-[.85rem] [&_h3_.muted]:ml-1.5">
-        <h3>Episode ratings <span className="muted">out of 10</span></h3>
+        <h3>Episode ratings {data.title && <span className="muted">{data.title} on IMDb</span>}</h3>
         <span className="segmented" role="group" aria-label="Chart">
           {[['grid', 'Grid'], ['line', 'Line']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => choose('ep-view', v, setView)}>{t}</button>)}
         </span>
@@ -158,7 +163,6 @@ export default function EpisodeRatings({ id, item }) {
           {[[true, 'Hide unwatched'], [false, 'Show all']].map(([v, t]) => <button key={t} aria-pressed={hide === v} onClick={() => choose('ep-spoilers', v, setHide)}>{t}</button>)}
         </span>
       </div>
-      {data.partial && <p className="muted text-[.85rem] mt-1.5 mx-0 mb-0" role="status">Loading the other seasons from MyAnimeList…</p>}
       {hiddenCount > 0 && <p className="muted text-[.85rem] mt-1.5 mx-0 mb-0">{hiddenCount} episodes you have not watched are hidden.</p>}
       {view === 'grid'
         ? <Grid seasons={seasons} seen={seen} hide={hide} here={here} current={data.season} tip={tip} />
@@ -169,20 +173,9 @@ export default function EpisodeRatings({ id, item }) {
           {hide && <><span className="[background:repeating-linear-gradient(135deg,var(--raised)_0_4px,var(--line)_4px_8px)]" /> not watched yet</>}
         </div>
       )}
-      {data.seasons?.length > 0 && (
-        <ul className="list-none p-0 mt-3 mb-0 grid gap-1 text-[.8rem]" aria-label="Season scores">
-          {data.seasons.map((s) => (
-            <li key={s.season} className={`flex flex-wrap gap-x-2.5 ${s.season === data.season ? 'text-accent font-semibold' : ''}`}>
-              <span className="font-semibold">S{s.season}</span>
-              <span className="min-w-0 truncate max-w-[22em]">{s.title}</span>
-              <span className="text-muted">MyAnimeList <b className="text-fg">{s.mal ? s.mal.toFixed(2) : '–'}</b></span>
-              <span className="text-muted">AniList <b className="text-fg">{s.anilist ? s.anilist.toFixed(1) : '–'}</b></span>
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="muted text-[.75rem] mt-2">
-        Episode scores from <a href={`https://myanimelist.net/anime/${data.malId}/_/episode`} target="_blank" rel="noreferrer">MyAnimeList</a> episode polls (1 to 5, shown doubled), season scores from MyAnimeList and AniList. Updated weekly.
+        Ratings from <a href={`https://www.imdb.com/title/${data.imdb}/episodes/`} target="_blank" rel="noreferrer">IMDb</a>, updated daily
+        {data.updatedAt ? ` (last ${new Date(data.updatedAt).toLocaleDateString()})` : ''}. Information courtesy of IMDb (www.imdb.com). Used with permission.
       </p>
       {tipState && <div className="absolute pointer-events-none z-5 bg-brand text-on-brand py-1.5 px-2.5 rounded-lg text-[.8rem] max-w-[260px]" style={{ left: tipState.left, top: tipState.top }}>{tipState.text}</div>}
     </section>
