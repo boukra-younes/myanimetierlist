@@ -125,12 +125,12 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const until = Date.now() + 6500;
     const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
     try {
-      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=6`);
+      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=12`);
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
-    const named = new Map(); // "season:episode" -> English title
-    const seasoned = entries.filter((e) => e.season != null);
-    const put = (entry, n, title) => named.set(`${entry.season}:${n}`, title);
+    const seasoned = entries.filter((e) => e.season != null).sort((a, b) => a.season - b.season || a.mal_id - b.mal_id);
+    const raw = new Map(seasoned.map((e) => [e.mal_id, new Map()])); // MAL id -> episode number -> English title
+    const put = (entry, n, title) => raw.get(entry.mal_id).set(n, title);
 
     // Kitsu's English names are kept in the database as they are read, so a long series fills in over a few visits.
     const ids = seasoned.map((e) => e.mal_id);
@@ -166,17 +166,35 @@ export async function episodes(request, env, fetchImpl = fetch) {
       if (!state.done && !kitsuDown) partial = true;
     }
 
-    // AniList's streaming listings name some episodes too, and win where they have a name.
+    // AniList's streaming listings only fill gaps: for sequels they often repeat the first season's episodes.
     const listed = await anilistTitles(ids, fetchImpl, until);
-    for (const entry of seasoned) for (const [n, title] of listed.get(entry.mal_id) ?? []) put(entry, n, title);
+    const firstNames = new Set();
+    for (const entry of seasoned) {
+      const names = listed.get(entry.mal_id);
+      if (!names) continue;
+      const first = names.get(Math.min(...names.keys()));
+      if (firstNames.has(first)) continue; // the same list as an earlier season
+      firstNames.add(first);
+      for (const [n, title] of names) if (!raw.get(entry.mal_id).has(n)) put(entry, n, title);
+    }
     // Jikan is only asked when Kitsu could not be reached.
     if (kitsuDown) {
       const health = { down: false };
       const jikanUntil = Math.min(until, Date.now() + 3000);
       for (const entry of seasoned) {
         if (health.down || Date.now() >= jikanUntil) break;
-        for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) if (!named.has(`${entry.season}:${n}`)) put(entry, n, title);
+        for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) if (!raw.get(entry.mal_id).has(n)) put(entry, n, title);
       }
+    }
+    // Parts of one IMDb season (Season 3 Part 2) number their episodes from 1 again: they follow the earlier parts.
+    const named = new Map(); // "season:episode" -> English title
+    const offsets = new Map();
+    for (const entry of seasoned) {
+      const at = offsets.get(entry.season) ?? 0;
+      const names = raw.get(entry.mal_id);
+      for (const [n, title] of names) named.set(`${entry.season}:${n + at}`, title);
+      const count = states.get(entry.mal_id)?.total ?? (names.size ? Math.max(...names.keys()) : 0);
+      offsets.set(entry.season, at + count);
     }
     return json({
       found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,

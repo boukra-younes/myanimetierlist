@@ -210,3 +210,30 @@ describe('English names from Kitsu', () => {
     expect(saved.some(([url]) => url.includes('episode_title_state'))).toBe(true);
   });
 });
+
+describe('names across seasons and parts', () => {
+  it('keeps each season its own names, numbers later parts after earlier ones, and ignores repeated AniList lists', async () => {
+    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+    const stored = [[1, 1, 'S1 One'], [1, 2, 'S1 Two'], [2, 1, 'S2 One'], [3, 1, 'S3 One'], [3, 2, 'S3 Two'], [4, 1, 'S3P2 One']];
+    const fake = async (url, opts) => {
+      if (url.includes('kitsu.io')) return new Response('{}', { status: 503 });
+      if (url.includes('jikan')) return new Response('{}', { status: 503 });
+      if (url.includes('anilist')) {
+        const repeat = [{ title: 'Episode 1 - S1 One' }, { title: 'Episode 2 - S1 Two' }];
+        return new Response(JSON.stringify({ data: { Page: { media: [{ idMal: 1, streamingEpisodes: repeat }, { idMal: 2, streamingEpisodes: repeat }] } } }), { status: 200 });
+      }
+      if (opts?.method === 'POST') return new Response('', { status: 201 });
+      const table = new URL(url).pathname.split('/').pop();
+      const tables = {
+        mal_imdb: url.includes('neq') ? [{ mal_id: 1, season: 1 }, { mal_id: 3, season: 3 }, { mal_id: 4, season: 3 }] : [{ imdb: 'tt1', season: 2 }],
+        imdb_series: [{ title: 'Show' }],
+        episode_title_state: [1, 2, 3, 4].map((m) => ({ mal_id: m, kitsu_id: m, total: m === 3 ? 2 : 1, next_offset: 20, done: true })),
+        episode_titles: stored.map(([mal_id, episode, title]) => ({ mal_id, episode, title })),
+        imdb_episodes: [[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2], [3, 3]].map(([season, episode]) => ({ season, episode, imdb: `${season}${episode}`, title: `IMDb ${season}.${episode}`, rating: 8, votes: 1 })),
+      };
+      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
+    };
+    const body = await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json();
+    expect(body.episodes.map((e) => e[4])).toEqual(['S1 One', 'S1 Two', 'S2 One', 'IMDb 2.2', 'S3 One', 'S3 Two', 'S3P2 One']);
+  });
+});
