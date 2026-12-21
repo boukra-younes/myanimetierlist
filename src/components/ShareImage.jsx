@@ -34,19 +34,19 @@ export default function ShareImage({ list, notify, onClose }) {
   };
 
   return (
-    <Dialog title="Save as image" onClose={onClose} className="share-image">
+    <Dialog title="Save as image" onClose={onClose} className="w-[min(720px,calc(100%-24px))]">
       <div className="row">
         <span className="segmented" role="group" aria-label="Picture">
           {Object.entries(KINDS).map(([key, { name }]) => <button key={key} aria-pressed={kind === key} onClick={() => choose(setKind, 'image-kind', key)}>{name}</button>)}
         </span>
       </div>
-      <div className="swatches" role="group" aria-label="Theme">
+      <div className="flex flex-wrap gap-2 mt-0 mb-3" role="group" aria-label="Theme">
         {Object.entries(THEMES).map(([key, t]) => (
-          <button key={key} className="swatch" aria-pressed={theme === key} title={t.name} aria-label={`${t.name} theme`} onClick={() => choose(setTheme, 'image-theme', key)}
+          <button key={key} className="inline-flex items-end justify-center min-w-[88px] h-12 py-1 px-2 border-2 border-transparent rounded-[14px] text-white [text-shadow:0_1px_3px_#0009] text-[.78rem] font-bold aria-pressed:border-accent aria-pressed:shadow-[0_0_0_2px_var(--surface),0_0_0_4px_var(--accent)]" aria-pressed={theme === key} title={t.name} aria-label={`${t.name} theme`} onClick={() => choose(setTheme, 'image-theme', key)}
             style={{ background: `linear-gradient(135deg, ${t.bg[0]}, ${t.bg[1]} 55%, ${t.bg[2]})`, ...(t.dark && { color: '#1d1b16', textShadow: 'none' }) }}><span>{t.name}</span></button>
         ))}
       </div>
-      <div className={`share-preview ${kind}`} aria-busy={!!busy}>
+      <div className="grid place-items-center min-h-40 max-h-[52vh] mt-0 mb-3 overflow-hidden rounded-card bg-glass [&_img]:block [&_img]:max-w-full [&_img]:max-h-[52vh] [&_img]:object-contain" aria-busy={!!busy}>
         {url && <img src={url} alt={`Preview of the ${KINDS[kind].name.toLowerCase()}`} />}
         {busy && <p className="muted" role="status">{busy}</p>}
       </div>

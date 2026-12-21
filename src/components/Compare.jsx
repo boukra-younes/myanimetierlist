@@ -8,17 +8,17 @@ const USERNAME = /^[A-Za-z0-9_-]{2,16}$/;
 function Shows({ title, note, rows, onDetails, pair }) {
   if (!rows.length) return null;
   return (
-    <div className="cmp-col">
+    <div className="[&_h3]:mt-0 [&_h3]:mx-0 [&_h3]:mb-1.5">
       <h3>{title}</h3>
       {note && <p className="muted">{note}</p>}
-      <ul className="plain cmp-list">
+      <ul className="plain grid gap-1.5">
         {rows.map((r) => {
           const item = pair ? r.item : r;
           return (
             <li key={item.id}>
-              <button className="cmp-row" onClick={() => onDetails(item.id)}>
+              <button className="grid grid-cols-[40px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 items-center w-full text-left p-1.5 [&_.thumb]:row-span-2 [&_.thumb]:w-10" onClick={() => onDetails(item.id)}>
                 <span className="thumb"><Cover item={item} /></span>
-                <span className="cmp-title">{item.title}</span>
+                <span className="font-semibold overflow-hidden text-ellipsis whitespace-nowrap">{item.title}</span>
                 <span className="muted">{pair ? `You ${r.mine} · them ${r.theirs}` : `Scored ${item.score}`}</span>
               </button>
             </li>
@@ -52,16 +52,16 @@ export default function Compare({ items, saved, onDetails }) {
       </form>
       <p className="muted">Works with any public MyAnimeList list. Nothing about them is saved.</p>
       {state.status === 'loading' && <p className="muted" role="status">{state.message}</p>}
-      {state.status === 'error' && <p className="warn-text" role="alert">{state.message}</p>}
+      {state.status === 'error' && <p className="text-danger text-[.85rem]" role="alert">{state.message}</p>}
       {result && (
-        <div className="cmp" aria-label={`You and ${who}`}>
-          <div className="panel cmp-head">
+        <div className="grid gap-3.5 mt-3" aria-label={`You and ${who}`}>
+          <div className="panel flex flex-wrap items-center gap-x-[18px] gap-y-2">
             {result.match === null
-              ? <><strong className="cmp-num">–</strong><span>{result.pairs < MIN_PAIRS ? `Only ${result.pairs} shared and scored shows. ${MIN_PAIRS} are needed for a taste match.` : ''}</span></>
-              : <><strong className="cmp-num">{result.match}%</strong><span><strong>{matchWords(result.match)}</strong><br /><span className="muted">from {result.pairs} shows you both scored</span></span></>}
+              ? <><strong className="text-[2.4rem] leading-none">–</strong><span>{result.pairs < MIN_PAIRS ? `Only ${result.pairs} shared and scored shows. ${MIN_PAIRS} are needed for a taste match.` : ''}</span></>
+              : <><strong className="text-[2.4rem] leading-none">{result.match}%</strong><span><strong>{matchWords(result.match)}</strong><br /><span className="muted">from {result.pairs} shows you both scored</span></span></>}
             <span className="muted">You both watched {result.shared} · you {result.mineCount} · {who} {result.theirCount}</span>
           </div>
-          <div className="cmp-grid">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-3.5">
             <Shows title="You both love" rows={result.bothLove} pair onDetails={onDetails} />
             <Shows title="Furthest apart" note="Scores at least 3 points apart." rows={result.apart} pair onDetails={onDetails} />
             <Shows title={`${who} loved, you have not seen`} rows={result.forMe} onDetails={onDetails} />

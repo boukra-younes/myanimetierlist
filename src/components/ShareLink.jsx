@@ -46,13 +46,13 @@ export default function ShareLink({ list, user, onSignIn, notify, onClose }) {
           <label><input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} /> Show my MyAnimeList name ({user.name})</label>
           <p className="muted">It is a snapshot. Press Update after you change your list. Shows not placed in a tier are not shared.</p>
           {id && (
-            <div className="share-url row">
+            <div className="row my-2.5 [&_input]:flex-[1_1_220px] [&_input]:min-w-0">
               <input readOnly value={linkFor(id)} aria-label="Your link" onFocus={(e) => e.target.select()} />
               <button onClick={copy}><Icon name="copy" /> Copy</button>
               <a className="button" href={linkFor(id)} target="_blank" rel="noreferrer"><Icon name="external" /> Open</a>
             </div>
           )}
-          {error && <p className="warn-text" role="alert">{error}</p>}
+          {error && <p className="text-danger text-[.85rem]" role="alert">{error}</p>}
           <div className="row end">
             {id && <button className="danger" disabled={busy} onClick={remove}>Stop sharing</button>}
             <button className="primary" disabled={busy || !ranked} onClick={send}><Icon name="link" /> {busy ? 'Working…' : id ? 'Update link' : 'Create link'}</button>

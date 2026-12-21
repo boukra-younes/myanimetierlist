@@ -50,7 +50,7 @@ export default function SequelReview({ found, list, onAdd, onSkip, onClose }) {
   const flip = (ids, on) => setOff((o) => { const next = new Set(o); for (const id of ids) (on ? next.delete(id) : next.add(id)); return next; });
 
   return (
-    <Dialog title="Sequels not on your list" className="sequel-dialog" onClose={onClose}>
+    <Dialog title="Sequels not on your list" onClose={onClose}>
       <p>Pick the sequels to save to Plan to Watch. Untick the ones you do not want; those will not be mentioned again.</p>
       {state.status === 'loading' && <p role="status">Looking up the sequels…</p>}
       {state.status === 'error' && !all.length && <p role="alert">Could not reach AniList right now. Try again in a moment.</p>}
@@ -60,21 +60,21 @@ export default function SequelReview({ found, list, onAdd, onSkip, onClose }) {
           <button onClick={() => flip(all.map((s) => s.id), false)}>Select none</button>
         </div>
       )}
-      <ul className="plain seq-list">
+      <ul className="plain grid gap-3 my-2.5">
         {groups.map(([from, shows]) => {
           const ticked = shows.filter((s) => !off.has(s.id)).length;
           return (
-            <li key={from} className="seq-group">
-              <label className="seq-head">
+            <li key={from} className="border border-line rounded-xl p-2.5 grid gap-2">
+              <label className="flex items-center gap-2.5 cursor-pointer m-0 [&_input]:inline-block [&_input]:w-auto [&_input]:flex-none [&_input]:m-0 [&_input]:p-0">
                 <input type="checkbox" checked={ticked > 0} onChange={(e) => flip(shows.map((s) => s.id), e.target.checked)} aria-label={`Add the sequels of ${list.items[from]?.title ?? from}`} />
                 <span>After <strong>{list.items[from]?.title ?? from}</strong></span>
               </label>
-              <ul className="plain">
+              <ul className="plain grid gap-2">
                 {shows.map((show) => (
-                  <li key={show.id} className="seq-item">
-                    <label>
+                  <li key={show.id}>
+                    <label className="flex items-center gap-2.5 cursor-pointer m-0 [&_input]:inline-block [&_input]:w-auto [&_input]:flex-none [&_input]:m-0 [&_input]:p-0 [&>span:last-child]:grid [&>span:last-child]:min-w-0">
                       <input type="checkbox" checked={!off.has(show.id)} onChange={(e) => flip([show.id], e.target.checked)} aria-label={`Add ${show.title}`} />
-                      <span className="part-cover"><Cover item={show} /></span>
+                      <span className="part-cover w-10 flex-none [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover"><Cover item={show} /></span>
                       <span><strong>{show.title}</strong><span className="muted">{about(show)}</span></span>
                     </label>
                   </li>

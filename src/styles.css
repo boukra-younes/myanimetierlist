@@ -357,15 +357,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .slot.twin-next { margin-right: -4px; }
 .slot.twin-next .card { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .slot.twin-prev .card { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
-.alt-list { display: grid; gap: 10px; margin-top: 10px; }
-.alt-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
-.alt-list li.linked { border-color: var(--brand); }
-.alt-side { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.alt-side .poster { width: 44px; height: 62px; flex: none; border-radius: 6px; overflow: hidden; }
-.alt-side strong, .alt-side .muted { display: block; overflow-wrap: anywhere; }
-.alt-join { display: inline-flex; color: var(--muted); }
-.alt-action { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-@media (max-width: 560px) { .alt-list li { grid-template-columns: minmax(0, 1fr); } .alt-join { display: none; } .alt-action { justify-content: flex-start; } }
 
 /* A small remove button in the corner of a Library card. */
 
@@ -388,15 +379,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .sequel-notice p { margin: 0; }
 
 /* sequels review */
-.seq-list { display: grid; gap: 12px; margin: 10px 0; }
-.seq-group { border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
-.seq-head, .seq-item label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-.seq-item label > span:last-child { display: grid; min-width: 0; }
-.seq-item .part-cover { width: 40px; flex: none; aspect-ratio: 225 / 320; overflow: hidden; border-radius: 6px; }
-.seq-item .part-cover img, .seq-item .part-cover .nocover { width: 100%; height: 100%; object-fit: cover; }
-.seq-group ul { display: grid; gap: 8px; }
-.dialog-body .seq-head, .dialog-body .seq-item label { display: flex; margin: 0; }
-.dialog-body .seq-head input, .dialog-body .seq-item label input { display: inline-block; width: auto; flex: none; margin: 0; padding: 0; }
 
 /* binge time next to the name */
 .binge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; border-radius: var(--pill); padding: 4px 12px 4px 9px; background: var(--raised); color: inherit; cursor: help; }
@@ -508,13 +490,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 .watch-later { display: none; }
 @media (pointer: coarse) { .watch-later { display: contents; } .watch-all { display: none; } }
 /* Save as image */
-.dlg.share-image { width: min(720px, calc(100% - 24px)); }
-.swatches { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
-.swatch { display: inline-flex; align-items: flex-end; justify-content: center; min-width: 88px; height: 48px; padding: 4px 8px; border: 2px solid transparent; border-radius: 14px; color: #fff; text-shadow: 0 1px 3px #0009; font-size: .78rem; font-weight: 700; }
-.swatch[aria-pressed='true'] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
-.share-preview { display: grid; place-items: center; min-height: 160px; max-height: 52vh; margin: 0 0 12px; overflow: hidden; border-radius: var(--radius); background: var(--glass); }
-.share-preview img { display: block; max-width: 100%; max-height: 52vh; object-fit: contain; }
-.share-preview.phone img { max-height: 52vh; width: auto; }
 /* Custom lists and the watch order */
 .list-choices { display: grid; gap: 6px; margin: 0 0 12px; }
 .list-choices button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; }
@@ -530,17 +505,7 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 .wo-row .tag { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
 .wo-row.here .wo-title { color: var(--accent); }
 /* Compare with a friend */
-.cmp { display: grid; gap: 14px; margin-top: 12px; }
-.cmp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-.cmp-num { font-size: 2.4rem; line-height: 1; }
-.cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
-.cmp-col h3 { margin: 0 0 6px; }
-.cmp-list { display: grid; gap: 6px; }
-.cmp-row { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 2px 10px; align-items: center; width: 100%; text-align: left; padding: 6px; }
-.cmp-row .thumb { grid-row: 1 / span 2; width: 40px; }
-.cmp-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A shared list */
-.share-url { margin: 10px 0; } .share-url input { flex: 1 1 220px; min-width: 0; }
 .shared { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
 .sh-head h1 { margin: 4px 0 12px; }
 .sh-bar { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
