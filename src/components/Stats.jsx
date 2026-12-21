@@ -47,7 +47,7 @@ function Segmented({ label, options, value, onChange, className = '' }) {
 function ShowList({ rows, note, onDetails, empty }) {
   if (!rows.length) return <p className="muted">{empty}</p>;
   return (
-    <ol className="ss-list">
+    <ol className="list-none p-0 mt-1.5 mb-0 [counter-reset:rank] [&_li]:flex [&_li]:justify-between [&_li]:gap-3 [&_li]:items-baseline [&_li]:py-[5px] [&_li]:border-b [&_li]:border-line [&_li]:text-[.9rem] [&_li]:[counter-increment:rank] [&_li:last-child]:border-b-0 [&_li>:first-child]:min-w-0 [&_li>:first-child]:truncate [&_li>:first-child]:before:content-[counter(rank)_'._'] [&_li>:first-child]:before:text-muted [&_li>:first-child]:before:tabular-nums [&_.muted]:whitespace-nowrap [&_.muted]:text-[.8rem]">
       {rows.map((r) => (
         <li key={r.item.id}>
           <button className="link" onClick={() => onDetails?.(r.item.id)} aria-label={`Details of ${r.item.title}`}>{r.item.title}</button>
@@ -69,7 +69,7 @@ function Explorer({ items, drill }) {
     : metric === 'time' ? 'Time spent watching, from the episodes watched and the length of each.' : 'How many shows.';
   return (
     <Panel title="Breakdown" about={hint} wide>
-      <div className="ss-controls">
+      <div className="flex flex-wrap gap-2.5 mt-1.5 mb-2.5">
         <Segmented label="Group by" options={DIMENSIONS.map(([k, t]) => [k, t])} value={dimension} onChange={setDimension} />
         <Segmented label="Measure" options={METRICS} value={metric} onChange={setMetric} />
       </div>
@@ -142,7 +142,7 @@ function Taste({ items, tiers, data, drill, onDetails, stats, crowd }) {
     <div className="stat-grid">
       <Panel title="How you score" about="Only shows you gave a score.">
         {stats.count ? (
-          <ul className="tiles ss-mini">
+          <ul className="tiles grid-cols-[repeat(auto-fit,minmax(110px,1fr))] [&_strong]:text-[1.4rem]">
             <Tile label="Average" value={fixed(stats.average)} />
             <Tile label="Median" value={fixed(stats.median, stats.median % 1 ? 1 : 0)} />
             <Tile label="Most often" value={stats.modes.slice(0, 2).join(' / ')} note={stats.modes.length > 2 ? `and ${stats.modes.length - 2} more` : undefined} />
@@ -156,7 +156,7 @@ function Taste({ items, tiers, data, drill, onDetails, stats, crowd }) {
       </Panel>
       <Panel title="You and AniList" about={`Your score against the AniList average, over shows with both. ${crowd.ready ? where : ''}`} wide>
         {crowd.ready ? (
-          <div className="ss-crowd">
+          <div className="grid grid-cols-[minmax(220px,300px)_minmax(0,1fr)] max-[640px]:grid-cols-1 gap-[18px] items-start">
             <Scatter pairs={crowd.pairs} onPick={onDetails} />
             <div>
               <p><strong>{crowd.agreement === null ? '—' : fixed(crowd.agreement, 2)}</strong> <span className="muted">agreement (1 means you rank shows exactly like the crowd, 0 means no link)</span></p>
@@ -212,7 +212,7 @@ function Time({ items, overviewData, queued, drill, onDetails, stats }) {
       </Panel>
       {stats.count > 0 && total > 0 && (
         <Panel title="In perspective" about="Only what the numbers support.">
-          <ul className="ss-facts">
+          <ul className="mt-1.5 mb-0 pl-[18px] [&_li]:my-1">
             <li><strong>{Math.round(total / 60)}</strong> hours is {(total / 1440).toFixed(1)} days without sleeping or stopping.</li>
             <li>An average of <strong>{duration(total / Math.max(1, overviewData.timeKnown))}</strong> per show you started.</li>
             {overviewData.episodes > 0 && overviewData.minutes > 0 && <li>An average episode of <strong>{fixed(overviewData.minutes / overviewData.episodes, 0)} minutes</strong>.</li>}
@@ -235,7 +235,7 @@ function Activity({ list, items, onDetails }) {
   return (
     <>
       {watched}
-      <h2 className="ss-sub">In this app</h2>
+      <h2 className="text-[1.05rem] mt-[18px] mb-2">In this app</h2>
       <ul className="tiles">
         <Tile label="Active days" value={a.activeDays} />
         <Tile label="Current streak" value={`${a.current} ${a.current === 1 ? 'day' : 'days'}`} note="Days in a row with something done" />
@@ -288,8 +288,8 @@ function Ranking({ rows: items, spec, credits, drill, onDetails }) {
   const rows = useMemo(() => rankRows(items, (i) => keysOf(i, credits.credits.get(i.id)), sort), [items, keysOf, credits.credits, sort]);
   const loading = spec.credits && credits.total > 0 && credits.done < credits.total;
   return (
-    <section className="ss-ranking">
-      <div className="ss-controls">
+    <section>
+      <div className="flex flex-wrap gap-2.5 items-center justify-between mt-1.5 mb-3 [&_p]:m-0 [&_p]:flex-[1_1_260px]">
         <p className="muted">{spec.about}</p>
         <Segmented label="Sort by" options={SORTS} value={sort} onChange={(v) => { setSort(v); setShown(SHOWN); }} />
       </div>
@@ -335,7 +335,7 @@ const days = (n) => `${Math.round(n)} ${Math.round(n) === 1 ? 'day' : 'days'}`;
 function Dates({ d, onDetails }) {
   return (
     <>
-      <h2 className="ss-sub">From your watch dates</h2>
+      <h2 className="text-[1.05rem] mt-[18px] mb-2">From your watch dates</h2>
       <ul className="tiles">
         <Tile label="Finished this year" value={d.finishedThisYear} note={`${d.finished} finished shows have a date`} />
         <Tile label="Days to finish" value={d.averageDays === null ? '—' : fixed(d.averageDays, 0)} note={d.medianDays === null ? 'needs a start and a finish date' : `on average · median ${days(d.medianDays)}`} />
@@ -422,7 +422,7 @@ function YearReview({ items, list, user, notify, onDetails }) {
   const hours = Math.round(r.minutes / 60);
   return (
     <div className="yr">
-      <div className="row yr-bar">
+      <div className="row items-center [&_label]:inline-flex [&_label]:items-center [&_label]:gap-2 [&_label]:font-semibold">
         {years.length > 1 && (
           <label>Year <select value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
         )}
@@ -432,9 +432,9 @@ function YearReview({ items, list, user, notify, onDetails }) {
         </select>
         <button className="primary" onClick={save} disabled={!!busy}><Icon name="image" /> {busy || 'Save as picture'}</button>
       </div>
-      <header className="panel yr-hero">
+      <header className="panel yr-hero grid gap-1 my-3 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface)_60%)] [&_.tiles]:mt-2.5 [&_.tiles]:mb-0 [&_.tiles_strong]:text-accent">
         <span className="muted">{user?.name ? `${user.name}'s year in anime` : 'Your year in anime'}</span>
-        <strong className="yr-year">{r.year}</strong>
+        <strong className="yr-year font-display font-extrabold text-[clamp(2.6rem,9vw,4.5rem)] leading-none tracking-[-.02em]">{r.year}</strong>
         <ul className="tiles">
           <Tile label="Shows finished" value={r.finished} note={r.started ? `${r.started} started` : undefined} />
           <Tile label="Episodes" value={r.episodes} />
@@ -447,17 +447,17 @@ function YearReview({ items, list, user, notify, onDetails }) {
       ) : (
         <div className="stat-grid">
           <Panel title="Best of the year" about="Finished this year, highest tier first, then score." wide>
-            <ul className="rank-covers yr-best" aria-label={`Best of ${r.year}`}>
+            <ul className="rank-covers grid-cols-5 gap-2.5 [&_li]:rounded-lg" aria-label={`Best of ${r.year}`}>
               {r.best.map(({ item, tier }) => (
                 <li key={item.id}>
                   <button onClick={() => onDetails?.(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
-                  {tier && <span className="yr-tier" style={{ background: tier.color }}>{tier.name}</span>}
+                  {tier && <span className="absolute left-1.5 bottom-1.5 z-2 min-w-6 px-2 py-0.5 rounded-lg font-extrabold text-[.8rem] text-center text-[#14141a] shadow-[0_1px_4px_rgb(0_0_0/.4)]" style={{ background: tier.color }}>{tier.name}</span>}
                 </li>
               ))}
             </ul>
           </Panel>
           <Panel title="Favourites">
-            <ul className="plain yr-facts">
+            <ul className="plain grid gap-2.5 [&_li]:flex [&_li]:flex-wrap [&_li]:items-baseline [&_li]:gap-x-2 [&_li]:gap-y-1 [&_li>.muted:first-child]:min-w-[110px]">
               {r.genre && <li><span className="muted">Top genre</span> <strong>{r.genre[0]}</strong> <small className="muted">{r.genre[1]} shows</small></li>}
               {r.studio && <li><span className="muted">Top studio</span> <strong>{r.studio[0]}</strong> <small className="muted">{r.studio[1]} shows</small></li>}
               {r.busiest && <li><span className="muted">Busiest month</span> <strong>{r.busiest.label}</strong> <small className="muted">{r.busiest.value} finished</small></li>}
@@ -513,8 +513,8 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
   const timeNote = o.timeOf > o.timeKnown ? `${o.episodes} episodes · ${o.timeKnown} of ${o.timeOf} shows have a known length` : `${o.episodes} episodes`;
 
   return (
-    <div className="ss">
-      <header className="ss-head">
+    <div className="ss [&_.segmented]:max-w-full [&_.segmented_button]:px-3 [&_.segmented_button]:py-[5px] [&_.segmented_button]:text-[.85rem] max-[600px]:[&_.segmented_button]:px-[9px] max-[600px]:[&_.segmented_button]:text-[.8rem] [&_.tiles_li]:gap-0.5 [&_.tiles_li]:px-4 [&_.tiles_li]:py-3.5 [&_.tiles_small]:text-[.78rem] [&_.tiles_small]:leading-[1.3] [&_.stat.wide]:col-span-full [&_.stat_h3]:text-[.95rem] [&_.stat_h3]:mt-3 [&_.stat_h3]:mb-1 [&_.stat>.muted]:mt-0 [&_.stat>.muted]:text-[.85rem]">
+      <header className="flex flex-wrap gap-3 items-start justify-between [&_h1]:mb-0 max-[600px]:[&_button]:w-full">
         <div>
           <h1>Statistics</h1>
           <p className="muted">Click a bar, tier, genre or status to see those shows in the Library.</p>
@@ -524,15 +524,15 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
 
       {!all.length ? <p className="panel">Nothing to count yet. Import anime in the Editor.</p> : (
         <>
-          <div className="ss-bar">
-            <Segmented label="Section" options={TABS} value={tab} onChange={setTab} className="ss-tabs" />
+          <div className="flex flex-wrap gap-2.5 items-center justify-between my-3">
+            <Segmented label="Section" options={TABS} value={tab} onChange={setTab} className="max-w-full" />
             {tab !== 'activity' && tab !== 'year' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
           </div>
           {loading && <p className="muted" role="status">Loading details for your shows: {loaded.done} of {loaded.total}. Time and genres fill in as they arrive.</p>}
           {!loading && loaded.failed > 0 && <p className="muted" role="status">Details for {loaded.failed} shows could not be loaded, so they are missing from time and genre figures.</p>}
 
           {tab !== 'activity' && tab !== 'year' && (
-            <ul className="tiles ss-hero">
+            <ul className="tiles mb-1 max-[600px]:grid-cols-2 [&_strong]:text-accent">
               <Tile label="Watch time" value={o.minutes ? duration(o.minutes) : '—'} note={`${fixed(head.days)} days · ${timeNote}`} />
               <Tile label="Shows" value={o.shows} note={`${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`} />
               <Tile label="Mean score" value={fixed(stats.average)} note={stats.count ? `standard deviation ${fixed(stats.deviation)} · ${stats.count} of ${o.total} scored` : 'no scores yet'} />

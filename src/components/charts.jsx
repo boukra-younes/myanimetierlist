@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter as RScatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 
+const LEVEL_FILL = ['fill-raised', 'fill-[color-mix(in_srgb,var(--accent)_28%,var(--raised))]', 'fill-[color-mix(in_srgb,var(--accent)_52%,var(--raised))]', 'fill-[color-mix(in_srgb,var(--accent)_76%,var(--raised))]', 'fill-accent'];
+const LEVEL_BG = ['bg-raised', 'bg-[color-mix(in_srgb,var(--accent)_28%,var(--raised))]', 'bg-[color-mix(in_srgb,var(--accent)_52%,var(--raised))]', 'bg-[color-mix(in_srgb,var(--accent)_76%,var(--raised))]', 'bg-accent'];
+const KEY_CELL = 'inline-block size-[11px] rounded-[3px] align-[-1px] mx-px';
+
 export const percent = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
 
 /** Horizontal bars with every value written out; a row is a button when it can drill down. `rows`: { key, label, value, text, color?, note? } */
@@ -146,17 +150,17 @@ export function Heatmap({ weeks }) {
           const part = weeks.slice(r * per, (r + 1) * per);
           let lastMonth = '';
           return (
-            <svg key={r} className="ss-heat" aria-hidden="true" style={{ maxWidth: width * 1.6 }} viewBox={`0 0 ${width} ${height}`}>
-              {names.map((n, d) => n && <text key={d} x="0" y={TOP + d * STEP + CELL - 1} className="ss-heat-label">{n}</text>)}
+            <svg key={r} className="ss-heat block w-full h-auto" aria-hidden="true" style={{ maxWidth: width * 1.6 }} viewBox={`0 0 ${width} ${height}`}>
+              {names.map((n, d) => n && <text key={d} x="0" y={TOP + d * STEP + CELL - 1} className="fill-muted text-[9px]">{n}</text>)}
               {part.map((week, w) => {
                 const month = week[0].day.slice(0, 7);
                 const first = month !== lastMonth && (week[0].day.slice(8) <= '07' || (w === 0 && r > 0));
                 if (first) lastMonth = month;
                 return (
                   <g key={week[0].day}>
-                    {first && w < part.length - 1 && <text x={LEFT + w * STEP} y="10" className="ss-heat-label">{new Date(`${week[0].day}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</text>}
+                    {first && w < part.length - 1 && <text x={LEFT + w * STEP} y="10" className="fill-muted text-[9px]">{new Date(`${week[0].day}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</text>}
                     {week.map((d, i) => !d.future && (
-                      <rect key={d.day} x={LEFT + w * STEP} y={TOP + i * STEP} width={CELL} height={CELL} rx="3" className={`ss-cell l${d.level}`}>
+                      <rect key={d.day} x={LEFT + w * STEP} y={TOP + i * STEP} width={CELL} height={CELL} rx="3" className={LEVEL_FILL[d.level]}>
                         <title>{`${new Date(`${d.day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}: ${d.count ? `${d.count} ${d.count === 1 ? 'thing' : 'things'}` : 'nothing'}`}</title>
                       </rect>
                     ))}
@@ -167,7 +171,7 @@ export function Heatmap({ weeks }) {
           );
         })}
       </div>
-      <p className="ss-heat-key muted" aria-hidden="true">Less <i className="ss-cell l0" /><i className="ss-cell l1" /><i className="ss-cell l2" /><i className="ss-cell l3" /><i className="ss-cell l4" /> More</p>
+      <p className="muted text-[.75rem] mt-1.5 mb-0" aria-hidden="true">Less <i className={`${KEY_CELL} ${LEVEL_BG[0]}`} /><i className={`${KEY_CELL} ${LEVEL_BG[1]}`} /><i className={`${KEY_CELL} ${LEVEL_BG[2]}`} /><i className={`${KEY_CELL} ${LEVEL_BG[3]}`} /><i className={`${KEY_CELL} ${LEVEL_BG[4]}`} /> More</p>
     </div>
   );
 }
@@ -205,10 +209,10 @@ export function Stacked({ parts }) {
   if (!total) return null;
   return (
     <>
-      <div className="ss-stack" role="img" aria-label={parts.filter((p) => p.value).map((p) => `${p.label} ${p.text}`).join(', ')}>
+      <div className="ss-stack flex gap-0.5 h-4 rounded-full overflow-hidden my-2 [&_i]:block [&_i]:min-w-[3px]" role="img" aria-label={parts.filter((p) => p.value).map((p) => `${p.label} ${p.text}`).join(', ')}>
         {parts.filter((p) => p.value).map((p) => <i key={p.key} className={p.className} style={{ flexGrow: p.value }} title={`${p.label}: ${p.text}`} />)}
       </div>
-      <ul className="plain ss-stack-key">
+      <ul className="plain flex flex-wrap gap-x-[18px] gap-y-1 text-[.88rem] [&_i]:inline-block [&_i]:size-2.5 [&_i]:rounded-[3px] [&_i]:mr-1">
         {parts.map((p) => <li key={p.key}><i className={p.className} aria-hidden="true" /> {p.label}: <strong>{p.text}</strong></li>)}
       </ul>
     </>
