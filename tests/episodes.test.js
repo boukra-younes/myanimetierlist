@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
-import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
+import { mappingRows } from '../scripts/series-sync.mjs';
 import { anilistScores, episodes, jikanStep } from '../server/episodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
@@ -56,23 +56,13 @@ describe('spoilers', () => {
   });
 });
 
-describe('IMDb sync', () => {
-  it('reads the MAL to IMDb list, with seasons', () => {
+describe('series links', () => {
+  it('reads which MyAnimeList entries are seasons of one series', () => {
     expect(mappingRows([
       { mal_id: 40852, imdb_id: ['tt9679542'], season: { tvdb: 2, tmdb: 2 } },
       { mal_id: 21, imdb_id: ['tt0388629'] },
       { mal_id: 1, imdb_id: 'bad' }, { imdb_id: ['tt1'] },
     ])).toEqual([{ mal_id: 40852, imdb: 'tt9679542', season: 2 }, { mal_id: 21, imdb: 'tt0388629', season: null }]);
-  });
-  it('keeps only episodes of known series, numbered', () => {
-    const parents = new Set(['tt9']);
-    expect(episodeLine('tt1\ttt9\t2\t5', parents)).toEqual({ imdb: 'tt1', parent: 'tt9', season: 2, episode: 5 });
-    expect(episodeLine('tt1\ttt8\t2\t5', parents)).toBeNull();
-    expect(episodeLine('tt1\ttt9\t\\N\t\\N', parents)).toBeNull();
-  });
-  it('keeps one row per episode number, the most voted', () => {
-    const rows = unique([{ parent: 'p', season: 1, episode: 1, votes: 3, imdb: 'a' }, { parent: 'p', season: 1, episode: 1, votes: 9, imdb: 'b' }]);
-    expect(rows.map((r) => r.imdb)).toEqual(['b']);
   });
 });
 
