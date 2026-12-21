@@ -11,6 +11,7 @@ import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Swipe from './Swipe.jsx';
 import Icon from './Icon.jsx';
+import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, STORY, STORY_TONE } from '../lib/ui.js';
 
 const RANKINGS = {
   all: 'Top rated', airing: 'Top airing', bypopularity: 'Most popular', favorite: 'Most favourited', upcoming: 'Most anticipated',
@@ -233,21 +234,21 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
         )}
       </div>
 
-      <ol key={`${mode}|${source}`} className={view === 'grid' ? 'rec-grid' : RANKING}>
+      <ol key={`${mode}|${source}`} className={view === 'grid' ? REC_GRID : RANKING}>
         {shown.map((s) => (
-          <li key={s.id} className={view === 'grid' ? 'rec' : 'panel'}>
+          <li key={s.id} className={view === 'grid' ? REC : 'panel'}>
             {view === 'rows' && s.position && <span className={`place min-w-11 text-center font-extrabold ${s.position <= 3 ? 'text-accent text-[1.7rem]' : 'text-muted text-[1.3rem]'} max-tab:absolute max-tab:left-1.5 max-tab:top-1.5 max-tab:z-1 max-tab:min-w-0 max-tab:px-2 max-tab:rounded-full max-tab:text-[.8rem] max-tab:bg-black/75 max-tab:text-white`}>{s.position}</span>}
-            <button className={view === 'grid' ? 'rec-cover' : 'block w-[84px] h-[120px] max-tab:w-[72px] max-tab:h-[102px] max-tab:row-span-2 max-tab:self-start p-0 overflow-hidden rounded-[10px] [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full'} onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}>
+            <button className={view === 'grid' ? REC_COVER : 'block w-[84px] h-[120px] max-tab:w-[72px] max-tab:h-[102px] max-tab:row-span-2 max-tab:self-start p-0 overflow-hidden rounded-[10px] [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full'} onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}>
               <Cover item={s} />
-              {view === 'grid' && s.position && <span className="match">#{s.position}</span>}
-              {view === 'grid' && s.story && <span className={`story ${s.story}`}>{KINDS[s.story]}</span>}
+              {view === 'grid' && s.position && <span className={MATCH}>#{s.position}</span>}
+              {view === 'grid' && s.story && <span className={`${STORY} ${STORY_TONE[s.story === 'side' ? 'side' : 'main']}`}>{KINDS[s.story]}</span>}
             </button>
             {view === 'grid' ? (
               <>
-                <div className="rec-body">
-                  <strong className="rec-title" title={s.title}>{s.title}</strong>
-                  <span className="muted rec-meta">{[s.year, words(s.format), scoreOf(s) > 0 && `${scoreOf(s).toFixed(2)} score`].filter(Boolean).join(' · ')}</span>
-                  <div className="actions">{actions(s)}</div>
+                <div className={REC_BODY}>
+                  <strong className={REC_TITLE} title={s.title}>{s.title}</strong>
+                  <span className={REC_META}>{[s.year, words(s.format), scoreOf(s) > 0 && `${scoreOf(s).toFixed(2)} score`].filter(Boolean).join(' · ')}</span>
+                  <div className={REC_ACTIONS}>{actions(s)}</div>
                 </div>
               </>
             ) : (

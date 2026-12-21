@@ -6,6 +6,7 @@ import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
+import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_HEAD, SHELF_ROW, STORY, STORY_TONE } from '../lib/ui.js';
 
 const facts = (s) => [s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.anilistScore && `${s.anilistScore}% score`].filter(Boolean);
 
@@ -24,23 +25,23 @@ function Actions({ show, saved, onLater, onAdd, onDetails, onHide, onSimilar }) 
 function Card({ pick, best, saved, onLater, onAdd, onDetails, onHide, onSimilar }) {
   const { show, why } = pick;
   return (
-    <li className="rec">
-      <div className="rec-top">
-        <button className="rec-cover" onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}>
+    <li className={REC}>
+      <div className="relative">
+        <button className={REC_COVER} onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}>
           <Cover item={show} />
-          {best > 0 && <span className="match">{matchLabel(pick.score, best)}</span>}
-          {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
+          {best > 0 && <span className={MATCH}>{matchLabel(pick.score, best)}</span>}
+          {show.story && <span className={`${STORY} ${STORY_TONE[show.story === 'side' ? 'side' : 'main']}`}>{KINDS[show.story]}</span>}
         </button>
-        <span className="rec-tools">
+        <span className={REC_TOOLS}>
           <button onClick={() => onSimilar(show)} aria-label={`More like ${show.title}`} title="More like this"><Icon name="similar" /></button>
           <button onClick={() => onHide(show)} aria-label={`Not interested in ${show.title}`} title="Not interested"><Icon name="x" /></button>
         </span>
       </div>
-      <div className="rec-body">
-        <strong className="rec-title" title={show.title}>{show.title}</strong>
-        <span className="muted rec-meta">{facts(show).join(' · ')}</span>
-        {why[0] && <span className="rec-why" title={why.join('\n')}>{why[0]}</span>}
-        <div className="actions">
+      <div className={REC_BODY}>
+        <strong className={REC_TITLE} title={show.title}>{show.title}</strong>
+        <span className={REC_META}>{facts(show).join(' · ')}</span>
+        {why[0] && <span className={REC_WHY} title={why.join('\n')}>{why[0]}</span>}
+        <div className={REC_ACTIONS}>
           <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
           <SeenIt onPick={(status) => onAdd(toItem(show), status)} />
         </div>
@@ -53,13 +54,13 @@ function Shelf({ title, about, className = "", children }) {
   const row = useRef(null);
   const scroll = (by) => row.current.scrollBy({ left: by * row.current.clientWidth * 0.85, behavior: 'smooth' });
   return (
-    <section className={`shelf ${className}`} aria-label={title}>
-      <div className="shelf-head">
+    <section className={`${SHELF} ${className}`} aria-label={title}>
+      <div className={SHELF_HEAD}>
         <div><h2>{title}</h2>{about && <p className="muted">{about}</p>}</div>
         <button onClick={() => scroll(-1)} aria-label={`Scroll ${title} back`}><Icon name="chevronLeft" /></button>
         <button onClick={() => scroll(1)} aria-label={`Scroll ${title} forward`}><Icon name="chevronRight" /></button>
       </div>
-      <ul ref={row}>{children}</ul>
+      <ul ref={row} className={SHELF_ROW}>{children}</ul>
     </section>
   );
 }
@@ -155,7 +156,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
           {hero.show.banner && <img className="absolute inset-0 size-full object-cover -z-1 opacity-28 [mask-image:linear-gradient(90deg,transparent,#000_60%)]" src={hero.show.banner} alt="" decoding="async" />}
           <div className="flex-none w-[210px] max-tab:w-[170px] aspect-[225/320] rounded-[18px] overflow-hidden shadow-card [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full"><Cover item={hero.show} /></div>
           <div className="flex-1 min-w-0 flex flex-col gap-2 items-start">
-            <span className="match">{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>
+            <span className={MATCH}>{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>
             <h2>{hero.show.title}</h2>
             <p className="badges">{[...facts(hero.show), ...hero.show.genres.slice(0, 3)].map((b) => <span key={b} className="tag">{b}</span>)}</p>
             {hero.show.synopsis && <p className="clamp">{hero.show.synopsis}</p>}
@@ -193,7 +194,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
       {similar && (
         <Shelf className="similar" title={`More like ${similar.show.title}`} about={similar.status === 'loading' ? 'Looking…' : similar.error ?? `${similar.found.length} related or also liked.`}>
           {similar.found.filter((s) => !excluded.has(s.id) && !seenOtherVersion(s)).map((show) => card({ show, why: [], likedBy: [], score: 0 }))}
-          <li className="rec close"><button onClick={() => setSimilar(null)}>Close</button></li>
+          <li className={`${REC} justify-center`}><button onClick={() => setSimilar(null)}>Close</button></li>
         </Shelf>
       )}
 
@@ -201,7 +202,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
         <section aria-label="Matches">
           <h2>{shown.length} match your mood</h2>
           {!shown.length && <p className="panel">Nothing fits all of these. Try clearing one.</p>}
-          <ul className="rec-grid">{shown.slice(0, 60).map(card)}</ul>
+          <ul className={REC_GRID}>{shown.slice(0, 60).map(card)}</ul>
         </section>
       )}
       {rows.map((r) => <Shelf key={r.key} title={r.title} about={r.about}>{r.items.map(card)}</Shelf>)}
@@ -212,12 +213,12 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
           {saved.map((w) => {
             const show = { ...w, genres: [] };
             return (
-              <li key={w.id} className="rec">
-                <button className="rec-cover" onClick={() => onDetails(w.id)} aria-label={`Details of ${w.title}`}><Cover item={show} /></button>
-                <div className="rec-body">
-                  <strong className="rec-title" title={w.title}>{w.title}</strong>
-                  <span className="muted rec-meta">{[w.year, words(w.format)].filter(Boolean).join(' · ')}</span>
-                  <div className="actions">
+              <li key={w.id} className={REC}>
+                <button className={REC_COVER} onClick={() => onDetails(w.id)} aria-label={`Details of ${w.title}`}><Cover item={show} /></button>
+                <div className={REC_BODY}>
+                  <strong className={REC_TITLE} title={w.title}>{w.title}</strong>
+                  <span className={REC_META}>{[w.year, words(w.format)].filter(Boolean).join(' · ')}</span>
+                  <div className={REC_ACTIONS}>
                     <SeenIt onPick={(status) => onAdd({ id: w.id, title: w.title, img: w.img, format: w.format, year: w.year }, status)} />
                     <button onClick={() => onLater(show)}>Remove</button>
                   </div>

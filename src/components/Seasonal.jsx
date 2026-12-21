@@ -9,6 +9,7 @@ import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
 import ShowCard from './ShowCard.jsx';
 import Icon from './Icon.jsx';
+import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_GRID, STORY, STORY_TONE } from '../lib/ui.js';
 
 const SORTS = {
   popularity: ['Popularity', (a, b) => (b.alPopularity ?? 0) - (a.alPopularity ?? 0)],
@@ -37,21 +38,21 @@ function Actions({ show, mine, saved, onAdd, onLater }) {
 
 function Poster({ show, mine, saved, onAdd, onLater, onDetails }) {
   return (
-    <li className="rec">
-      <div className="rec-top">
-        <button className="rec-cover" onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}>
+    <li className={REC}>
+      <div className="relative">
+        <button className={REC_COVER} onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}>
           <Cover item={show} />
-          {show.match >= 50 && <span className="match">{show.match}% your taste</span>}
-          {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
+          {show.match >= 50 && <span className={MATCH}>{show.match}% your taste</span>}
+          {show.story && <span className={`${STORY} ${STORY_TONE[show.story === 'side' ? 'side' : 'main']}`}>{KINDS[show.story]}</span>}
           {nextLine(show) && <span className="absolute right-2 bottom-2 [.story~&]:bottom-9 rounded-full px-2.5 py-0.5 text-[.72rem] font-bold bg-(--tone) text-[#17171a]">{nextLine(show)}</span>}
         </button>
-        {show.trailer && <span className="rec-tools"><a href={`https://www.youtube.com/watch?v=${show.trailer}`} target="_blank" rel="noreferrer" aria-label={`Trailer of ${show.title}`} title="Trailer"><Icon name="play" /></a></span>}
+        {show.trailer && <span className={REC_TOOLS}><a href={`https://www.youtube.com/watch?v=${show.trailer}`} target="_blank" rel="noreferrer" aria-label={`Trailer of ${show.title}`} title="Trailer"><Icon name="play" /></a></span>}
       </div>
-      <div className="rec-body">
-        <h3 className="rec-title" title={show.title}>{show.title}</h3>
-        <span className="muted rec-meta">{[words(show.format), show.episodes && `${show.episodes} eps`, show.anilistScore && `${show.anilistScore}% score`].filter(Boolean).join(' · ')}</span>
-        <span className="rec-why">{show.sequelTo ? `Continues ${show.sequelTo}` : [show.studio, ...show.genres.slice(0, 2)].filter(Boolean).join(' · ')}</span>
-        <div className="actions"><Actions show={show} mine={mine} saved={saved} onAdd={onAdd} onLater={onLater} /></div>
+      <div className={REC_BODY}>
+        <h3 className={`rec-title ${REC_TITLE}`} title={show.title}>{show.title}</h3>
+        <span className={REC_META}>{[words(show.format), show.episodes && `${show.episodes} eps`, show.anilistScore && `${show.anilistScore}% score`].filter(Boolean).join(' · ')}</span>
+        <span className={REC_WHY}>{show.sequelTo ? `Continues ${show.sequelTo}` : [show.studio, ...show.genres.slice(0, 2)].filter(Boolean).join(' · ')}</span>
+        <div className={REC_ACTIONS}><Actions show={show} mine={mine} saved={saved} onAdd={onAdd} onLater={onLater} /></div>
       </div>
     </li>
   );
@@ -185,20 +186,20 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
           {result.status === 'ok' && !shown.length && <p className="panel">No shows match.</p>}
 
           {view !== 'schedule' && !filtered && continuing.length > 0 && (
-            <section className="shelf continuing" aria-label="Continuing your shows">
+            <section className={SHELF} aria-label="Continuing your shows">
               <h2>Continuing your shows</h2>
-              <ul>{continuing.map((s) => <Poster key={s.id} {...props(s)} />)}</ul>
+              <ul className={SHELF_GRID}>{continuing.map((s) => <Poster key={s.id} {...props(s)} />)}</ul>
             </section>
           )}
           {view !== 'schedule' && !filtered && continuing.length > 0 && <h2>Everything this season</h2>}
 
-          {view === 'posters' && <ul className="rec-grid">{shown.map((s) => <Poster key={s.id} {...props(s)} />)}</ul>}
+          {view === 'posters' && <ul className={REC_GRID}>{shown.map((s) => <Poster key={s.id} {...props(s)} />)}</ul>}
           {view === 'details' && (
             <ul className="shows">
               {shown.map((s) => (
                 <ShowCard key={s.id} {...props(s)} inList={!!list.items[s.id]} watched={!!ws.watchlist[s.id]}
                   extra={s.trailer && <a className="button" href={`https://www.youtube.com/watch?v=${s.trailer}`} target="_blank" rel="noreferrer">Trailer</a>}>
-                  {(s.sequelTo || nextLine(s)) && <p className="rec-why">{[s.sequelTo && `Continues ${s.sequelTo}`, nextLine(s)].filter(Boolean).join(' · ')}</p>}
+                  {(s.sequelTo || nextLine(s)) && <p className={REC_WHY}>{[s.sequelTo && `Continues ${s.sequelTo}`, nextLine(s)].filter(Boolean).join(' · ')}</p>}
                 </ShowCard>
               ))}
             </ul>

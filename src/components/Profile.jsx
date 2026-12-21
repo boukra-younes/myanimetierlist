@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BAR_ROWS, HALL, MINI, STRIP } from '../lib/ui.js';
+import { BAR_ROWS, HALL, MATCH, MINI, STRIP } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { readCollections, totalIn } from '../lib/collections.js';
 import { currentStreak } from '../lib/games.js';
@@ -186,7 +186,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         <Face user={user} />
         <div>
           <h1>{user?.name ?? 'Guest'}</h1>
-          <p><span className="match">{lvl.title}</span> <span className="muted">{badge}</span></p>
+          <p><span className={MATCH}>{lvl.title}</span> <span className="muted">{badge}</span></p>
           {lvl.next && (
             <p className="flex flex-col gap-0.5 max-w-[280px] [&_progress]:w-full [&_progress]:h-2 [&_progress]:transition-none">
               <progress value={Math.round(lvl.progress * 100)} max="100" aria-label={`Progress to ${lvl.next}`} />

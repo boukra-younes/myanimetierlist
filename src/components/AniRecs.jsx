@@ -40,7 +40,7 @@ export default function AniRecs({ items, have, onDetails }) {
       {state.rows.map(({ show, from }) => (
         <li key={show.id}>
           <button onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`} title={show.title}><Cover item={show} /></button>
-          <span className="ani-rec-title">{show.title}</span>
+          <span className="text-[.85rem] font-semibold overflow-hidden [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical]">{show.title}</span>
           <small className="muted">Because you liked {from.slice(0, 2).join(' and ')}{from.length > 2 ? ` and ${from.length - 2} more` : ''}</small>
         </li>
       ))}
