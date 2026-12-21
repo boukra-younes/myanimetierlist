@@ -4,13 +4,16 @@ import Dialog from './Dialog.jsx';
 import Zone from './Zone.jsx';
 import Icon from './Icon.jsx';
 
+const NAME = "tier-name bg-transparent border-0 hover:border-0 text-inherit font-['Bricolage_Grotesque',sans-serif] font-bold text-[1.4rem] leading-[normal] w-full p-0 [overflow-wrap:anywhere] disabled:opacity-100 max-tab:text-[1.15rem] max-tab:min-h-0 max-tab:min-w-0";
+const TOOLS = 'flex flex-wrap gap-1 content-center justify-center absolute right-0 top-full z-3 w-max max-w-[260px] bg-surface border border-line rounded-card shadow-card p-2 [&_button]:py-[3px] [&_button]:px-2.5 [&_button]:text-[.8rem] [&_input[type=color]]:w-[34px] [&_input[type=color]]:h-[26px] [&_input[type=color]]:p-0.5 max-tab:left-0 max-tab:right-auto max-tab:top-auto max-tab:bottom-full max-tab:gap-1.5 max-tab:max-w-[calc(100vw-32px)] max-tab:[&_input[type=color]]:size-11';
+
 function TierName({ tier, onRename }) {
   const [editing, setEditing] = useState(false);
-  if (!editing) return <button className="tier-name" disabled={tier.locked} onClick={() => setEditing(true)} title="Rename">{tier.name}</button>;
+  if (!editing) return <button className={NAME} disabled={tier.locked} onClick={() => setEditing(true)} title="Rename">{tier.name}</button>;
   const done = (value) => { setEditing(false); if (value.trim()) onRename(value.trim()); };
   return (
     <input
-      autoFocus className="tier-name" defaultValue={tier.name} maxLength={LIMITS.tierName} aria-label="Tier name"
+      autoFocus className={NAME} defaultValue={tier.name} maxLength={LIMITS.tierName} aria-label="Tier name"
       onBlur={(e) => done(e.target.value)}
       onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }}
     />
@@ -23,18 +26,18 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
   return (
     <div className="board">
       {list.tiers.map((tier, i) => (
-        <section className="tier" key={tier.id} aria-label={`Tier ${tier.name}`}>
-          <div className="label" style={{ '--tier': tier.color }}>
+        <section className="tier grid grid-cols-[88px_minmax(0,1fr)_48px] bg-surface border border-line rounded-card mb-2 shadow-[0_3px_10px_rgb(0_0_0/.2)] max-tab:grid-cols-[52px_minmax(0,1fr)] max-tab:relative max-tab:mb-2.5" key={tier.id} aria-label={`Tier ${tier.name}`}>
+          <div className="[background:linear-gradient(rgb(255_255_255/.35),transparent_55%),var(--tier)] text-[#14152a] flex flex-col items-center justify-center p-1.5 text-center rounded-l-card max-tab:pt-2 max-tab:px-0.5 max-tab:pb-[46px]" style={{ '--tier': tier.color }}>
             <TierName tier={tier} onRename={(name) => act({ type: 'renameTier', id: tier.id, name })} />
-            <span className="count">{tier.items.length}{tier.locked ? ' · locked' : ''}</span>
+            <span className="text-[.75rem]">{tier.items.length}{tier.locked ? ' · locked' : ''}</span>
           </div>
           <Zone
             id={tier.id} ids={tier.items} items={list.items} same={list.same} settings={list.settings} locked={tier.locked}
             selected={selected} label={`Tier ${tier.name}`} empty="Drop shows here" onMove={onMove} onSelect={onSelect}
           />
-          <details className="more" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-            <summary aria-label={`Options for tier ${tier.name}`} title="Tier options"><Icon name="more" /></summary>
-            <div className="tools">
+          <details className="relative self-center justify-self-center max-tab:absolute max-tab:left-1 max-tab:bottom-0.5 max-tab:z-2" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+            <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer text-[1.3rem] leading-none py-2 px-2.5 rounded-full text-muted max-tab:grid max-tab:place-items-center max-tab:size-11 max-tab:p-0 max-tab:text-[#14152a] max-tab:text-[1.4rem]" aria-label={`Options for tier ${tier.name}`} title="Tier options"><Icon name="more" /></summary>
+            <div className={TOOLS}>
             {!tier.locked && (
               <>
                 <button onClick={() => act({ type: 'moveTier', id: tier.id, by: -1 })} disabled={!i} aria-label="Move tier up"><Icon name="up" /></button>
@@ -49,7 +52,7 @@ export default function TierBoard({ list, selected, act, onMove, onSelect }) {
           </details>
         </section>
       ))}
-      <button className="add-tier" onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
+      <button className="block mx-auto mt-0 mb-2.5" onClick={() => act({ type: 'addTier' })}>+ Add tier</button>
       {copying && (
         <Dialog title={`Duplicate tier ${copying.name}`} onClose={() => setCopying(null)}>
           <p>A show can only be in one place, so copying the contents moves them into the new tier.</p>

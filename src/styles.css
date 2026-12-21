@@ -33,14 +33,6 @@ summary { cursor: pointer; font-weight: 600; }
 .sync.saved, .sync.loaded { color: var(--ok); } .sync.error, .sync.mergefail { color: var(--danger); }
 main { grid-area: main; padding: 12px 16px 80px; max-width: 1280px; width: 100%; }
 
-.tier { display: grid; grid-template-columns: 88px minmax(0, 1fr) 84px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; overflow: hidden; }
-.label { background: linear-gradient(rgb(255 255 255 / .35), transparent 55%), var(--tier); color: #14152a; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; text-align: center; }
-.tier-name { background: none; border: 0; color: inherit; font: 700 1.4rem 'Bricolage Grotesque', sans-serif; width: 100%; padding: 0; overflow-wrap: anywhere; }
-.tier-name:disabled { opacity: 1; }
-.count { font-size: .75rem; }
-.tools { display: flex; flex-wrap: wrap; gap: 4px; align-content: center; justify-content: center; padding: 4px; }
-.tools button { padding: 2px 8px; font-size: .8rem; }
-.tools input[type='color'] { width: 34px; height: 26px; padding: 2px; }
 
 .zone { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; padding: 6px; min-height: calc(var(--card) * 1.42 + 12px); border: 2px dashed transparent; }
 .zone.over { border-color: var(--accent); }
@@ -81,8 +73,6 @@ main { grid-area: main; padding: 12px 16px 80px; max-width: 1280px; width: 100%;
 
 @media (max-width: 860px) {
   main { padding: 10px 10px 90px; }
-  .tier { grid-template-columns: 56px minmax(0, 1fr); }
-  .tools { grid-column: 1 / -1; border-top: 1px solid var(--line); }
   :root { --card: 68px; }
 }
 @media (pointer: coarse) { button, select, input:not([type='checkbox']), .file, .tools button { min-height: 44px; min-width: 44px; } .segmented button { min-height: 36px; } label { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; } }
@@ -166,8 +156,6 @@ button.primary:not(:disabled):hover { filter: brightness(.92); }
 .segmented button { background: none; border-color: transparent; padding-block: 3px; }
 .panel, .entry { background: var(--glass); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
 .panel { padding: 16px 18px; }
-.tier { border-radius: var(--radius); box-shadow: 0 3px 10px rgb(0 0 0 / .2); }
-.tools button { padding: 3px 10px; }
 .card, button.card { border-radius: 10px; padding: 0; }
 .card { border-color: color-mix(in srgb, var(--line) 70%, transparent); }
 .card:not(:disabled):hover { border-color: var(--text); }
@@ -176,7 +164,6 @@ button.primary:not(:disabled):hover { filter: brightness(.92); }
 .card.selected::after { content: 'Picked'; position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); background: var(--brand); color: var(--on-brand); font-size: .65rem; font-weight: 700; border-radius: var(--pill); padding: 2px 8px; white-space: nowrap; }
 .zone.over { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .tag { border-radius: var(--pill); padding: 2px 10px; background: color-mix(in srgb, var(--raised) 70%, transparent); }
-button.tier-name, button.tier-name:hover { border: 0; }
 button.link, button.link:hover { border: 0; padding: 0; }
 button.legend { padding: 2px 0; }
 button.bar-row { padding: 3px 6px; }
@@ -201,47 +188,16 @@ summary::marker { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { *, .dlg { animation: none !important; } }
 @media (max-width: 860px) { .dlg.full { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }
 /* Editor: compact toolbar, one-button tier options, unranked tray docked at the bottom. */
-.toolbar .counts { color: var(--muted); font-size: .85rem; margin-left: auto; }
-.toolbar progress { width: 90px; height: 8px; }
-.warn-text { color: var(--danger); font-size: .85rem; }
-.tier { grid-template-columns: 88px minmax(0, 1fr) 48px; overflow: visible; }
-.label { border-radius: var(--radius) 0 0 var(--radius); }
-.more { position: relative; align-self: center; justify-self: center; }
-.more > summary { list-style: none; cursor: pointer; font-size: 1.3rem; line-height: 1; padding: 8px 10px; border-radius: var(--pill); color: var(--muted); }
-.more > summary::-webkit-details-marker { display: none; }
-.more .tools { position: absolute; right: 0; top: 100%; z-index: 3; width: max-content; max-width: 260px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px; }
-.add-tier { display: block; margin: 0 auto 10px; }
-.pool { position: sticky; bottom: 8px; z-index: 2; margin-bottom: 0; background: color-mix(in srgb, var(--surface) 96%, transparent); box-shadow: var(--shadow); }
-.pool > .row { margin: 0 0 8px; }
-.pool .zone { max-height: calc(var(--card) * 1.42 + 20px); overflow-y: auto; }
-.pool.tall .zone { max-height: 55vh; }
-.pool .zone .slot { content-visibility: auto; }
-.pool .placing { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .dlg.settings { width: min(680px, calc(100vw - 24px)); }
 .settings section { padding: 14px 0; border-top: 1px solid var(--line); }
 .settings .panel { margin: 8px 0 0; }
 @media (max-width: 860px) {
-  .tier { grid-template-columns: 56px minmax(0, 1fr) 40px; }
-  .more .tools { grid-column: auto; border-top: 1px solid var(--line); }
-  .pool { bottom: calc(76px + env(safe-area-inset-bottom)); padding: 10px; }
-  .pool h2 { width: 100%; }
-  .pool input[type='search'] { flex: 1; min-width: 100px; }
-  .toolbar .counts { margin-left: 0; width: 100%; }
-  .toolbar progress { display: none; }
   .dlg.settings.full { width: 100%; }
 }
 .settings .dialog-body label, .settings label { display: inline-flex; align-items: center; gap: 6px; margin: 0 10px 4px 0; }
 .settings .dialog-body label input, .settings label input { display: inline-block; width: auto; margin: 0; }
 .settings .dialog-body label.file input { position: absolute; width: 1px; }
-.pool .random { order: 1; }
 @media (max-width: 860px) {
-  .pool h2 { width: auto; font-size: .95rem; margin-right: auto; }
-  .pool input[type='search'] { order: 2; }
-  .pool select { order: 3; max-width: 130px; }
-  .pool .random { display: none; }
-  .pool > .row { gap: 6px; }
-  .pool > .row button, .pool > .row select, .pool > .row input { font-size: .8rem; padding: 4px 10px; }
-  .pool .zone { padding: 2px; }
 }
 /* Library: poster grid or rows, status tabs, floating bulk bar. */
 .status-tabs .n { opacity: .65; font-weight: 500; }
@@ -573,11 +529,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 
 /* Phones: the editor toolbar is the counts line, then one row of buttons, then the season switch, instead of four rows. */
 @media (max-width: 600px) {
-  .toolbar { gap: 6px; }
-  .toolbar .counts { order: -1; }
-  .toolbar > button, .toolbar .segmented button { padding: 5px 11px; font-size: .8rem; min-height: 34px; }
-  .toolbar .segmented { flex: 1 1 100%; display: flex; order: 5; }
-  .toolbar .segmented button { flex: 1; }
 }
 
 /* ---- Phone app shell: a top bar with the section title, a flush tab bar with five tabs (the rest sit behind More),
@@ -598,7 +549,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   /* Tab bar: flush with the screen edge, icon in a pill when selected. */
 
   /* Things that float above the content sit above the tab bar. */
-  .pool { bottom: calc(var(--tabbar) + 8px); }
   .bulk { bottom: calc(var(--tabbar) + 8px); }
   .looking { bottom: calc(var(--tabbar) + 10px); }
 
@@ -623,43 +573,14 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
   .board-area.density-compact { --card: calc((100vw - 120px) / 5); }
   .board-area.density-comfy { --card: calc((100vw - 112px) / 3); }
 
-  .tier { grid-template-columns: 52px minmax(0, 1fr); position: relative; margin-bottom: 10px; }
-  .label { padding: 8px 2px 46px; }
-  .tier-name { font-size: 1.15rem; min-height: 0; min-width: 0; }
   .zone { padding: 6px; gap: 6px; }
-  .more { position: absolute; left: 4px; bottom: 2px; z-index: 2; }
-  .more > summary { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; color: #14152a; font-size: 1.4rem; }
-  .more .tools { left: 0; right: auto; top: auto; bottom: 100%; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 32px); }
-  .more .tools input[type='color'] { width: 44px; height: 44px; padding: 2px; }
 
   /* Unranked drawer */
-  .pool { bottom: var(--tabbar); margin-inline: calc(-1 * var(--edge)); padding: 8px var(--edge) 10px; border: 0; border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / .12); --card: 64px; }
-  .pool > .row { margin: 0 0 6px; flex-wrap: nowrap; }
-  .pool h2 { flex: 1; min-width: 0; white-space: nowrap; font-size: 1rem; }
-  .pool .random { display: inline-flex; align-items: center; justify-content: center; order: 0; }
-  .pool:not(.tall) > .row :is(input, select) { display: none; }
-  .pool.tall > .row { flex-wrap: wrap; }
-  .pool.tall > .row h2 { flex: 1 1 0; }
-  .pool.tall > .row input[type='search'] { flex: 1 1 55%; }
-  .pool.tall > .row select { flex: 1 1 30%; max-width: none; }
-  .pool.tall { --card: calc((100vw - 50px) / 4); }
-  .pool:not(.tall) .zone { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; min-height: 0; padding: 2px 0 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .pool:not(.tall) .zone::-webkit-scrollbar { display: none; }
-  .pool:not(.tall) .slot { flex: none; }
-  .pool:not(.tall) .zone > .hint { margin: 10px auto; }
-  .pool.tall .zone { max-height: 48dvh; }
 
   /* The picked show: its name, then a row of tier buttons to scroll through. */
-  .pool .placing { flex-wrap: nowrap; overflow-x: auto; gap: 8px; margin: 0 calc(-1 * var(--edge)) 8px; padding: 0 var(--edge) 8px; scrollbar-width: none; }
-  .pool .placing::-webkit-scrollbar { display: none; }
-  .pool .placing > * { flex: none; }
-  .pool .placing strong { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pool .placing button { min-height: 42px; min-width: 42px; padding: 0 16px; border-radius: 13px; font-weight: 800; }
-  .pool .placing button:last-child { order: -1; }
 }
 
 /* Unranked shows that fit on one line sit in the middle (the phone drawer scrolls from the left instead). */
-@media (min-width: 861px) { .pool .zone.one-line { justify-content: center; } }
 
 /* Up next: the watch queue. */
 .queue h2 { margin: 0 auto 0 0; }
@@ -687,14 +608,9 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 .shelf.continuing > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 188px), 1fr)); overflow: visible; scroll-snap-type: none; }
 .watch-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); overflow: visible; scroll-snap-type: none; }
 @media (max-width: 860px) {
-  .pool > .row { flex-wrap: wrap; }
-  .pool .placing { flex-wrap: wrap; overflow: visible; margin: 0 0 8px; padding: 0 0 8px; }
-  .pool .placing strong { flex: 1 1 auto; max-width: none; min-width: 0; }
-  .pool .placing button { padding: 0 14px; }
 }
 /* With a mouse (a narrow desktop window): unranked shows wrap and scroll down, and shelves keep their arrows. */
 @media (max-width: 860px) and (pointer: fine) {
-  .pool:not(.tall) .zone { flex-wrap: wrap; overflow-x: hidden; overflow-y: auto; max-height: calc(var(--card) * 2.84 + 14px); scrollbar-width: thin; }
   .shelf-head > button { display: inline-flex; }
 }
 /* On touch screens these stay strips to swipe through. */
@@ -854,21 +770,12 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 main { --gap: 14px; }
 
 /* Editor: counts on the left, actions on the right; on phones the actions scroll sideways in one line. */
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 12px; }
-.tool-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
-.toolbar .counts { margin: 0; }
-.tool-actions { flex-wrap: wrap; gap: 6px; margin: 0 0 0 auto; justify-content: flex-end; }
-.tool-actions > button, .tool-actions .segmented button { padding: 6px 12px; font-size: .85rem; min-height: 34px; }
 @media (max-width: 860px) {
-  .toolbar { gap: 6px; }
-  .tool-actions, .lib-controls, .status-tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding: 2px 12px 4px; scrollbar-width: none; justify-content: flex-start; width: calc(100% + 24px); }
-  .tool-actions::-webkit-scrollbar, .lib-controls::-webkit-scrollbar, .status-tabs::-webkit-scrollbar { display: none; }
-  .tool-actions > *, .lib-controls > *, .status-tabs > * { flex: none; }
-  .tool-actions .segmented { order: 0; flex: none; display: inline-flex; }
-  .tool-actions .segmented button { flex: none; }
+  .lib-controls, .status-tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding: 2px 12px 4px; scrollbar-width: none; justify-content: flex-start; width: calc(100% + 24px); }
+  .lib-controls::-webkit-scrollbar, .status-tabs::-webkit-scrollbar { display: none; }
+  .lib-controls > *, .status-tabs > * { flex: none; }
   .lib-controls select { max-width: 170px; }
   /* The unranked tray keeps one row of cards; it scrolls inside, so the tiers stay in view. */
-  .editor .pool:not(.tall) .zone { max-height: calc(var(--card) * 1.42 + 12px); }
 }
 
 /* Library: more posters per row, and a shorter card under each. */
@@ -902,5 +809,5 @@ main { --gap: 14px; }
 }
 /* With a mouse there is no swipe: those rows wrap instead. */
 @media (max-width: 860px) and (pointer: fine) {
-  .tool-actions, .lib-controls, .status-tabs { flex-wrap: wrap; overflow: visible; width: auto; margin-inline: 0; padding-inline: 0; }
+  .lib-controls, .status-tabs { flex-wrap: wrap; overflow: visible; width: auto; margin-inline: 0; padding-inline: 0; }
 }

@@ -85,6 +85,18 @@ function Tab({ on, icon, extra, more, children, ...rest }) {
   return <button className={TAB + where} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
 }
 
+// Editor toolbar: counts on the left, actions on the right; on phones the actions scroll sideways in one line.
+const TOOL_ACTIONS = 'row tool-actions flex-wrap gap-1.5 m-0 ml-auto justify-end [&>button]:py-1.5 [&>button]:px-3 [&>button]:text-[.85rem] [&>button]:min-h-[34px] [&_.segmented_button]:py-1.5 [&_.segmented_button]:px-3 [&_.segmented_button]:text-[.85rem] [&_.segmented_button]:min-h-[34px] max-tab:flex-nowrap max-tab:overflow-x-auto max-tab:-mx-3 max-tab:px-3 max-tab:pt-0.5 max-tab:pb-1 max-tab:[scrollbar-width:none] max-tab:[&::-webkit-scrollbar]:hidden max-tab:justify-start max-tab:w-[calc(100%+24px)] max-tab:[&>*]:flex-none max-tab:[&_.segmented]:order-0 max-tab:[&_.segmented]:inline-flex max-tab:[&_.segmented_button]:flex-none max-tab:pointer-fine:flex-wrap max-tab:pointer-fine:overflow-visible max-tab:pointer-fine:w-auto max-tab:pointer-fine:mx-0 max-tab:pointer-fine:px-0';
+// The unranked tray: docked at the bottom; on phones a drawer above the tab bar.
+const POOL = "sticky bottom-2 z-2 mb-0 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] shadow-card [&_.zone]:overflow-y-auto tab:[&_.zone.one-line]:justify-center max-tab:bottom-(--tabbar) max-tab:-mx-(--edge) max-tab:pt-2 max-tab:px-(--edge) max-tab:pb-2.5 max-tab:border-0 max-tab:border-t max-tab:border-line max-tab:rounded-t-[22px] max-tab:rounded-b-none max-tab:bg-surface max-tab:shadow-[0_-8px_24px_rgb(0_0_0/.12)] max-tab:[&_.zone]:p-0.5";
+const POOL_SHORT = 'max-tab:[--card:64px] [&_.zone]:max-h-[calc(var(--card)*1.42+20px)] max-tab:[&_.zone]:flex-nowrap max-tab:[&_.zone]:overflow-x-auto max-tab:[&_.zone]:overflow-y-hidden max-tab:[&_.zone]:max-h-[calc(var(--card)*1.42+12px)] max-tab:[&_.zone]:min-h-0 max-tab:[&_.zone]:pt-0.5 max-tab:[&_.zone]:px-0 max-tab:[&_.zone]:pb-1 max-tab:[&_.zone]:[scrollbar-width:none] max-tab:[&_.zone]:overscroll-x-contain max-tab:[&_.zone::-webkit-scrollbar]:hidden max-tab:[&_.slot]:flex-none max-tab:[&_.zone>.hint]:my-2.5 max-tab:pointer-fine:[&_.zone]:flex-wrap max-tab:pointer-fine:[&_.zone]:overflow-x-hidden max-tab:pointer-fine:[&_.zone]:overflow-y-auto max-tab:pointer-fine:[&_.zone]:[scrollbar-width:thin]';
+const POOL_TALL = 'tall [&_.zone]:max-h-[55vh] max-tab:[--card:calc((100vw-50px)/4)] max-tab:[&_.zone]:max-h-[48dvh]';
+const POOL_ROW = 'mt-0 mb-2 max-tab:mb-1.5 max-tab:flex-wrap max-tab:gap-1.5 max-tab:[&_:is(button,select,input)]:text-[.8rem] max-tab:[&_:is(button,select,input)]:py-1 max-tab:[&_:is(button,select,input)]:px-2.5 max-tab:[&_input[type=search]]:order-2 max-tab:[&_input[type=search]]:min-w-[100px] max-tab:[&_select]:order-3 max-tab:[&_select]:max-w-[130px] max-tab:[&_h2]:flex-1 max-tab:[&_h2]:min-w-0 max-tab:[&_h2]:whitespace-nowrap max-tab:[&_h2]:text-[1rem] max-tab:[&_h2]:mr-auto';
+const POOL_ROW_SHORT = 'max-tab:[&_:is(input,select)]:hidden max-tab:[&_input[type=search]]:flex-1';
+const POOL_ROW_TALL = 'max-tab:[&_input[type=search]]:flex-[1_1_55%] max-tab:[&_select]:flex-[1_1_30%] max-tab:[&_select]:max-w-none';
+// The picked show: its name, then a button for each tier.
+const PLACING = 'mt-0 mb-2 pb-2 border-b border-line max-tab:flex-wrap max-tab:gap-2 max-tab:[&>*]:flex-none max-tab:[&_strong]:flex-auto max-tab:[&_strong]:min-w-0 max-tab:[&_strong]:overflow-hidden max-tab:[&_strong]:text-ellipsis max-tab:[&_strong]:whitespace-nowrap max-tab:[&_button]:min-h-[42px] max-tab:[&_button]:min-w-[42px] max-tab:[&_button]:py-0 max-tab:[&_button]:px-3.5 max-tab:[&_button]:rounded-[13px] max-tab:[&_button]:font-extrabold max-tab:[&_button:last-child]:-order-1 max-tab:[&_button]:text-[.8rem]';
+
 export default function App() {
   const [auth, setAuth] = useState(null);
   const [guest, setGuest] = useState(() => pref.get('guest') === '1');
@@ -718,15 +730,15 @@ function Editor({ auth, onLogout, onSignIn }) {
               </section>
             )}
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
-            <div className="toolbar">
-              <div className="tool-status">
-                <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
-                <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:gap-1.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+                <span className="text-muted text-[.85rem] m-0 max-tab:w-full">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
+                <progress className="w-[90px] h-2 max-tab:hidden" value={ranked} max={total || 1} aria-label="Share of anime ranked" />
                 {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
                 {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
-                {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
+                {mal.error && <span className="text-danger text-[.85rem]" role="alert">{mal.error}</span>}
               </div>
-              <div className="row tool-actions">
+              <div className={TOOL_ACTIONS}>
               {undoRedo}
               {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
               <button onClick={() => {
@@ -759,9 +771,9 @@ function Editor({ auth, onLogout, onSignIn }) {
             >
               <BoardDnd onMove={onMove} renderCard={(id) => board.items[id] && <AnimeCard item={board.items[id]} showTitle={settings.titles} showScore={settings.scores} />}>
               <TierBoard list={board} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
-              <section className={`pool panel${tall ? ' tall' : ''}`} aria-label="Unranked">
+              <section className={`pool panel ${POOL} ${tall ? POOL_TALL : POOL_SHORT}`} aria-label="Unranked">
                 {selected && board.items[selected] && (
-                  <div className="row placing" role="group" aria-label="Place the picked show">
+                  <div className={`row ${PLACING}`} role="group" aria-label="Place the picked show">
                     <strong>{board.items[selected].title}</strong>
                     {[...list.tiers.filter((t) => !t.locked), { id: 'pool', name: 'Unranked' }].map((t) => (
                       <button key={t.id} style={t.color ? { background: t.color, color: '#14152a' } : undefined} onClick={() => onMove([selected], t.id)}>{t.name}</button>
@@ -770,13 +782,13 @@ function Editor({ auth, onLogout, onSignIn }) {
                     <button onClick={() => setSelected(null)}>Cancel</button>
                   </div>
                 )}
-                <div className="row">
+                <div className={`row ${POOL_ROW} ${tall ? POOL_ROW_TALL : POOL_ROW_SHORT}`}>
                   <h2>Unranked ({board.pool.length})</h2>
                   <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
                   <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
                     <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
                   </select>
-                  <button className="random" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
+                  <button className="order-1 max-tab:inline-flex max-tab:items-center max-tab:justify-center max-tab:order-0" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
                   <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
                 <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
