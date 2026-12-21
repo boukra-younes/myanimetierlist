@@ -28,3 +28,24 @@
 }
 
 @custom-variant current (&[aria-current='page']);
+
+@layer components {
+/* Still airing: a small green mark in the top left corner of every cover, "Ongoing" when pointed at. */
+:where(*):has(> .ongoing) { position: relative; }
+.ongoing {
+  position: absolute; top: 5px; left: 5px; z-index: 2; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 14px; height: 14px; border-radius: 999px; background: #2ee66f; color: #04230f;
+  box-shadow: 0 0 0 2.5px #fff, 0 0 10px 2px rgb(46 230 111 / .75), 0 2px 6px rgb(0 0 0 / .55);
+  font-size: .66rem; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: auto; cursor: default;
+  transition: height 140ms var(--ease), padding 140ms var(--ease);
+}
+/* A ring that keeps rippling out, like a "live" light. */
+.ongoing::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #2ee66f; z-index: -1; animation: ongoing-ping 1.8s cubic-bezier(0, 0, .2, 1) infinite; }
+@keyframes ongoing-ping { 0% { transform: scale(1); opacity: .8; } 80%, 100% { transform: scale(2.4); opacity: 0; } }
+.ongoing::after { content: ''; position: absolute; inset: -6px; } /* easier to point at */
+.ongoing-text { display: inline-block; overflow: hidden; max-width: 0; opacity: 0; transition: max-width 140ms var(--ease), opacity 140ms var(--ease); }
+.ongoing:hover, .ongoing:focus-visible { height: 19px; padding: 0 8px; }
+.ongoing:hover::before, .ongoing:focus-visible::before { animation: none; opacity: 0; }
+.ongoing:hover .ongoing-text, .ongoing:focus-visible .ongoing-text { max-width: 6em; opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .ongoing, .ongoing-text { transition: none; } .ongoing::before { animation: none; opacity: 0; } }
+}
