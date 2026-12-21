@@ -35,7 +35,7 @@ export default function TierList() {
   const header = (
     <View style={{ gap: 8, marginBottom: 12 }}>
       <Text accessibilityRole="header" style={{ color: t.text, fontSize: 26, fontWeight: '800' }} numberOfLines={1}>{list.title}</Text>
-      <Muted>{total} anime · {ranked} ranked · {total - ranked} unranked · long-press a cover to drag it</Muted>
+      <Muted>{total} anime · {ranked} ranked · {total - ranked} unranked · hold a cover to drag</Muted>
       <View accessibilityRole="progressbar" accessibilityLabel="Share of anime ranked" accessibilityValue={{ min: 0, max: total || 1, now: ranked }} style={{ height: 5, borderRadius: 3, backgroundColor: t.raised }}>
         <View style={{ height: 5, borderRadius: 3, backgroundColor: t.accent, width: `${(ranked / (total || 1)) * 100}%` }} />
       </View>
@@ -46,9 +46,9 @@ export default function TierList() {
         <Button small icon="image" title="Save image" disabled={!total} onPress={() => setPicture(true)} />
         <Button small icon="link" title="Share link" disabled={!total} onPress={() => setLinking(true)} />
         <Button small icon="gear" title="Settings" onPress={() => setSettings(true)} />
+        <Segmented label="Seasons" value={grouped ? 'series' : 'every'} onChange={(v) => dispatch({ type: 'settings', listId: list.id, patch: { series: v === 'series' } })}
+          options={[['every', 'Every season'], ['series', 'One per series']]} />
       </ScrollView>
-      <Segmented label="Seasons" value={grouped ? 'series' : 'every'} onChange={(v) => dispatch({ type: 'settings', listId: list.id, patch: { series: v === 'series' } })}
-        options={[['every', 'Every season'], ['series', 'One per series']]} />
       {grouped && (seriesBusy || !series) && <Muted>{seriesBusy || 'Grouping series…'}</Muted>}
       {!!(mal.busy || mal.syncing) && <Muted>{mal.busy || mal.syncing}</Muted>}
       {!!mal.error && <Text style={{ color: t.danger }}>{mal.error}</Text>}

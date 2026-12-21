@@ -1,7 +1,7 @@
 // The website's charts (src/components/charts.jsx) for the phone: bars, columns, a donut, a histogram, a heatmap,
 // a scatter plot and a stacked bar. Rows that can open the Library are buttons.
 import { useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from 'react-native-svg';
 import { STATUS_LABELS } from '../../../shared/schema.js';
 import { useTheme } from '../theme';
@@ -198,13 +198,13 @@ export function Stacked({ parts }) {
 export function Segmented({ options, value, onChange, label }) {
   const t = useTheme();
   return (
-    <View accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={label} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6 }}>
       {options.map(([key, text]) => (
         <Pressable key={key} onPress={() => onChange(key)} accessibilityRole="button" accessibilityState={{ selected: value === key }}
           style={{ paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999, backgroundColor: value === key ? t.brand : t.raised }}>
           <Text style={{ color: value === key ? t.onBrand : t.text, fontWeight: '600', fontSize: 13 }}>{text}</Text>
         </Pressable>
       ))}
-    </View>
+    </ScrollView>
   );
 }

@@ -11,7 +11,7 @@ import { collect, seriesScore } from '../../../src/lib/series.js';
 import { shareText } from '../lib/files';
 import Cover from './Cover';
 import Icon from './Icon';
-import { Button, Chip, H1, Muted, Panel, Picker, Search } from './kit';
+import { Button, Chip, H1, Muted, Panel, Picker, Search, Strip } from './kit';
 import { Segmented } from './charts';
 import { words } from './Details';
 import { SeenIt } from './shows';
@@ -172,7 +172,7 @@ export default function Library() {
   const scored = shown.filter((i) => i.score);
   const active = Object.entries(filters).filter(([, v]) => v);
   const tiers = useMemo(() => [...list.tiers.map((x) => ({ id: x.id, name: x.name, locked: x.locked })), { id: 'pool', name: 'Unranked' }], [list.tiers]);
-  const cols = width >= 700 ? 4 : 2;
+  const cols = width >= 700 ? 6 : 3;
   const cw = (width - 24 - (cols - 1) * 10) / cols;
 
   const groupOf = { tier: (i) => tierOf.get(i.id)?.name ?? 'Unranked', status: (i) => STATUS_LABELS[i.status], year: (i) => (i.year ? String(i.year) : 'Year unknown') }[group];
@@ -258,13 +258,13 @@ export default function Library() {
         <View style={{ flex: 1 }}><Search value={query} onChange={setQuery} placeholder="Title or #MAL id" label="Search library" /></View>
         <Button title={`Filters${active.length ? ` (${active.length})` : ''}`} onPress={() => setShowFilters((v) => !v)} />
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+      <Strip>
         <Picker label="Sort" value={sort} any={null} onChange={(v) => { setSort(v); pref.set('lib-sort', v); }} options={Object.entries(SORTS)} />
         <Button small icon="sort" label={reverse ? 'Normal order' : 'Reverse order'} onPress={() => setReverse((r) => !r)} style={reverse && { borderWidth: 2, borderColor: t.accent }} />
         <Picker label="Group" value={group} any={null} onChange={setGroup} options={Object.entries(GROUPS)} />
         <Button small icon="cards" title="One per series" onPress={() => setLibSeries(!bySeries)} style={bySeries && { borderWidth: 2, borderColor: t.accent }} />
         <Segmented label="Layout" value={view} onChange={(v) => { setView(v); pref.set('lib-view', v); }} options={[['grid', 'Posters'], ['rows', 'Rows']]} />
-      </View>
+      </Strip>
       {showFilters && (
         <Panel style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
           <Picker label="Score" value={filters.score} onChange={setF('score')} options={[...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])]} />
@@ -285,12 +285,12 @@ export default function Library() {
         </View>
       )}
       <Muted>{shown.length} of {all.length} anime match{scored.length > 0 && ` · mean score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</Muted>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      <Strip>
         {progress ? <Muted>{progress}</Muted> : missing.length > 0 && <Button small title={`Fetch missing details (${missing.length})`} onPress={loadDetails} />}
         <Button small title="Select all" disabled={!shown.length} onPress={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))} />
         <Button small title="Surprise me" disabled={!shown.length} onPress={() => openDetails(shown[Math.floor(Math.random() * shown.length)].id)} />
         <Button small icon="download" title="Export CSV" disabled={!shown.length} onPress={() => shareText(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown), 'text/csv').catch((e) => notify(e.message, true))} />
-      </View>
+      </Strip>
       {bySeries && !!seriesBusy && <Muted>{seriesBusy}</Muted>}
       {!shown.length && <Panel><Muted>{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime from Settings on the Tier list tab.'}</Muted></Panel>}
     </View>

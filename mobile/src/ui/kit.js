@@ -27,6 +27,16 @@ export function Chip({ title, on, onPress, count }) {
   );
 }
 
+/** One line of buttons that scrolls sideways instead of wrapping onto more lines. */
+export function Strip({ children, style }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0 }, style]}
+      contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+      {children}
+    </ScrollView>
+  );
+}
+
 export function Panel({ children, style }) {
   const t = useTheme();
   return <View style={[styles.panel, { backgroundColor: t.surface, borderColor: t.line }, style]}>{children}</View>;

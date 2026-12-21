@@ -7,7 +7,7 @@ import { SEASONS, airingDays, currentSeason, genreTaste, shiftSeason, tasteMatch
 import { KINDS } from '../../../src/lib/shelves.js';
 import { pref } from '../../../src/lib/storage.js';
 import Cover from './Cover';
-import { Button, Check, Muted, Panel, Picker, Search } from './kit';
+import { Button, Check, Muted, Panel, Picker, Search, Strip } from './kit';
 import { Segmented } from './charts';
 import { words } from './Details';
 import { Grid, Poster, Row, ShowActions, trailer } from './shows';
@@ -40,6 +40,7 @@ export default function Seasonal({ header }) {
   const [query, setQuery] = useState('');
   const [fresh, setFresh] = useState(false);
   const [onlyMine, setOnlyMine] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [sort, setSort] = useState('popularity');
   const go = (next) => { setAt(next); setPages(1); setRefresh(0); setResult({ status: 'loading', shows: [] }); };
 
@@ -77,6 +78,7 @@ export default function Seasonal({ header }) {
   const options = (values) => [...new Set(values)].filter(Boolean).sort();
   const watchlist = Object.values(ws.watchlist).sort((a, b) => b.at - a.at);
   const now = currentSeason();
+  const narrowed = fresh || onlyMine || Object.values(filters).some(Boolean);
   const filtered = q || fresh || onlyMine || Object.values(filters).some(Boolean);
   const days = view === 'schedule' ? airingDays(shown) : [];
   const stats = [['shows', all.length], ['airing now', all.filter((s) => s.airing === 'RELEASING').length], ['continue yours', continuing.length], ['listed or saved', all.filter(has).length]];
@@ -94,14 +96,14 @@ export default function Seasonal({ header }) {
             {stats.map(([label, n]) => <View key={label} style={{ alignItems: 'center' }}><Text style={{ color: t.text, fontSize: 20, fontWeight: '800' }}>{n}{label === 'shows' && result.more ? '+' : ''}</Text><Muted style={{ fontSize: 11 }}>{label}</Muted></View>)}
           </View>
         )}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <Strip>
           <Button small icon="left" title="Previous" onPress={() => go(shiftSeason(at, -1))} />
           <Picker label="Season" any={null} value={at.season} options={SEASONS.map((s) => [s, words(s)])} onChange={(season) => go({ ...at, season })} />
           <Picker label="Year" any={null} value={at.year} options={years.map((y) => [y, String(y)])} onChange={(y) => go({ ...at, year: Number(y) })} />
           <Button small title="Next" onPress={() => go(shiftSeason(at, 1))} />
           <Button small title="Current season" onPress={() => go(now)} />
           <Button small icon="refresh" title="Refresh" onPress={() => setRefresh((r) => r + 1)} />
-        </View>
+        </Strip>
       </Panel>
       <Segmented label="View" options={[['season', 'Season'], ['watch', `Watch later (${watchlist.length})`]]} value={tab} onChange={setTab} />
       {tab === 'watch' ? (
@@ -113,8 +115,11 @@ export default function Seasonal({ header }) {
         <>
           <Segmented label="Layout" options={Object.entries(VIEWS)} value={view} onChange={(v) => { setView(v); pref.set('season-view', v); }} />
           <Search value={query} onChange={setQuery} placeholder="Find in this season" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Strip>
             <Picker label="Sort" any={null} value={sort} options={Object.entries(SORTS).filter(([v]) => v !== 'match' || taste.size).map(([v, [x]]) => [v, x])} onChange={setSort} />
+            <Button small title={`Filters${narrowed ? ' (on)' : ''}`} onPress={() => setShowFilters((v) => !v)} />
+          </Strip>
+          {(showFilters || narrowed) && (<Panel style={{ gap: 6 }}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Picker label="Status" value={filters.airing} options={AIRING} onChange={(airing) => setFilters((f) => ({ ...f, airing }))} />
             <Picker label="Format" value={filters.format} options={options(all.map((s) => s.format)).map((f) => [f, words(f)])} onChange={(format) => setFilters((f) => ({ ...f, format }))} />
             <Picker label="Genre" value={filters.genre} options={options(all.flatMap((s) => s.genres)).map((g) => [g, g])} onChange={(genre) => setFilters((f) => ({ ...f, genre }))} />
@@ -122,6 +127,7 @@ export default function Seasonal({ header }) {
           </View>
           <Check label="New to me" value={fresh} onChange={(v) => { setFresh(v); setOnlyMine(false); }} />
           <Check label="Only my shows" value={onlyMine} onChange={(v) => { setOnlyMine(v); setFresh(false); }} />
+          </Panel>)}
           {filtered && <Button small kind="outline" title="Clear filters" onPress={() => { setFilters(NONE); setQuery(''); setFresh(false); setOnlyMine(false); }} />}
           {result.status === 'loading' && <Muted>Loading the season…</Muted>}
           {result.status === 'error' && <><Text style={{ color: t.danger }}>{result.error}</Text><Button small title="Try again" onPress={() => setRefresh((r) => r + 1)} /></>}

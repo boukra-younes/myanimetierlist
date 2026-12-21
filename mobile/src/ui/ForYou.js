@@ -7,7 +7,7 @@ import { getDiscover, getSeedLinks, toItem } from '../../../src/lib/anilist.js';
 import { pickSeeds, recommend } from '../../../src/lib/recommend.js';
 import { KINDS, LENGTHS, MOODS, NO_PICK_FILTERS, filterPicks, kind, matchLabel, shelves, taste } from '../../../src/lib/shelves.js';
 import Cover from './Cover';
-import { Button, Check, Chip, Muted, Panel, Picker } from './kit';
+import { Button, Check, Chip, Muted, Panel, Picker, Strip } from './kit';
 import { words } from './Details';
 import { Grid, Poster, SeenIt, Shelf, ShowActions } from './shows';
 import { useTheme } from '../theme';
@@ -25,6 +25,7 @@ export default function ForYou({ header }) {
   const [hidden, setHidden] = useState(() => new Set());
   const [filters, setFilters] = useState(NO_PICK_FILTERS);
   const [spot, setSpot] = useState(0);
+  const [showFilters, setShowFilters] = useState(false);
   const [similar, setSimilar] = useState(null);
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export default function ForYou({ header }) {
   const picks = result.status === 'ok' || result.links.length ? recommend(frozen, result.links, excluded, 200, result.extra).filter((p) => !seenOtherVersion(p.show)) : [];
   const best = picks[0]?.score ?? 0;
   const filtering = Object.values(filters).some(Boolean);
+  const narrowed = Object.entries(filters).some(([k, v]) => k !== 'mood' && v);
   const shown = (filtering ? filterPicks(picks, filters) : picks).toSorted((a, b) => (kind(a.show) === 'side') - (kind(b.show) === 'side'));
   const spotlight = filters.kind ? shown : shown.filter((p) => kind(p.show) !== 'side');
   const genres = taste(result.links, frozen, 'genres');
@@ -109,14 +111,14 @@ export default function ForYou({ header }) {
             {!!hero.show.synopsis && <Text style={{ color: t.text, lineHeight: 20 }} numberOfLines={4}>{hero.show.synopsis}</Text>}
             {hero.why.map((w) => <Text key={w} style={{ color: t.text, fontSize: 13 }}>•  {w}</Text>)}
             <ShowActions show={hero.show} toItem={toItem} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            <Strip>
               <Button small title="Details" onPress={() => openDetails(hero.show.id)} />
               <Button small title="More like this" onPress={() => moreLike(hero.show)} />
               <Button small icon="right" title="Show another" onPress={() => setSpot((n) => n + 1)} />
               <Button small title="Hide for now" onPress={() => setHidden((h) => new Set([...h, hero.show.id]))} />
               <Button small icon="x" title="Not interested" onPress={() => hide(hero.show)} />
               {hero.show.trailer && <Button small icon="play" title="Trailer" onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${hero.show.trailer}`)} />}
-            </View>
+            </Strip>
           </View>
         </View>
       )}
@@ -127,7 +129,8 @@ export default function ForYou({ header }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {Object.entries(MOODS).map(([k, [label]]) => <Chip key={k} title={label} on={filters.mood === k} onPress={() => setFilter('mood', filters.mood === k ? '' : k)} />)}
           </ScrollView>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          <Button small style={{ alignSelf: 'flex-start' }} title={`Filters${narrowed ? ' (on)' : ''}`} onPress={() => setShowFilters((v) => !v)} />
+          {(showFilters || narrowed) && (<Panel style={{ gap: 6 }}><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             <Picker label="Type" value={filters.kind} options={Object.entries(KINDS)} onChange={(v) => setFilter('kind', v)} />
             <Picker label="Length" value={filters.length} options={Object.entries(LENGTHS)} onChange={(v) => setFilter('length', v)} />
             <Picker label="Genre" value={filters.genre} options={allGenres.map((g) => [g, g])} onChange={(v) => setFilter('genre', v)} />
@@ -135,6 +138,7 @@ export default function ForYou({ header }) {
             <Picker label="Era" value={filters.era} options={[['2020', '2020s'], ['2010', '2010s'], ['2000', '2000s'], ['older', 'Before 2000']]} onChange={(v) => setFilter('era', v)} />
           </View>
           <Check label="Only new stories (no sequels)" value={filters.fresh} onChange={(v) => setFilter('fresh', v)} />
+          </Panel>)}
           {filtering && <Button small kind="outline" title="Clear filters" onPress={() => { setFilters(NO_PICK_FILTERS); setSpot(0); }} />}
         </>
       )}

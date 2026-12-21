@@ -41,7 +41,7 @@ export function ShowActions({ show, toItem }) {
 }
 
 /** Columns of posters that fit the screen. */
-export function useColumns(min = 150) {
+export function useColumns(min = 112) {
   const { width } = useWindowDimensions();
   const cols = Math.max(2, Math.floor((width - 24) / min));
   return { cols, w: (width - 24 - (cols - 1) * 10) / cols };
