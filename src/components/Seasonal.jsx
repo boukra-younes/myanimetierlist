@@ -23,6 +23,8 @@ const NONE = { airing: '', format: '', genre: '', studio: '' };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const nextLine = (show) => show.next && until(show.next.at) !== 'aired' && `Ep ${show.next.episode} ${until(show.next.at)}`;
 
+const TONE = { WINTER: '#4d8df6', SPRING: '#ec6a9c', SUMMER: '#f08a24', FALL: '#c2552d' };
+
 function Actions({ show, mine, saved, onAdd, onLater }) {
   if (mine) return <span className="tag"><Icon name="check" /> {STATUS_LABELS[mine.status] ?? 'In your list'}</span>;
   return (
@@ -41,7 +43,7 @@ function Poster({ show, mine, saved, onAdd, onLater, onDetails }) {
           <Cover item={show} />
           {show.match >= 50 && <span className="match">{show.match}% your taste</span>}
           {show.story && <span className={`story ${show.story}`}>{KINDS[show.story]}</span>}
-          {nextLine(show) && <span className="countdown">{nextLine(show)}</span>}
+          {nextLine(show) && <span className="absolute right-2 bottom-2 [.story~&]:bottom-9 rounded-full px-2.5 py-0.5 text-[.72rem] font-bold bg-(--tone) text-[#17171a]">{nextLine(show)}</span>}
         </button>
         {show.trailer && <span className="rec-tools"><a href={`https://www.youtube.com/watch?v=${show.trailer}`} target="_blank" rel="noreferrer" aria-label={`Trailer of ${show.title}`} title="Trailer"><Icon name="play" /></a></span>}
       </div>
@@ -124,16 +126,16 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   ];
 
   return (
-    <div className={`season ${at.season.toLowerCase()}`}>
-      <header className="season-hero">
+    <div className="season [&_label.check]:inline-flex [&_label.check]:items-center [&_label.check]:gap-1.5 [&_h3.rec-title]:m-0" style={{ '--tone': TONE[at.season] ?? '#4d8df6' }}>
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] max-[700px]:grid-cols-1 gap-x-6 gap-y-3.5 items-end p-5 max-[700px]:p-3.5 mb-3.5 border border-line rounded-3xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--tone)_34%,var(--surface)),var(--surface)_70%)] shadow-[0_4px_16px_rgb(0_0_0/.08)] [&_h1]:m-0 [&_h1]:text-[.85rem] [&_h1]:tracking-[.14em] [&_h1]:uppercase [&_h1]:opacity-75">
         <div>
           <h1>Seasonal</h1>
-          <p className="season-name">{words(at.season)} {at.year}{at.season === now.season && at.year === now.year && <span className="pill">On now</span>}</p>
+          <p className="mt-0.5 mb-0 text-[clamp(1.9rem,6vw,3rem)] font-extrabold leading-[1.1] flex flex-wrap items-center gap-3 [&_.pill]:text-[.75rem]">{words(at.season)} {at.year}{at.season === now.season && at.year === now.year && <span className="pill">On now</span>}</p>
         </div>
         {result.status === 'ok' && (
-          <dl className="season-stats">{stats.map(([label, n]) => <div key={label}><dd>{n}{label === 'shows' && result.more ? '+' : ''}</dd><dt>{label}</dt></div>)}</dl>
+          <dl className="flex flex-wrap gap-2 m-0 max-tab:grid max-tab:grid-cols-4 max-tab:gap-1.5 max-tab:[&>div]:p-2 max-tab:[&_dd]:text-[1.2rem] max-tab:[&_dt]:text-[.65rem] [&>div]:flex [&>div]:flex-col [&>div]:min-w-[92px] [&>div]:px-3.5 [&>div]:py-2 [&>div]:rounded-[14px] [&>div]:bg-surface [&>div]:border [&>div]:border-line [&_dd]:m-0 [&_dd]:text-[1.35rem] [&_dd]:font-extrabold [&_dt]:text-[.72rem] [&_dt]:text-muted">{stats.map(([label, n]) => <div key={label}><dd>{n}{label === 'shows' && result.more ? '+' : ''}</dd><dt>{label}</dt></div>)}</dl>
         )}
-        <div className="row season-nav">
+        <div className="row col-span-full m-0">
           <button onClick={() => go(shiftSeason(at, -1))}><Icon name="left" /> Previous</button>
           <select value={at.season} onChange={(e) => go({ ...at, season: e.target.value })} aria-label="Season">{SEASONS.map((s) => <option key={s} value={s}>{words(s)}</option>)}</select>
           <select value={at.year} onChange={(e) => go({ ...at, year: Number(e.target.value) })} aria-label="Year">
@@ -203,17 +205,17 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
           )}
           {view === 'schedule' && result.status === 'ok' && shown.length > 0 && !days.length && <p className="panel">No upcoming episodes here. The schedule covers shows that are still airing or about to start.</p>}
           {days.map((day) => (
-            <section key={day.key} className="day">
+            <section key={day.key}>
               <h2>{day.label} <span className="muted">{day.shows.length}</span></h2>
-              <ul>
+              <ul className="list-none mt-0 mb-[18px] p-0 grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-2.5">
                 {day.shows.map((s) => (
-                  <li key={s.id} className={`airing-slot${has(s) || s.sequelTo ? ' mine' : ''}`}>
-                    <button className="thumb" onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}><Cover item={s} /></button>
-                    <div className="what">
+                  <li key={s.id} className={`flex gap-3 m-0 p-2.5 min-w-0 border border-line rounded-2xl ${has(s) || s.sequelTo ? 'bg-[color-mix(in_srgb,var(--tone)_18%,var(--surface))]' : 'bg-surface'}`}>
+                    <button className="flex-none w-[72px] h-[102px] min-h-0 p-0 border-0 rounded-[10px] overflow-hidden [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full" onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}><Cover item={s} /></button>
+                    <div className="flex flex-col gap-0.5 min-w-0 flex-1 text-[.85rem] [&_time]:font-extrabold [&_time]:text-base [&_strong]:line-clamp-2">
                       <time dateTime={new Date(s.next.at).toISOString()}>{day.key === 7 ? `${new Date(s.next.at).toLocaleDateString('en', { month: 'short', day: 'numeric' })}, ` : ''}{clock(s.next.at)}</time>
                       <strong title={s.title}>{s.title}</strong>
                       <span className="muted">Ep {s.next.episode} · {until(s.next.at)}</span>
-                      <div className="actions"><Actions {...props(s)} /></div>
+                      <div className="flex flex-wrap gap-1.5 mt-auto pt-1 [&>*]:min-h-[30px] [&>*]:text-[.75rem] [&>*]:px-2.5 [&>*]:py-0.5"><Actions {...props(s)} /></div>
                     </div>
                   </li>
                 ))}

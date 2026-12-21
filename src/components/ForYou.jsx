@@ -137,7 +137,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
 
   return (
     <div className="foryou">
-      <div className="foryou-head">
+      <div className="flex flex-wrap gap-2 items-center [&>div]:mr-auto [&_h1]:mb-1">
         <div>
           <h1>For you</h1>
           <p className="muted">Built from your tiers, scores and finished shows in “{list.title}”. Every pick says why.</p>
@@ -151,15 +151,15 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
       {result.status === 'error' && <p role="alert" className="warning">{result.error} <button onClick={() => setAttempt((a) => a + 1)}>Try again</button></p>}
 
       {hero && (
-        <article className="hero" aria-label="Spotlight">
-          {hero.show.banner && <img className="hero-bg" src={hero.show.banner} alt="" decoding="async" />}
-          <div className="hero-cover"><Cover item={hero.show} /></div>
-          <div className="hero-text">
+        <article className="relative overflow-hidden isolate flex gap-6 p-7 mt-3 mb-[18px] rounded-[28px] border border-line bg-[linear-gradient(120deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface)_70%)] shadow-card max-tab:flex-col max-tab:items-center max-tab:p-[18px] [&_h2]:text-[clamp(1.5rem,3vw,2.3rem)] [&_h2]:m-0 [&_p]:m-0 [&_p]:max-w-[70ch]" aria-label="Spotlight">
+          {hero.show.banner && <img className="absolute inset-0 size-full object-cover -z-1 opacity-28 [mask-image:linear-gradient(90deg,transparent,#000_60%)]" src={hero.show.banner} alt="" decoding="async" />}
+          <div className="flex-none w-[210px] max-tab:w-[170px] aspect-[225/320] rounded-[18px] overflow-hidden shadow-card [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full"><Cover item={hero.show} /></div>
+          <div className="flex-1 min-w-0 flex flex-col gap-2 items-start">
             <span className="match">{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>
             <h2>{hero.show.title}</h2>
             <p className="badges">{[...facts(hero.show), ...hero.show.genres.slice(0, 3)].map((b) => <span key={b} className="tag">{b}</span>)}</p>
             {hero.show.synopsis && <p className="clamp">{hero.show.synopsis}</p>}
-            <ul className="why">{hero.why.map((w) => <li key={w}>{w}</li>)}</ul>
+            <ul className="m-0 pl-[18px] text-muted text-[.9rem]">{hero.why.map((w) => <li key={w}>{w}</li>)}</ul>
             <Actions show={hero.show} saved={false} {...actions} />
             <div className="actions">
               <button onClick={() => setSpot((n) => n + 1)}>Show another <Icon name="right" /></button>
@@ -172,7 +172,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
 
       {picks.length > 0 && (
         <>
-          <div className="row moods" role="group" aria-label="Mood">
+          <div className="row [&_button]:text-[.85rem]" role="group" aria-label="Mood">
             <span className="muted">I’m in the mood for</span>
             {Object.entries(MOODS).map(([k, [label]]) => (
               <button key={k} aria-pressed={filters.mood === k} className={filters.mood === k ? 'primary' : ''} onClick={() => { setFilters((f) => ({ ...f, mood: f.mood === k ? '' : k })); setSpot(0); }}>{label}</button>
@@ -229,7 +229,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
       )}
 
       {genres.length > 0 && (
-        <section className="panel taste" aria-label="Your taste">
+        <section className="panel [&_li]:grid [&_li]:grid-cols-[110px_minmax(0,1fr)] [&_li]:gap-2 [&_li]:items-center [&_li]:text-[.85rem] [&_li_i]:block [&_li_i]:h-2 [&_li_i]:rounded-full [&_li_i]:bg-accent" aria-label="Your taste">
           <h2>Your taste</h2>
           <div className="tool-grid">
             {[['Genres', genres], ['Themes', themes], ['Studios', studios]].filter(([, rowsOf]) => rowsOf.length).map(([title, entries]) => (
