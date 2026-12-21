@@ -329,26 +329,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .badges-grid li { display: flex; flex-direction: column; gap: 4px; margin: 0; opacity: .7; }
 .badges-grid li.earned { opacity: 1; border-color: var(--accent); }
 .badges-grid progress { width: 100%; }
-/* Discover: search and rankings. */
-.discover-search { width: 100%; padding: 12px 18px; font-size: 1.05rem; }
-.ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.ranking li { display: grid; grid-template-columns: auto 84px minmax(0, 1fr) 130px 150px; gap: 14px; align-items: center; margin: 0; padding: 12px; }
-.ranking li:not(:has(.place)) { grid-template-columns: 84px minmax(0, 1fr) 130px 150px; }
-.ranking .place { min-width: 44px; text-align: center; font-weight: 800; font-size: 1.3rem; color: var(--muted); }
-.ranking .place.podium { color: var(--accent); font-size: 1.7rem; }
-.ranking .thumb { display: block; width: 84px; height: 120px; padding: 0; overflow: hidden; border-radius: 10px; }
-.ranking .thumb img, .ranking .thumb .nocover { width: 100%; height: 100%; object-fit: cover; }
-.ranking .what { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; } .ranking .what strong { font-size: 1rem; } .ranking .what p { margin: 4px 0 0; }
-.ranking .numbers { display: flex; flex-direction: column; font-size: .8rem; } .ranking .numbers strong { font-size: 1.1rem; }
-.ranking .actions { justify-content: flex-end; } .ranking .actions button, .ranking .actions select { font-size: .8rem; padding: 4px 10px; }
-@media (max-width: 860px) {
-  .ranking li, .ranking li:not(:has(.place)) { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 10px; }
-  .ranking .place { grid-column: 1 / -1; text-align: left; }
-  .ranking .thumb { width: 72px; height: 102px; grid-row: span 2; align-self: start; }
-  .ranking .numbers { flex-direction: row; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-  .ranking .actions { grid-column: 1 / -1; justify-content: flex-start; }
-  .ranking .what p { display: none; }
-}
 /* Seven labels share the bar: no side padding or gaps, so the longest words fit even at 320px. */
 @media (max-width: 860px) { nav { gap: 0; padding-inline: 3px; } nav button { padding-inline: 0; letter-spacing: -.02em; overflow: visible; text-overflow: clip; } nav button .ic svg { width: 18px; height: 18px; } }
 @media (max-width: 400px) { nav button { font-size: .52rem; } }
@@ -357,13 +337,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 
 .rec-cover .story { position: absolute; left: 8px; bottom: 8px; border-radius: var(--pill); padding: 1px 10px; font-size: .7rem; font-weight: 700; background: rgb(0 0 0 / .78); color: #fff; }
 .rec-cover .story.side { background: #d28e05; color: #17171a; }
-.discover .row h1 { margin: 0 auto 0 0; }
-.discover-tools { gap: 10px; } .discover-tools .segmented { margin-left: auto; }
-.seen-meter { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: .85rem; }
-.seen-meter progress { width: 120px; }
-.ranking .what .tag { margin-left: 8px; font-size: .7rem; }
-.ranking .actions select { max-width: 100%; }
-.discover > .segmented { margin-top: 10px; }
 
 /* One poster card everywhere: framed, cover on top, actions in an even grid that stacks when narrow. */
 .rec { container-type: inline-size; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px rgb(0 0 0 / .08); transition: transform var(--fast), box-shadow var(--fast); }
@@ -384,16 +357,8 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .shelf > ul > li.rec { flex-basis: 200px; }
 .shelf > ul { padding-top: 14px; }
 .rec-grid { grid-template-columns: repeat(auto-fill, minmax(min(46%, 196px), 1fr)); gap: 14px; }
-.ranking li { transition: box-shadow var(--fast), border-color var(--fast); }
-.ranking li:hover { border-color: var(--accent); }
-.ranking .actions { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
-.ranking .actions > * { width: 100%; min-height: 32px; text-align: center; }
 @media (max-width: 860px) {
   .shelf > ul > li.rec { flex-basis: 164px; }
-  .ranking li { position: relative; }
-  .ranking .place, .ranking .place.podium { position: absolute; left: 6px; top: 6px; z-index: 1; grid-column: auto; min-width: 0; padding: 0 8px; border-radius: var(--pill); font-size: .8rem; background: rgb(0 0 0 / .75); color: #fff; }
-  .ranking .actions { flex-direction: row; }
-  .ranking .actions > * { flex: 1; min-width: 0; }
 }
 
 /* Library cards: the shared card frame, plus what matters when managing a collection. */
@@ -433,10 +398,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .ic { display: inline-flex; vertical-align: -.2em; font-weight: inherit; }
 .ic svg { width: 1.05em; height: 1.05em; }
 /* Swipe: the same surfaces as the rest of the site. Poster beside its story, three plain choices underneath. */
-.discover.swiping { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; row-gap: 4px; }
-.discover.swiping h1, .discover.swiping > .row:first-child { margin: 0; }
-.discover.swiping .discover-search { order: 1; flex: 1 1 220px; width: auto; min-width: 0; margin: 0; padding: 7px 16px; font-size: inherit; } /* as tall as the switch beside it */
-.discover.swiping .sw { order: 2; flex: 0 0 100%; min-width: 0; }
 .sw-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 16px; }
 .sw-decks, .sw-tools { display: flex; gap: 4px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .sw-head button { flex: none; white-space: nowrap; }
@@ -482,9 +443,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .sw.full { position: fixed; inset: 0; z-index: 9; padding: 12px; overflow-y: auto; background: var(--bg); }
 .sw.full .sw-deck { height: clamp(380px, calc(100dvh - 230px), 640px); }
 @media (max-width: 700px) {
-  .discover.swiping > .row:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .discover.swiping .discover-modes { margin: 0 auto; }
-  .discover.swiping .discover-search { flex-basis: 100%; }
   .sw-head { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; margin: 4px 0 8px; }
   .sw-decks, .sw-tools { flex: none; max-width: none; overflow: visible; }
   .sw-deck { height: clamp(360px, calc(100dvh - 386px), 560px); }

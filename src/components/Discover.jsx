@@ -35,6 +35,9 @@ const ORDER = {
   title: (a, b) => a.title.localeCompare(b.title),
 };
 
+const SWIPING = 'flex flex-wrap items-center gap-x-3.5 gap-y-1 [&_h1]:m-0 [&>.row:first-child]:m-0 [&_.sw]:order-2 [&_.sw]:flex-[0_0_100%] [&_.sw]:min-w-0 max-[700px]:[&>.row:first-child]:sr-only max-[700px]:[&_.discover-modes]:mx-auto max-[700px]:[&>.segmented]:mt-0';
+const RANKING = 'ranking list-none m-0 p-0 grid gap-2.5 [&>li]:grid [&>li]:grid-cols-[auto_84px_minmax(0,1fr)_130px_150px] [&>li:not(:has(.place))]:grid-cols-[84px_minmax(0,1fr)_130px_150px] [&>li]:gap-3.5 [&>li]:items-center [&>li]:m-0 [&>li]:p-3 [&>li]:transition-[box-shadow,border-color] [&>li]:duration-160 [&>li:hover]:border-accent max-tab:[&>li]:relative max-tab:[&>li]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li:not(:has(.place))]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li]:gap-x-2.5 max-tab:[&>li]:gap-y-2';
+
 export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
   const [state, setState] = useState(kept);
   const [query, setQuery] = useState(kept.text.trim());
@@ -164,12 +167,12 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   };
 
   return (
-    <div className={`discover${swiping ? ' swiping' : ''}`}>
+    <div className={`discover [&_.row_h1]:ml-0 [&_.row_h1]:mr-auto [&_.row_h1]:my-0 [&>.segmented]:mt-2.5 ${swiping ? SWIPING : ''}`}>
       <div className="row">
         <h1>Discover</h1>
         {!swiping && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
       </div>
-      <input ref={searchRef} type="search" className="discover-search" value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Search any anime… (/)" aria-label="Search anime" maxLength={64} />
+      <input ref={searchRef} type="search" className={swiping ? 'order-1 flex-[1_1_220px] max-[700px]:basis-full w-auto min-w-0 m-0 px-4 py-[7px] text-[length:inherit]' : 'w-full px-[18px] py-3 text-[1.05rem]'} value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Search any anime… (/)" aria-label="Search anime" maxLength={64} />
       {!swiping && !text && recent.length > 0 && (
         <div className="row recent" aria-label="Recent searches">
           <span className="muted">Recent</span>
@@ -211,7 +214,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
 
       {swiping && <Swipe ws={ws} list={list} malIds={malIds} act={act} synced={!!onEdit} onAdd={onAdd} onLater={onLater} onDetails={onDetails} notify={notify} />}
       {!swiping && (<>
-      <div className="row panel discover-tools">
+      <div className="row panel gap-2.5 [&_.segmented]:ml-auto">
         {select('Type', filters.type, [['TV', 'TV series'], ['MOVIE', 'Movies'], ['OVA', 'OVAs'], ['story', KINDS.story], ['side', KINDS.side]], (type) => setFilters((f) => ({ ...f, type })))}
         {select('Score', filters.score, [7, 7.5, 8, 8.5, 9].map((n) => [String(n), `${n}+`]), (score) => setFilters((f) => ({ ...f, score })))}
         {select('Airing', filters.airing, [['FINISHED', 'Finished'], ['RELEASING', 'Airing now'], ['NOT_YET_RELEASED', 'Upcoming']], (airing) => setFilters((f) => ({ ...f, airing })))}
@@ -226,15 +229,15 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       <div className="row">
         <h2>{searching ? `Results for “${query}”` : tab === 'rankings' ? RANKINGS[ranking] : [genre || 'All genres', year, FORMATS[format]].filter(Boolean).join(' · ')} <span className="muted">({shown.length})</span></h2>
         {result.shows.length > 0 && (
-          <span className="muted seen-meter">You have {seenCount} of these {result.shows.length}<progress value={seenCount} max={result.shows.length} aria-label="Share of these you have" /></span>
+          <span className="muted inline-flex items-center gap-2 ml-auto text-[.85rem] [&_progress]:w-[120px]">You have {seenCount} of these {result.shows.length}<progress value={seenCount} max={result.shows.length} aria-label="Share of these you have" /></span>
         )}
       </div>
 
-      <ol key={`${mode}|${source}`} className={view === 'grid' ? 'rec-grid' : 'ranking'}>
+      <ol key={`${mode}|${source}`} className={view === 'grid' ? 'rec-grid' : RANKING}>
         {shown.map((s) => (
           <li key={s.id} className={view === 'grid' ? 'rec' : 'panel'}>
-            {view === 'rows' && s.position && <span className={`place${s.position <= 3 ? ' podium' : ''}`}>{s.position}</span>}
-            <button className={view === 'grid' ? 'rec-cover' : 'thumb'} onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}>
+            {view === 'rows' && s.position && <span className={`place min-w-11 text-center font-extrabold ${s.position <= 3 ? 'text-accent text-[1.7rem]' : 'text-muted text-[1.3rem]'} max-tab:absolute max-tab:left-1.5 max-tab:top-1.5 max-tab:z-1 max-tab:min-w-0 max-tab:px-2 max-tab:rounded-full max-tab:text-[.8rem] max-tab:bg-black/75 max-tab:text-white`}>{s.position}</span>}
+            <button className={view === 'grid' ? 'rec-cover' : 'block w-[84px] h-[120px] max-tab:w-[72px] max-tab:h-[102px] max-tab:row-span-2 max-tab:self-start p-0 overflow-hidden rounded-[10px] [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full'} onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}>
               <Cover item={s} />
               {view === 'grid' && s.position && <span className="match">#{s.position}</span>}
               {view === 'grid' && s.story && <span className={`story ${s.story}`}>{KINDS[s.story]}</span>}
@@ -249,20 +252,20 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
               </>
             ) : (
               <>
-                <div className="what">
+                <div className="what flex flex-col gap-0.5 text-[.85rem] [&>strong]:text-base [&_.tag]:ml-2 [&_.tag]:text-[.7rem] [&_p]:mt-1 [&_p]:mb-0 max-tab:[&_p]:hidden">
                   <strong>{s.title}{s.story && <span className="tag">{KINDS[s.story]}</span>}</strong>
                   <span className="muted">{[s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.studio, s.airing === 'RELEASING' && 'Airing', s.airing === 'NOT_YET_RELEASED' && 'Upcoming'].filter(Boolean).join(' · ')}</span>
                   <span className="muted">{s.genres.slice(0, 4).join(', ')}</span>
                   {s.synopsis && <p className="clamp">{s.synopsis}</p>}
                 </div>
-                <div className="numbers">
+                <div className="flex flex-col max-tab:flex-row max-tab:flex-wrap max-tab:gap-2 max-tab:items-baseline text-[.8rem] [&_strong]:text-[1.1rem]">
                   <strong><Icon name="star" /> {scoreOf(s) ? scoreOf(s).toFixed(2) : '–'}</strong>
                   {s.rank && <span className="muted">Ranked #{s.rank}</span>}
                   {s.members && <span className="muted">{s.members.toLocaleString()} members</span>}
                 </div>
               </>
             )}
-            {view === 'rows' && <div className="actions">{actions(s)}</div>}
+            {view === 'rows' && <div className="actions flex-col items-stretch flex-nowrap max-tab:flex-row max-tab:col-span-full [&>*]:w-full [&>*]:min-h-8 [&>*]:text-center max-tab:[&>*]:flex-1 max-tab:[&>*]:min-w-0 [&_button]:text-[.8rem] [&_button]:px-2.5 [&_button]:py-1 [&_select]:text-[.8rem] [&_select]:px-2.5 [&_select]:py-1 [&_select]:max-w-full">{actions(s)}</div>}
           </li>
         ))}
       </ol>
