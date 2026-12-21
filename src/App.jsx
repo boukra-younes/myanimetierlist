@@ -27,6 +27,8 @@ import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels }
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
+import AnimeCard from './components/AnimeCard.jsx';
+import { BoardDnd } from './components/BoardDnd.jsx';
 import logoDark from './logos/MyAnimeTierList-Midnight-Neon.svg';
 import logoLight from './logos/MyAnimeTierList-Classic-Violet.svg';
 import logoIcon from './logos/MyAnimeTierList-Classic-Violet-icon.svg';
@@ -755,6 +757,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                 if (card) { e.preventDefault(); setSelected(card.dataset.id); }
               }}
             >
+              <BoardDnd onMove={onMove} renderCard={(id) => board.items[id] && <AnimeCard item={board.items[id]} showTitle={settings.titles} showScore={settings.scores} />}>
               <TierBoard list={board} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
               <section className={`pool panel${tall ? ' tall' : ''}`} aria-label="Unranked">
                 {selected && board.items[selected] && (
@@ -779,6 +782,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                 <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
                   empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>
+              </BoardDnd>
             </div>
           </div>
         )}

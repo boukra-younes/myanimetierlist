@@ -21,7 +21,7 @@ function AnimeCard({ item, selected, twin, showTitle, showScore }) {
   const ongoing = useOngoing(item);
   return (
     <button
-      className={`card${selected ? ' selected' : ''}${twin ? ' twin' : ''}`} data-id={item.id} draggable="true" aria-pressed={selected}
+      className={`card${selected ? ' selected' : ''}${twin ? ' twin' : ''}`} data-id={item.id} aria-pressed={selected}
       aria-label={`${item.title}${item.parts > 1 ? `, ${item.parts} parts` : ''}${twin ? ', counts as one item with its neighbour' : ''}, ${STATUS_LABELS[item.status]}${ongoing ? ', ongoing' : ''}${item.score ? `, score ${item.score}` : ''}`}
     >
       <Cover item={item} />

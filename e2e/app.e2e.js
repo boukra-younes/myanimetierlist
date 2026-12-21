@@ -4,7 +4,7 @@ import { expect, media, nav, overflow, pool, seed, test, tier, workspace } from 
 test('drag, tap, undo and persistence', async ({ page }) => {
   await seed(page, workspace(5, { pooled: 5 }));
   await page.goto('/');
-  await pool(page).locator('.card').first().dragTo(tier(page, 'S'));
+  await pool(page).locator('.card').first().dragTo(tier(page, 'S'), { steps: 10 });
   await expect(tier(page, 'S').locator('.card')).toHaveCount(1);
   await tier(page, 'S').locator('.card').focus();
   await page.keyboard.press('s');
@@ -200,7 +200,7 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await expect(page.getByRole('button', { name: 'Load list' })).toHaveCount(0);
 
   expect(await page.evaluate(() => scrollY)).toBe(0);
-  await pool(page).locator('.card').first().dragTo(tier(page, 'S'));
+  await pool(page).locator('.card').first().dragTo(tier(page, 'S'), { steps: 10 });
   await expect(tier(page, 'S').locator('.card')).toHaveCount(1);
 
   await pool(page).locator('.card').first().click({ button: 'right' });
@@ -222,9 +222,12 @@ test('library: quick ranking, shift-select, filters, rows and CSV', async ({ pag
   await seed(page, workspace(300));
   await page.goto('/');
   await nav(page, 'Library');
-  await expect(page.locator('.library .entry')).toHaveCount(120);
-  await page.locator('.load-more').scrollIntoViewIfNeeded();
-  await expect.poll(() => page.locator('.library .entry').count()).toBeGreaterThan(120);
+  // Only the rows near the screen are drawn: far fewer than 300, and scrolling brings in later shows.
+  await expect(page.locator('.library .entry').first()).toBeVisible();
+  expect(await page.locator('.library .entry').count()).toBeLessThan(120);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.locator('.library .entry').filter({ hasText: 'Show 99' }).first()).toBeAttached();
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   const first = page.locator('.library .entry').first();
   await first.getByRole('combobox', { name: /^Tier of/ }).selectOption({ label: 'F' });
@@ -632,8 +635,9 @@ test('one card per series: movies join, the score counts only the main story, ea
   await expect(dialog.locator('.part-list').nth(1)).toContainText('Show 3');
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  await card.dragTo(tier(page, 'S'));
+  await card.dragTo(tier(page, 'S'), { steps: 10 });
   await expect(tier(page, 'S').getByRole('button', { name: /^Show 1, 3 parts/ })).toBeVisible();
+  await page.waitForTimeout(100); // the drag library ignores clicks for a moment after a drop, faster than a person clicks
   await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'Every season' }).click();
   await expect(tier(page, 'A').getByRole('button', { name: /^Show 1,/ })).toBeVisible();
   await expect(tier(page, 'S').getByRole('button', { name: /^Show 1,/ })).toHaveCount(0);

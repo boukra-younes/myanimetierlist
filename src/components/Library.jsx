@@ -1,3 +1,4 @@
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { download } from '../lib/download.js';
@@ -13,7 +14,20 @@ import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 
-const PAGE = 120;
+/** How many shows fit across the list, read from the grid the stylesheet lays out. */
+function useColumns(probe, view) {
+  const [cols, setCols] = useState(1);
+  useEffect(() => {
+    const el = probe.current;
+    if (!el) return undefined;
+    const measure = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length));
+    measure();
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [probe, view]);
+  return cols;
+}
 const GROUPS = { '': 'No grouping', tier: 'Tier', status: 'Status', year: 'Year' };
 const fetching = new Set(); // lists whose details are being loaded
 
@@ -92,7 +106,6 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     watch.observe(mark);
     return () => watch.disconnect();
   }, []);
-  const [limit, setLimit] = useState(PAGE);
   const [checked, setChecked] = useState(() => new Set());
   const [removing, setRemoving] = useState(false);
   const [removeOne, setRemoveOne] = useState(null);
@@ -100,7 +113,8 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
   const [listing, setListing] = useState(false); // choosing a list for the selected shows
   const [managing, setManaging] = useState(false);
   const [progress, setProgress] = useState('');
-  const more = useRef(null);
+  const listRef = useRef(null);
+  const probe = useRef(null);
   const last = useRef(null);
 
   // Plan to Watch lives outside the boards; the Library shows it alongside.
@@ -149,21 +163,34 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     year: [...years.map(String), 'Year unknown'],
   }[group];
   const arranged = groupOf ? [...shown].sort((a, b) => order.indexOf(groupOf(a)) - order.indexOf(groupOf(b))) : shown;
-  const visible = arranged.slice(0, limit);
-  const sections = [];
-  for (const item of visible) {
-    const name = groupOf ? groupOf(item) : '';
-    if (sections.at(-1)?.name !== name) sections.push({ name, items: [] });
-    sections.at(-1).items.push(item);
-  }
-
-  useEffect(() => { setLimit(PAGE); }, [query, filters, sort, reverse, group]);
-  useEffect(() => {
-    if (!more.current) return undefined;
-    const watcher = new IntersectionObserver(([e]) => e.isIntersecting && setLimit((n) => n + PAGE), { rootMargin: '600px' });
-    watcher.observe(more.current);
-    return () => watcher.disconnect();
-  }, [limit, shown.length]);
+  const visible = arranged;
+  // The list as rows: a heading row per group, then rows of as many shows as fit across.
+  const cols = useColumns(probe, view);
+  const rows = useMemo(() => {
+    const out = [];
+    let name = null;
+    let entries = [];
+    const flush = () => { for (let i = 0; i < entries.length; i += cols) out.push({ key: `r${out.length}`, entries: entries.slice(i, i + cols) }); entries = []; };
+    const units = bySeries ? collect(arranged.map((i) => i.id), series, (id) => list.items[id], list.same).filter((m) => list.items[m[0]]).map((m) => ({ item: list.items[m[0]], members: m.length > 1 ? m : null })) : arranged.map((item) => ({ item }));
+    for (const unit of units) {
+      const group = groupOf ? groupOf(unit.item) : '';
+      if (group !== name) {
+        flush();
+        name = group;
+        if (group) out.push({ key: `h${group}`, head: group, count: arranged.filter((i) => groupOf(i) === group).length });
+      }
+      entries.push(unit);
+    }
+    flush();
+    return out;
+  }, [arranged, cols, bySeries, series, list, group]); // eslint-disable-line react-hooks/exhaustive-deps
+  const virtual = useWindowVirtualizer({
+    count: rows.length,
+    estimateSize: (i) => (rows[i].head ? 52 : view === 'rows' ? 140 : 330),
+    overscan: 3,
+    scrollMargin: listRef.current?.offsetTop ?? 0,
+    getItemKey: (i) => rows[i].key,
+  });
   // Drop ids that no longer exist (removed, or undone).
   useEffect(() => { setChecked((c) => ([...c].every((id) => list.items[id]) ? c : new Set([...c].filter((id) => list.items[id])))); }, [list.items]);
 
@@ -276,19 +303,27 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       {bySeries && seriesBusy && <p className="muted" role="status">{seriesBusy}</p>}
       {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
 
-      {sections.map((s) => (
-        <section key={s.name || 'all'}>
-          {s.name && <h2 className="group-name">{s.name} <span className="muted">{arranged.filter((i) => groupOf(i) === s.name).length}</span></h2>}
-          <ul className={`library ${view}`}>
-            {(bySeries ? collect(s.items.map((i) => i.id), series, (id) => list.items[id], list.same).map((members) => list.items[members[0]] && (members.length > 1 ? { members, item: list.items[members[0]] } : { item: list.items[members[0]] })) : s.items.map((item) => ({ item }))).map(({ item, members }) => {
-              if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} same={list.same} series={series} tierOf={tierOf} onOpen={onSeries} />;
-              const tier = tierOf.get(item.id);
-              return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} onRemove={handlers.remove} />;
-            })}
-          </ul>
-        </section>
-      ))}
-      {shown.length > limit && <button ref={more} className="load-more" onClick={() => setLimit((n) => n + PAGE)}>Show more ({shown.length - limit} left)</button>}
+      {/* Only the rows near the screen are drawn (TanStack Virtual); the probe tells how many shows fit across. */}
+      <ul ref={probe} className={`library ${view} !m-0 !h-0 overflow-hidden`} aria-hidden="true" />
+      <div ref={listRef} className="relative" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((v) => {
+          const row = rows[v.index];
+          return (
+            <div key={v.key} data-index={v.index} ref={virtual.measureElement} className="absolute inset-x-0 top-0 pb-3"
+              style={{ transform: `translateY(${v.start - virtual.options.scrollMargin}px)` }}>
+              {row.head ? <h2 className="group-name">{row.head} <span className="muted">{row.count}</span></h2> : (
+                <ul className={`library ${view} !m-0`}>
+                  {row.entries.map(({ item, members }) => {
+                    if (members) return <SeriesEntry key={`s${item.id}`} members={members} items={list.items} same={list.same} series={series} tierOf={tierOf} onOpen={onSeries} />;
+                    const tier = tierOf.get(item.id);
+                    return <Entry key={item.id} item={item} checked={checked.has(item.id)} tierId={tier?.id ?? 'pool'} tierColor={tier?.color} tiers={tiers} onToggle={handlers.toggle} onMove={handlers.move} onDetails={handlers.details} onEdit={onEdit} onAdd={handlers.add} onLater={handlers.later} onRemove={handlers.remove} />;
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
 
       {selected.length > 0 && (
         <div className="bulk" role="group" aria-label="Selected anime">

@@ -1,18 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ringOf } from '../lib/same.js';
 import AnimeCard from './AnimeCard.jsx';
-
-// Where a drop at this pointer position lands: before which card (null = end of row).
-function beforeAt(event) {
-  const card = event.target.closest('.card');
-  if (!card) return null;
-  const box = card.getBoundingClientRect();
-  if (event.clientX < box.left + box.width / 2) return card.dataset.id;
-  return card.parentElement.nextElementSibling?.dataset.id ?? null;
-}
+import { Slot, useDropMark, useZoneDrop } from './BoardDnd.jsx';
 
 function Zone({ id, ids, items, same, selected, settings, locked, label, empty, center, onMove, onSelect }) {
-  const [mark, setMark] = useState(undefined); // undefined = not hovered
+  const { before: mark } = useDropMark(id); // undefined = not hovered
+  const dropRef = useZoneDrop(id, locked);
   const ref = useRef(null);
   const [oneLine, setOneLine] = useState(false);
   // A row that fits on one line is centred; once it wraps, the shows run from the left as usual.
@@ -32,19 +25,9 @@ function Zone({ id, ids, items, same, selected, settings, locked, label, empty, 
   const cardId = (e) => e.target.closest('.card')?.dataset.id;
   return (
     <div
-      ref={ref}
+      ref={(node) => { ref.current = node; dropRef(node); }}
       className={`zone${oneLine ? ' one-line' : ''}${locked ? ' locked' : ''}${mark !== undefined ? ' over' : ''}${mark === null ? ' over-end' : ''}`}
       data-zone={id} aria-label={label} role="group"
-      onDragStart={(e) => { e.dataTransfer.setData('text/plain', cardId(e)); e.dataTransfer.effectAllowed = 'move'; e.target.classList.add('dragging'); }}
-      onDragEnd={(e) => e.target.classList.remove('dragging')}
-      onDragOver={(e) => { if (locked) return; e.preventDefault(); setMark(beforeAt(e)); }}
-      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setMark(undefined); }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setMark(undefined);
-        const dragged = e.dataTransfer.getData('text/plain');
-        if (dragged) onMove([dragged], id, beforeAt(e));
-      }}
       onClick={(e) => {
         const clicked = cardId(e);
         if (clicked) onSelect(clicked, id);
@@ -57,9 +40,10 @@ function Zone({ id, ids, items, same, selected, settings, locked, label, empty, 
         const prev = !!mates && mates.includes(ids[i - 1]);
         const next = !!mates && mates.includes(ids[i + 1]);
         return (
-          <span key={itemId} className={`slot${mark === itemId ? ' drop-before' : ''}${prev ? ' twin-prev' : ''}${next ? ' twin-next' : ''}`} data-id={itemId}>
+          <Slot key={itemId} zone={id} itemId={itemId} next={ids[i + 1] ?? null} locked={locked}
+            className={`slot${mark === itemId ? ' drop-before' : ''}${prev ? ' twin-prev' : ''}${next ? ' twin-next' : ''}`}>
             <AnimeCard item={items[itemId]} selected={selected === itemId} twin={prev || next} showTitle={settings.titles} showScore={settings.scores} />
-          </span>
+          </Slot>
         );
       })}
       {!ids.length && <span className="hint">{empty}</span>}
