@@ -26,7 +26,7 @@ function Zone({ id, ids, items, same, selected, settings, locked, label, empty, 
   return (
     <div
       ref={(node) => { ref.current = node; dropRef(node); }}
-      className={`zone${oneLine ? ' one-line' : ''}${locked ? ' locked' : ''}${mark !== undefined ? ' over' : ''}${mark === null ? ' over-end' : ''}`}
+      className={`zone flex flex-wrap gap-1.5 content-start p-1.5 min-h-[calc(var(--card)*1.42+12px)] border-2 border-dashed [&>.hint]:self-center [&>.hint]:m-auto${oneLine ? ' one-line' : ''}${locked ? ' bg-[repeating-linear-gradient(45deg,transparent_0_10px,var(--raised)_10px_20px)]' : ''}${mark !== undefined ? ' border-accent bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]' : ' border-transparent'}${mark === null ? " after:content-[''] after:w-1 after:self-stretch after:min-h-[calc(var(--card)*1.4)] after:bg-accent after:rounded-xs" : ''}`}
       data-zone={id} aria-label={label} role="group"
       onClick={(e) => {
         const clicked = cardId(e);
@@ -41,7 +41,7 @@ function Zone({ id, ids, items, same, selected, settings, locked, label, empty, 
         const next = !!mates && mates.includes(ids[i + 1]);
         return (
           <Slot key={itemId} zone={id} itemId={itemId} next={ids[i + 1] ?? null} locked={locked}
-            className={`slot${mark === itemId ? ' drop-before' : ''}${prev ? ' twin-prev' : ''}${next ? ' twin-next' : ''}`}>
+            className={`slot block relative w-(--card) [contain-intrinsic-size:var(--card)_calc(var(--card)*1.42)]${mark === itemId ? " [content-visibility:visible] before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-1 before:bg-accent before:rounded-xs" : ' [content-visibility:auto]'}${prev ? ' [&_.card]:rounded-l-[3px]' : ''}${next ? ' -mr-1 [&_.card]:rounded-r-[3px]' : ''}`}>
             <AnimeCard item={items[itemId]} selected={selected === itemId} twin={prev || next} showTitle={settings.titles} showScore={settings.scores} />
           </Slot>
         );
