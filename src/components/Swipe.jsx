@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDetails, getDiscover, getFollows, getMalFacts, getSeason, getSeedLinks, toItem } from '../lib/anilist.js';
 import { loadMal } from '../lib/ranking.js';
@@ -6,6 +6,7 @@ import { pickSeeds, recommend } from '../lib/recommend.js';
 import { currentSeason, genreTaste, tasteMatch } from '../lib/season.js';
 import { KINDS, taste as likes } from '../lib/shelves.js';
 import { pref } from '../lib/storage.js';
+import { AnimatePresence, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { buildDeck, direction } from '../lib/swipeDeck.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
@@ -63,13 +64,10 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   const [skipped, setSkipped] = useState(readSkipped);
   const [history, setHistory] = useState(() => (session.list === list.id ? session.history : []));
   const [facts, setFacts] = useState({});
-  const [drag, setDrag] = useState({ x: 0, y: 0, on: false });
+  const [exit, setExit] = useState('skip');
   const [rating, setRating] = useState(false);
   const [status, setStatus] = useState('completed');
-  const [leaving, setLeaving] = useState(null);
   const [extra, setExtra] = useState({});
-  const start = useRef(null);
-  const turn = useRef(0);
   session = { list: list.id, history };
 
   const { genre, year, format } = filters;
@@ -117,7 +115,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveSkipped = (next) => { setSkipped(next); pref.set('skipped', JSON.stringify(next)); };
-  const reset = () => { setDrag({ x: 0, y: 0, on: false }); setRating(false); };
+  const reset = () => setRating(false);
   const change = (name, value) => { setFilters((f) => ({ ...f, [name]: value })); reset(); };
   const choose = (next) => { setSource(next); pref.set('swipe-deck', next); setView('deck'); reset(); };
   const tiers = list.tiers.filter((t) => !t.locked);
@@ -137,10 +135,8 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         notify(`Ranked “${show.title}” in ${tier.name}`);
       }
     }
-    const n = ++turn.current;
     setHistory((h) => [...h, { show, kind, added, tier: tier?.name, color: tier?.color }]);
-    setLeaving({ show, kind, x: drag.x, y: drag.y, n });
-    setTimeout(() => setLeaving((l) => (l?.n === n ? null : l)), 450);
+    setExit(kind);
     pref.set('swiped', '1');
     reset();
   }
@@ -156,7 +152,6 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
       notify(synced ? `Removed “${title}” from your tier list. MyAnimeList keeps its entry.` : `Removed “${title}” from your tier list`);
     }
     setHistory((h) => h.slice(0, -1));
-    setLeaving(null);
     reset();
   }
 
@@ -187,24 +182,10 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     return () => { document.body.style.overflow = ''; };
   }, [full]);
 
-  const pointer = {
-    onPointerDown: (e) => {
-      if (rating || e.target.closest('button, a, select')) return;
-      start.current = { x: e.clientX, y: e.clientY };
-      e.currentTarget.setPointerCapture(e.pointerId);
-    },
-    onPointerMove: (e) => start.current && setDrag({ x: e.clientX - start.current.x, y: e.clientY - start.current.y, on: true }),
-    onPointerUp: (e) => {
-      if (!start.current) return;
-      const x = e.clientX - start.current.x;
-      const y = e.clientY - start.current.y;
-      start.current = null;
-      const to = direction(x, y);
-      if (to === 'seen') { setDrag({ x: 0, y: 0, on: false }); setRating(true); }
-      else if (to) swipe(to);
-      else setDrag({ x: 0, y: 0, on: false });
-    },
-    onPointerCancel: () => { start.current = null; setDrag({ x: 0, y: 0, on: false }); },
+  const release = (x, y) => {
+    const to = direction(x, y);
+    if (to === 'seen') setRating(true);
+    else if (to) swipe(to);
   };
 
   const myTaste = useMemo(() => genreTaste(Object.values(list.items)), [list]);
@@ -214,8 +195,6 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   const mean = current && means[current.id];
   const why = current && (current.follows?.some((id) => watched.has(id)) ? 'Continues something you watched'
     : current.why ?? (source === 'top' && current.position ? `#${current.position} on MyAnimeList` : source === 'season' ? 'Out this season' : null));
-  const pull = Math.min(1, Math.max(Math.abs(drag.x), -drag.y, 0) / 140);
-  const lean = direction(drag.x * 2.5, drag.y * 2.5);
   const count = (kind) => history.filter((h) => h.kind === kind).length;
   const picks = history.filter((h) => h.kind !== 'skip').reverse();
   const tally = new Map();
@@ -271,14 +250,9 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         <>
           <div className="sw-deck">
             {deck.slice(1, 3).map((s, i) => <div key={s.id} className={`sw-under u${i + 1}`} aria-hidden="true" />)}
+            <AnimatePresence custom={exit} initial={false}>
             {current && (
-              <article key={current.id} className={`sw-card front${drag.on ? ' dragging' : ''}`} style={{ transform: `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x / 40}deg)` }} {...pointer}>
-                <div className="sw-poster">
-                  <Cover item={current} />
-                  <span className="sw-stamp add" style={{ opacity: lean === 'add' ? pull : 0 }}><Icon name="heart" /> Later</span>
-                  <span className="sw-stamp skip" style={{ opacity: lean === 'skip' ? pull : 0 }}><Icon name="x" /> Skip</span>
-                  <span className="sw-stamp seen" style={{ opacity: lean === 'seen' ? pull : 0 }}><Icon name="check" /> Seen it</span>
-                </div>
+              <Card key={current.id} show={current} still={rating} full={full} onRelease={release}>
                 <div className="sw-info">
                   {rating ? (
                     <div className="sw-rate" role="group" aria-label="Where does it rank?">
@@ -315,13 +289,9 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
                     </>
                   )}
                 </div>
-              </article>
+              </Card>
             )}
-            {leaving && (
-              <div key={leaving.n} className={`sw-card leaving ${leaving.kind}`} aria-hidden="true" style={{ '--x': `${leaving.x}px`, '--y': `${leaving.y}px` }}>
-                <div className="sw-poster"><Cover item={leaving.show} /></div>
-              </div>
-            )}
+            </AnimatePresence>
             {!current && (
               <div className="sw-card empty">
                 {feed.status === 'error' ? (
@@ -367,5 +337,56 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         </>
       )}
     </section>
+  );
+}
+
+const FLY = {
+  enter: { opacity: 0, scale: 0.96 },
+  rest: { opacity: 1, scale: 1, x: 0, y: 0, transition: { duration: 0.2 } },
+  gone: (kind) => ({
+    x: kind === 'skip' ? -480 : kind === 'add' ? 480 : 0,
+    y: kind === 'seen' ? -360 : 0,
+    rotate: kind === 'skip' ? -10 : kind === 'add' ? 10 : 0,
+    opacity: 0,
+    transition: { duration: 0.32, ease: 'easeIn' },
+  }),
+};
+
+// The front card. Motion handles the drag, the spring back and the fly-out when it is swiped away.
+function Card({ show, still, full, onRelease, children }) {
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const rotate = useTransform(x, (v) => v / 40);
+  const calm = useReducedMotion();
+  const here = useIsPresent();
+  const stamp = (kind) => useTransform([x, y], ([a, b]) => (direction(a * 2.5, b * 2.5) === kind ? Math.min(1, Math.max(Math.abs(a), -b, 0) / 140) : 0));
+  const later = stamp('add');
+  const skip = stamp('skip');
+  const seen = stamp('seen');
+  return (
+    <motion.article
+      className={`sw-card ${here ? 'front' : 'leaving pointer-events-none z-3'}`}
+      aria-hidden={here ? undefined : true}
+      inert={here ? undefined : ''}
+      style={{ x, y, rotate, touchAction: full ? 'none' : 'pan-y' }}
+      drag={!still}
+      dragSnapToOrigin
+      dragElastic={0.9}
+      dragMomentum={false}
+      onDragEnd={(_, info) => onRelease(info.offset.x, info.offset.y)}
+      variants={calm ? undefined : FLY}
+      initial="enter"
+      animate="rest"
+      exit="gone"
+      whileDrag={{ cursor: 'grabbing' }}
+    >
+      <div className="sw-poster">
+        <Cover item={show} />
+        <motion.span className="sw-stamp add" style={{ opacity: later }}><Icon name="heart" /> Later</motion.span>
+        <motion.span className="sw-stamp skip" style={{ opacity: skip }}><Icon name="x" /> Skip</motion.span>
+        <motion.span className="sw-stamp seen" style={{ opacity: seen }}><Icon name="check" /> Seen it</motion.span>
+      </div>
+      {children}
+    </motion.article>
   );
 }

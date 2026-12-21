@@ -489,8 +489,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .sw-under.u1 { transform: translateY(9px) scale(.975); transform-origin: bottom; z-index: 1; }
 .sw-under.u2 { transform: translateY(18px) scale(.95); transform-origin: bottom; opacity: .6; }
 .sw-card { position: absolute; inset: 0; z-index: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow); }
-.sw-card.front { touch-action: pan-y; user-select: none; cursor: grab; transition: transform 220ms ease; animation: fade 200ms ease; }
-.sw-card.front.dragging { transition: none; cursor: grabbing; }
+.sw-card.front { user-select: none; cursor: grab; }
 .sw-poster { position: relative; width: clamp(180px, 34vw, 330px); min-height: 0; overflow: hidden; }
 .sw-poster img, .sw-poster .nocover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sw-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 24px; overflow: hidden; }
@@ -509,11 +508,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .sw-tiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
 .sw-tiers button { min-height: 48px; padding: 4px; border: 0; border-radius: 14px; background: var(--tier); color: #17171a; font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
 .sw-card.empty { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px; text-align: center; }
-.sw-card.leaving { z-index: 3; pointer-events: none; animation: sw-left 380ms ease-in forwards; }
-.sw-card.leaving.add { animation-name: sw-right; } .sw-card.leaving.seen { animation-name: sw-up; }
-@keyframes sw-left { from { transform: translate(var(--x), var(--y)); } to { transform: translate(-60%, 0) rotate(-8deg); opacity: 0; } }
-@keyframes sw-right { from { transform: translate(var(--x), var(--y)); } to { transform: translate(60%, 0) rotate(8deg); opacity: 0; } }
-@keyframes sw-up { from { transform: translate(var(--x), var(--y)); } to { transform: translate(0, -40%); opacity: 0; } }
 .sw-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; max-width: 520px; margin: 30px auto 6px; }
 .sw-actions button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 50px; padding: 0 8px; border-radius: var(--pill); font-weight: 700; white-space: nowrap; }
 .sw-actions .add { background: var(--brand); border-color: transparent; color: var(--on-brand); }
@@ -530,7 +524,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .sw-skipped li > span:nth-child(2) { flex: 1; min-width: 0; }
 /* Full screen: only the deck, and swiping up works by touch too. */
 .sw.full { position: fixed; inset: 0; z-index: 9; padding: 12px; overflow-y: auto; background: var(--bg); }
-.sw.full .sw-card.front { touch-action: none; }
 .sw.full .sw-deck { height: clamp(380px, calc(100dvh - 230px), 640px); }
 @media (max-width: 700px) {
   .discover.swiping > .row:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -540,7 +533,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
   .sw-decks, .sw-tools { flex: none; max-width: none; overflow: visible; }
   .sw-deck { height: clamp(360px, calc(100dvh - 386px), 560px); }
   .sw-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); }
-  .sw-card.leaving, .sw-card.empty { grid-template-rows: minmax(0, 1fr); }
+  .sw-card.empty { grid-template-rows: minmax(0, 1fr); }
   .sw-poster { width: 100%; }
   .sw-poster img { object-position: 50% 20%; }
   .sw-info { padding: 10px 14px; gap: 4px; }
@@ -553,7 +546,7 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 }
 /* The narrowest phones: "Watch later" still fits on its button. */
 @media (max-width: 400px) { .sw-actions { gap: 6px; } .sw-actions button { gap: 5px; padding: 0 4px; font-size: .78rem; } }
-@media (prefers-reduced-motion: reduce) { .sw * { animation: none !important; } .sw-card.leaving { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sw * { animation: none !important; } }
 /* Tournament */
 .cup-formats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin: 0 0 12px; }
 .cup-formats label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-content: start; padding: 12px; border: 2px solid var(--line); border-radius: var(--radius); cursor: pointer; }
