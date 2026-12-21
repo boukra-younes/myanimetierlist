@@ -84,19 +84,19 @@ test('guess the anime: synopsis rounds score points', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /^\d+ points$/ })).toBeVisible();
 });
 
-test('episode duel: pick the episode IMDb rated higher', async ({ page }) => {
+test('episode duel: pick the episode MyAnimeList rated higher', async ({ page }) => {
   await seed(page, workspace(3, { pooled: 0 }));
   await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, imdb: 'tt1', season: 1, title: 'Show', updatedAt: '2026-12-14T06:00:00Z',
-    episodes: [[1, 1, 7.1, 900, 'Pilot', 'tt11'], [1, 2, 9.4, 800, 'Twist', 'tt12']],
+    found: true, malId: 1, season: 1, seasons: [{ season: 1, mal_id: 1, title: 'Show', mal: 8, anilist: 8 }],
+    episodes: [[1, 1, 7.1, 0, 'Pilot', 1], [1, 2, 9.4, 0, 'Twist', 1]],
   } }));
   await page.goto('/');
   await open(page, 'Episode duel');
   await page.getByRole('button', { name: 'Start' }).click();
   await page.getByRole('button', { name: 'Pick Season 1, episode 2' }).click();
   await expect(page.getByText('Right.')).toBeVisible();
-  await expect(page.getByText('9.4 on IMDb')).toBeVisible();
-  await expect(page.getByText(/Information courtesy of IMDb/)).toBeVisible();
+  await expect(page.getByText('9.4/10 on MyAnimeList')).toBeVisible();
+  await expect(page.getByText(/Episode scores from MyAnimeList episode polls/)).toBeVisible();
 });
 
 test('tournament: a themed, seeded knockout enters the hall of champions', async ({ page }) => {

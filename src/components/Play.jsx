@@ -13,7 +13,7 @@ const GAMES = [
   { key: 'higher', name: 'Higher or lower', icon: 'stats', about: 'Guess which show MyAnimeList users rate higher.', Game: load('HigherLower') },
   { key: 'crowd', name: 'You vs the crowd', icon: 'user', about: 'Did MyAnimeList users score it higher or lower than you?', Game: load('Crowd') },
   { key: 'guess', name: 'Guess the anime', icon: 'discover', about: 'Name the show from a blurred cover or its synopsis.', Game: load('Guess') },
-  { key: 'episodes', name: 'Episode duel', icon: 'film', about: 'Which of two episodes you watched did IMDb rate higher?', Game: load('EpisodeDuel') },
+  { key: 'episodes', name: 'Episode duel', icon: 'film', about: 'Which of two episodes you watched did MyAnimeList rate higher?', Game: load('EpisodeDuel') },
   { key: 'wrapped', name: 'Anime Wrapped', icon: 'star', about: 'Your year so far, or any month, ready to share.', Game: Wrapped },
 ];
 

@@ -768,7 +768,7 @@ test('details: binge time next to the name, and with the optional content saved 
   await expect(second.locator('.binge.plus')).toHaveCount(0);
 });
 
-test('currently watching: +1 episode, the finale asks to complete, and IMDb ratings hide what is not watched', async ({ page }) => {
+test('currently watching: +1 episode, the finale asks to complete, and episode ratings hide what is not watched', async ({ page }) => {
   const items = [
     { id: '5000', title: 'Almost Done', status: 'watching', score: 0, progress: 11, episodes: 12 },
     { id: '5001', title: 'Just Started', status: 'watching', score: 0, progress: 1, episodes: 3 },
@@ -784,8 +784,8 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
     return r.fulfill({ json: { status: body.status ?? 'watching', score: 0, progress: body.progress ?? 12 } });
   });
   await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, imdb: 'tt1', season: 1, title: 'Just Started', updatedAt: '2026-12-14T06:00:00Z',
-    episodes: [[1, 1, 8.4, 900, 'Pilot', 'tt11'], [1, 2, 9.1, 800, 'Twist', 'tt12'], [1, 3, null, 0, null, 'tt13']],
+    found: true, malId: 5001, season: 1, seasons: [{ season: 1, mal_id: 5001, title: 'Just Started', mal: 8.12, anilist: 7.9 }],
+    episodes: [[1, 1, 8.4, 0, 'Pilot', 5001], [1, 2, 9.1, 0, 'Twist', 5001], [1, 3, null, 0, null, 5001]],
   } }));
   await page.goto('/');
   // includeHidden: the page behind an open dialog is hidden from screen readers, and some checks look there.
@@ -815,15 +815,16 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await expect.poll(() => writes.at(-1)).toEqual({ id: '5001', progress: 2, onlyIfMissing: false });
   await tracker.getByRole('button', { name: 'Back one episode' }).click();
   await expect(tracker).toContainText('Episode 1 of 3');
-  await expect(ratings.getByLabel('Season 1 episode 1, 8.4 from 900 votes')).toHaveText('8.4');
+  await expect(ratings.getByLabel('Season 1 episode 1, 8.4/10 on MyAnimeList')).toHaveText('8.4');
   await expect(ratings.getByLabel('Season 1 episode 2, hidden')).toHaveText('');
   await expect(ratings).toContainText('2 episodes you have not watched are hidden.');
   await ratings.getByRole('button', { name: 'Show all' }).click();
-  await expect(ratings.getByLabel('Season 1 episode 2, 9.1 from 800 votes')).toHaveText('9.1');
-  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on IMDb yet')).toHaveText('–');
+  await expect(ratings.getByLabel('Season 1 episode 2, 9.1/10 on MyAnimeList')).toHaveText('9.1');
+  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on MyAnimeList yet')).toHaveText('–');
   await ratings.getByRole('button', { name: 'Line' }).click();
   await expect(ratings.getByRole('img', { name: 'Episode ratings across the series' })).toBeVisible();
-  await expect(ratings).toContainText('Information courtesy of IMDb');
+  await expect(ratings.getByRole('list', { name: 'Season scores' })).toContainText('AniList 7.9');
+  await expect(ratings).toContainText('Episode scores from MyAnimeList');
 });
 
 test('alternative versions: the person decides, the pair shares a tier and stays side by side', async ({ page }) => {

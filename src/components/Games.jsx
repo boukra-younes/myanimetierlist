@@ -358,7 +358,7 @@ export function Guess({ list }) {
   );
 }
 
-/* ---------------- Episode duel (IMDb) ---------------- */
+/* ---------------- Episode duel (MyAnimeList) ---------------- */
 
 export function EpisodeDuel({ list }) {
   const [round, setRound] = useState(null);
@@ -401,17 +401,17 @@ export function EpisodeDuel({ list }) {
     setTally((t) => ({ right: t.right + (ok ? 1 : 0), played: t.played + 1 }));
   };
 
-  if (!candidates.length) return <Empty>Watch a series first: this uses IMDb ratings of episodes you have seen.</Empty>;
+  if (!candidates.length) return <Empty>Watch a series first: this uses MyAnimeList scores of episodes you have seen.</Empty>;
   if (!tally) {
     return (
       <div className={`panel ${INTRO}`}>
-        <p>Two episodes of a series you watched: which one did IMDb rate higher? Only episodes you have seen are used.</p>
+        <p>Two episodes of a series you watched: which one did MyAnimeList rate higher? Only episodes you have seen are used.</p>
         <div className="row"><button className="primary" onClick={start}>Start</button>{best('ep-best') > 0 && <span className="muted">Best: {best('ep-best')} of {ROUNDS}</span>}</div>
       </div>
     );
   }
   if (round?.loading) return <p className="muted" role="status">Finding two episodes…</p>;
-  if (round?.none) return <Empty>No IMDb ratings found for the series you have watched. Try again later, or watch more of a series.</Empty>;
+  if (round?.none) return <Empty>No MyAnimeList episode scores found for the series you have watched. Try again later, or watch more of a series.</Empty>;
   if (tally.played >= ROUNDS && round?.picked === undefined) {
     keepBest('ep-best', tally.right);
     return <div className={`panel ${RESULT}`}><h3>{tally.right} of {ROUNDS}</h3><button className="primary" onClick={start}>Play again</button></div>;
@@ -428,7 +428,7 @@ export function EpisodeDuel({ list }) {
               className={`grid gap-2 justify-items-start content-start text-left p-4 min-h-[140px] max-[560px]:min-h-0 rounded-card bg-surface disabled:opacity-100 [&_strong]:[overflow-wrap:anywhere] ${round.picked === undefined ? '' : mark(e.rating >= round.pair[1 - i].rating ? 'good' : 'bad')}`}>
               <span className="text-muted text-[.85rem] tabular-nums">S{e.season} · E{e.n}</span>
               <strong>{e.title && !/^Episode #?\d/.test(e.title) ? e.title : label(e)}</strong>
-              <span className={VALUE}>{round.picked === undefined ? 'Rating hidden' : <><Icon name="star" /> {e.rating.toFixed(1)} on IMDb</>}</span>
+              <span className={VALUE}>{round.picked === undefined ? 'Rating hidden' : <><Icon name="star" /> {e.rating.toFixed(1)}/10 on MyAnimeList</>}</span>
             </button>
           ))}
         </div>
@@ -439,7 +439,7 @@ export function EpisodeDuel({ list }) {
           </div>
         )}
       </div>
-      <p className="muted text-[.8rem] text-center">Ratings from IMDb. Information courtesy of IMDb (www.imdb.com). Used with permission.</p>
+      <p className="muted text-[.8rem] text-center">Episode scores from MyAnimeList episode polls, shown out of 10.</p>
     </>
   );
 }

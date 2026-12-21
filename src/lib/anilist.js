@@ -413,9 +413,9 @@ export const getAiring = (ids) => cached(`airing1:${[...ids].sort().join(',')}`,
   return out;
 });
 
-/** IMDb episode ratings, from this app's server. */
+/** MyAnimeList episode scores (out of 10) and season scores, from this app's server. */
 // While the server is still reading English names (`partial`), nothing is kept: the next look asks again.
-export const getEpisodeRatings = (id, force = false) => cached(`imdb3:${id}`, (v) => (v?.partial ? 0 : 12 * 3600 * 1000), async () => {
+export const getEpisodeRatings = (id, force = false) => cached(`malep1:${id}`, (v) => (v?.partial ? 0 : 12 * 3600 * 1000), async () => {
   const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
   return res.json();

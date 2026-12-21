@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
-import { anilistTitles, episodes, jikanTitles, kitsuStep } from '../server/episodes.js';
+import { anilistScores, episodes, jikanStep } from '../server/episodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
@@ -76,164 +76,82 @@ describe('IMDb sync', () => {
   });
 });
 
-describe('/api/episodes', () => {
-  const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-  const fake = (tables) => async (url) => {
+const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+const ok = (body) => new Response(JSON.stringify(body), { status: 200 });
+
+/** A fake network: the database tables given, Jikan answering from `shows` (MAL id -> { title, score, episodes }), AniList from `anilist`. */
+function network({ tables = {}, shows = {}, anilist = {}, saved = [] }) {
+  return async (url, opts) => {
+    if (opts?.method === 'POST' && url.includes('anilist')) {
+      const ids = JSON.parse(opts.body).variables.ids;
+      return ok({ data: { Page: { media: ids.filter((i) => anilist[i]).map((i) => ({ idMal: i, averageScore: anilist[i] })) } } });
+    }
+    if (opts?.method === 'POST') { saved.push([url, JSON.parse(opts.body)]); return new Response('', { status: 201 }); }
+    const about = /jikan.moe\/v4\/anime\/(\d+)$/.exec(url);
+    if (about) { const s = shows[about[1]]; return s ? ok({ data: { title: s.title, title_english: s.title, score: s.score } }) : new Response('{}', { status: 404 }); }
+    const eps = /anime\/(\d+)\/episodes\?page=(\d+)/.exec(url);
+    if (eps) {
+      const all = shows[eps[1]]?.episodes ?? [];
+      const page = Number(eps[2]);
+      return ok({ data: all.slice((page - 1) * 100, page * 100).map(([title, score], i) => ({ mal_id: (page - 1) * 100 + i + 1, title, score })), pagination: { has_next_page: all.length > page * 100 } });
+    }
     const table = new URL(url).pathname.split('/').pop();
-    return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
+    const t = tables[table];
+    return ok(typeof t === 'function' ? t(url) : t ?? []);
   };
-  it('returns the series with its episodes', async () => {
-    const res = await episodes(new Request('https://x/api/episodes?id=40852'), env, fake({
-      mal_imdb: [{ imdb: 'tt9679542', season: 2 }],
-      imdb_series: [{ title: 'Dr. Stone', updated_at: '2026-12-14T00:00:00Z' }],
-      imdb_episodes: [{ season: 0, episode: 1, rating: 7 }, { season: 1, episode: 1, imdb: 'tt1', title: 'Stone World', rating: 8.4, votes: 900 }],
-    }));
-    expect(await res.json()).toMatchObject({ found: true, season: 2, title: 'Dr. Stone', episodes: [[1, 1, 8.4, 900, 'Stone World', 'tt1']] });
-  });
-  it('says when a show is not linked, and refuses a bad id', async () => {
-    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, fake({}))).json()).toEqual({ found: false });
-    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, fake({}))).status).toBe(400);
-    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, fake({}))).status).toBe(503);
-  });
-});
+}
 
-describe('english episode names', () => {
-  const eps = new Map([['tt1', {}]]);
-  it('takes English names, preferring the language over the region', () => {
-    expect(englishName('tt1\t1\tThe Fall\tUS\ten\t\\N\t\\N\t0', eps)).toEqual({ imdb: 'tt1', title: 'The Fall', rank: 0 });
-    expect(englishName('tt1\t2\tThe Fall\tGB\t\\N\t\\N\t\\N\t0', eps)?.rank).toBe(2);
-    expect(englishName('tt1\t3\tShukuteki\tJP\tja\t\\N\t\\N\t0', eps)).toBeNull();
-    expect(englishName('tt9\t1\tOther\tUS\ten\t\\N\t\\N\t0', eps)).toBeNull();
-  });
-});
-
-describe('English names from Jikan (when Kitsu is down)', () => {
-  const page = (data, next = false) => new Response(JSON.stringify({ pagination: { has_next_page: next }, data }), { status: 200 });
-  it('keeps English titles, skips ones that are only romaji or Japanese, and follows pages', async () => {
-    const pages = [
-      page([{ mal_id: 1, title: 'Fullmetal Alchemist', title_romanji: 'Hagane no Renkinjutsushi', title_japanese: '鋼の錬金術師' }, { mal_id: 2, title: 'Hajimari no Hi', title_romanji: 'Hajimari no Hi' }], true),
-      page([{ mal_id: 3, title: 'City of Heresy', title_romanji: 'Jakyou no Machi' }]),
-    ];
-    const urls = [];
-    const got = await jikanTitles(5114, async (url) => { urls.push(url); return pages.shift(); }, Date.now() + 5000);
-    expect([...got]).toEqual([[1, 'Fullmetal Alchemist'], [3, 'City of Heresy']]);
-    expect(urls[1]).toContain('page=2');
-  });
-  it('gives up quietly when Jikan fails', async () => {
-    expect((await jikanTitles(1, async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
-    expect((await jikanTitles(1, async () => new Response('{}', { status: 429 }), Date.now() + 5000)).size).toBe(0);
-  });
-  it('replaces IMDb names with the English ones in the answer, and keeps the rest', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const fake = async (url) => {
-      if (url.includes('kitsu.io')) return new Response('{}', { status: 503 });
-      if (url.includes('api.jikan.moe')) return page([{ mal_id: 1, title: 'English One', title_romanji: 'Romaji One' }]);
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = { mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }], imdb_series: [{ title: 'Show' }], imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'Romaji One', rating: 8, votes: 5 }, { season: 1, episode: 2, imdb: 'b', title: 'Two', rating: 9, votes: 5 }] };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=5'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['English One', 'Two']);
-  });
-});
-
-describe('English names from AniList streaming listings', () => {
-  it('reads "Episode N - Title" and ignores the rest', async () => {
-    const reply = { data: { Page: { media: [{ idMal: 5114, streamingEpisodes: [{ title: 'Episode 1 - Fullmetal Alchemist' }, { title: 'Episode 3 - City of Heresy' }, { title: 'Special' }, { title: 'Episode 4' }] }] } } };
-    const got = await anilistTitles([5114], async () => new Response(JSON.stringify(reply), { status: 200 }), Date.now() + 5000);
-    expect([...got.get(5114)]).toEqual([[1, 'Fullmetal Alchemist'], [3, 'City of Heresy']]);
-  });
-  it('gives nothing when AniList fails', async () => {
-    expect((await anilistTitles([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
-  });
-});
-
-describe('long series', () => {
-  it('reads every page of episodes, not just the first thousand', async () => {
-    const all = Array.from({ length: 2300 }, (_, i) => ({ season: 1, episode: i + 1, imdb: `t${i}`, title: `E${i + 1}`, rating: 8, votes: 1 }));
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const fake = async (url) => {
-      const u = new URL(url);
-      const table = u.pathname.split('/').pop();
-      if (table !== 'imdb_episodes') return new Response(JSON.stringify(table === 'mal_imdb' ? (url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }]) : []), { status: 200 });
-      const at = Number(u.searchParams.get('offset') ?? 0);
-      return new Response(JSON.stringify(all.slice(at, at + Math.min(1000, Number(u.searchParams.get('limit'))))), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=21'), env, fake)).json();
-    expect(body.episodes).toHaveLength(2300);
-  });
-});
-
-describe('English names from Kitsu', () => {
-  const titles = (n) => ({ en_jp: `Romaji ${n}`, en_us: `English ${n}`, ja_jp: 'x' });
-  const kitsuPage = (from, count, total) => new Response(JSON.stringify({ meta: { count: total }, data: Array.from({ length: count }, (_, i) => ({ attributes: { number: from + i, titles: titles(from + i) } })) }), { status: 200 });
-  it('reads pages in order, saves the progress, and says when it is finished', async () => {
-    const fetchImpl = async (url) => {
-      if (url.includes('/mappings')) return new Response(JSON.stringify({ included: [{ id: '12' }] }), { status: 200 });
-      const offset = Number(new URL(url).searchParams.get('page[offset]'));
-      return kitsuPage(offset + 1, Math.min(20, 30 - offset), 30);
-    };
-    const first = await kitsuStep(21, {}, fetchImpl, Date.now() + 5000, 1);
-    expect(first.state).toMatchObject({ kitsu_id: 12, next_offset: 20, done: false });
-    expect(first.titles.get(1)).toBe('English 1');
-    const second = await kitsuStep(21, first.state, fetchImpl, Date.now() + 5000, 4);
-    expect(second.state.done).toBe(true);
-    expect([...second.titles.keys()]).toEqual(Array.from({ length: 10 }, (_, i) => 21 + i));
-  });
-  it('ignores names that are only the romaji, and is done when Kitsu does not know the show', async () => {
-    const romajiOnly = async (url) => (url.includes('/mappings') ? new Response(JSON.stringify({ included: [{ id: '5' }] }), { status: 200 })
-      : new Response(JSON.stringify({ meta: { count: 1 }, data: [{ attributes: { number: 1, titles: { en_jp: 'Same', en_us: 'Same' } } }] }), { status: 200 }));
-    expect((await kitsuStep(1, {}, romajiOnly, Date.now() + 5000, 1)).titles.size).toBe(0);
-    const unknown = async () => new Response(JSON.stringify({ data: [], included: [] }), { status: 200 });
-    expect((await kitsuStep(1, {}, unknown, Date.now() + 5000)).state.done).toBe(true);
-  });
-  it('fails quietly when Kitsu cannot be reached', async () => {
-    expect((await kitsuStep(1, {}, async () => { throw new Error('down'); }, Date.now() + 5000)).failed).toBe(true);
-  });
-  it('uses saved names in the answer and keeps asking while some are missing', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+describe('/api/episodes (MyAnimeList)', () => {
+  it('gives each season its own episodes and names, scores out of 10, and the season scores', async () => {
     const saved = [];
-    const fake = async (url, init) => {
-      if (init?.method === 'POST') { saved.push([url, init.body]); return new Response('', { status: 201 }); }
-      if (url.includes('kitsu.io')) return new Response(JSON.stringify({ included: [{ id: '12' }], meta: { count: 1000000 }, data: [{ attributes: { number: 2, titles: titles(2) } }, ...Array.from({ length: 19 }, (_, i) => ({ attributes: { number: i + 3, titles: titles(i + 3) } }))] }), { status: 200 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }], imdb_series: [{ title: 'Show' }],
-        imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'Romaji 1', rating: 8, votes: 5 }, { season: 1, episode: 2, imdb: 'b', title: 'Romaji 2', rating: 9, votes: 5 }],
-        episode_titles: [{ mal_id: 7, episode: 1, title: 'Saved English 1' }], episode_title_state: [],
-      };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=7'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['Saved English 1', 'English 2']);
-    expect(body.partial).toBe(true);
-    expect(saved.some(([url]) => url.includes('episode_title_state'))).toBe(true);
-  });
-});
-
-describe('names across seasons and parts', () => {
-  it('keeps each season its own names, numbers later parts after earlier ones, and ignores repeated AniList lists', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const stored = [[1, 1, 'S1 One'], [1, 2, 'S1 Two'], [2, 1, 'S2 One'], [3, 1, 'S3 One'], [3, 2, 'S3 Two'], [4, 1, 'S3P2 One']];
-    const fake = async (url, opts) => {
-      if (url.includes('kitsu.io')) return new Response('{}', { status: 503 });
-      if (url.includes('jikan')) return new Response('{}', { status: 503 });
-      if (url.includes('anilist')) {
-        const repeat = [{ title: 'Episode 1 - S1 One' }, { title: 'Episode 2 - S1 Two' }];
-        return new Response(JSON.stringify({ data: { Page: { media: [{ idMal: 1, streamingEpisodes: repeat }, { idMal: 2, streamingEpisodes: repeat }] } } }), { status: 200 });
-      }
-      if (opts?.method === 'POST') return new Response('', { status: 201 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [{ mal_id: 1, season: 1 }, { mal_id: 3, season: 3 }, { mal_id: 4, season: 3 }] : [{ imdb: 'tt1', season: 2 }],
-        imdb_series: [{ title: 'Show' }],
-        episode_title_state: [1, 2, 3, 4].map((m) => ({ mal_id: m, kitsu_id: m, total: m === 3 ? 2 : 1, next_offset: 20, done: true })),
-        episode_titles: stored.map(([mal_id, episode, title]) => ({ mal_id, episode, title })),
-        imdb_episodes: [[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2], [3, 3]].map(([season, episode]) => ({ season, episode, imdb: `${season}${episode}`, title: `IMDb ${season}.${episode}`, rating: 8, votes: 1 })),
-      };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
+    const fake = network({
+      saved,
+      tables: { mal_imdb: (url) => (url.includes('mal_id=eq') ? [{ imdb: 'tt1', season: 2 }] : [{ mal_id: 1, season: 1 }, { mal_id: 2, season: 2 }, { mal_id: 3, season: 3 }, { mal_id: 4, season: 3 }]) },
+      shows: {
+        1: { title: 'Show', score: 8.5, episodes: [['To You', 4.6], ['That Day', 4.5]] },
+        2: { title: 'Show Season 2', score: 8.6, episodes: [['Beast Titan', 4.8], ["I'm Home", null]] },
+        3: { title: 'Show Season 3', score: 8.6, episodes: [['Smoke Signal', 4.4]] },
+        4: { title: 'Show Season 3 Part 2', score: 9.0, episodes: [['The Town', 4.9]] },
+      },
+      anilist: { 1: 84, 2: 85 },
+    });
     const body = await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['S1 One', 'S1 Two', 'S2 One', 'IMDb 2.2', 'S3 One', 'S3 Two', 'S3P2 One']);
+    expect(body.found).toBe(true);
+    expect(body.season).toBe(2);
+    expect(body.episodes.map((e) => [e[0], e[1], e[2], e[4]])).toEqual([
+      [1, 1, 9.2, 'To You'], [1, 2, 9, 'That Day'], [2, 1, 9.6, 'Beast Titan'], [2, 2, null, "I'm Home"], [3, 1, 8.8, 'Smoke Signal'], [4, 1, 9.8, 'The Town'],
+    ]);
+    expect(body.seasons.map((s) => [s.season, s.title, s.mal, s.anilist])).toEqual([[1, 'Show', 8.5, 8.4], [2, 'Show Season 2', 8.6, 8.5], [3, 'Show Season 3', 8.6, null], [4, 'Show Season 3 Part 2', 9, null]]);
+    expect(saved.some(([url]) => url.includes('mal_episodes'))).toBe(true);
+  });
+  it('uses what the database has without asking Jikan, and a show alone when no series is linked', async () => {
+    let jikan = 0;
+    const base = network({ tables: {
+      mal_imdb: [],
+      mal_episode_state: [{ mal_id: 9, title: 'Alone', mal_score: 7.9, next_page: 2, done: true, updated_at: new Date().toISOString() }],
+      mal_episodes: [{ mal_id: 9, episode: 1, title: 'Pilot', score: 4 }],
+    } });
+    const fake = (url, opts) => { if (url.includes('jikan')) jikan++; return base(url, opts); };
+    const body = await (await episodes(new Request('https://x/api/episodes?id=9'), env, fake)).json();
+    expect(jikan).toBe(0);
+    expect(body.episodes).toEqual([[1, 1, 8, 0, 'Pilot', 9]]);
+    expect(body.seasons[0]).toMatchObject({ season: 1, title: 'Alone', mal: 7.9 });
+  });
+  it('reads long seasons a page at a time and says when it is not finished', async () => {
+    const fake = network({ tables: { mal_imdb: [] }, shows: { 5: { title: 'Long', score: 8, episodes: Array.from({ length: 250 }, (_, i) => [`E${i + 1}`, 4]) } } });
+    const step1 = await jikanStep(5, undefined, fake, Date.now() + 5000);
+    expect(step1.episodes).toHaveLength(100);
+    expect(step1.state).toMatchObject({ next_page: 2, done: false, title: 'Long', mal_score: 8 });
+    const step3 = await jikanStep(5, { ...step1.state, next_page: 3 }, fake, Date.now() + 5000);
+    expect(step3.episodes).toHaveLength(50);
+    expect(step3.state.done).toBe(true);
+  });
+  it('answers errors plainly', async () => {
+    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, network({}))).status).toBe(400);
+    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, network({}))).status).toBe(503);
+    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, async (url) => (url.includes('jikan') ? new Response('{}', { status: 404 }) : network({ tables: { mal_imdb: [] } })(url)))).json()).toEqual({ found: false });
+  });
+  it('gives no AniList scores when AniList fails', async () => {
+    expect((await anilistScores([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
   });
 });

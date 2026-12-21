@@ -1,6 +1,6 @@
-// IMDb episode ratings: seasons, and which episodes the person has already seen (for hiding spoilers).
+// Episode ratings: seasons, and which episodes the person has already seen (for hiding spoilers).
 
-/** Rows [season, episode, rating, votes, title, imdb] -> [{ season, episodes: [{ n, rating, votes, title, imdb }] }]. */
+/** Rows [season, episode, rating, votes, title, id] -> [{ season, episodes: [{ n, rating, votes, title, imdb }] }]. */
 export function bySeason(rows) {
   const seasons = new Map();
   for (const [season, n, rating, votes, title, imdb] of rows) {
@@ -11,7 +11,7 @@ export function bySeason(rows) {
 }
 
 /**
- * seen(season, n) for the person's own entry. `link` is the MAL entry's IMDb season (or null: the whole series).
+ * seen(season, n) for the person's own entry. `link` is the column of the person's own entry (or null: the whole series).
  * Finished entries count everything up to their season; started ones count up to their episode count.
  */
 export function seenTest(seasons, item, linkSeason) {
