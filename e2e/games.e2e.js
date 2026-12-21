@@ -86,10 +86,10 @@ test('guess the anime: synopsis rounds score points', async ({ page }) => {
 
 test('episode duel: pick the episode MyAnimeList rated higher', async ({ page }) => {
   await seed(page, workspace(3, { pooled: 0 }));
-  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, malId: 1, season: 1, seasons: [{ season: 1, mal_id: 1, title: 'Show', mal: 8, anilist: 8 }],
-    episodes: [[1, 1, 7.1, 0, 'Pilot', 1], [1, 2, 9.4, 0, 'Twist', 1]],
-  } }));
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: { malId: Number(new URL(r.request().url()).searchParams.get('id')), entries: [Number(new URL(r.request().url()).searchParams.get('id'))], anilist: {} } }));
+  await page.route('https://api.jikan.moe/**', (r) => r.fulfill({ json: r.request().url().includes('/episodes')
+    ? { data: [{ mal_id: 1, title: 'Pilot', score: 3.55 }, { mal_id: 2, title: 'Twist', score: 4.7 }], pagination: { has_next_page: false } }
+    : { data: { title: 'Show', score: 8.12 } } }));
   await page.goto('/');
   await open(page, 'Episode duel');
   await page.getByRole('button', { name: 'Start' }).click();

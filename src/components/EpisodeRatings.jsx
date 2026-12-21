@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getEpisodeRatings } from '../lib/anilist.js';
+import { getEpisodeRatings } from '../lib/malEpisodes.js';
 import { bySeason, hereOf, seenTest } from '../lib/episodes.js';
 import { pref } from '../lib/storage.js';
 import { CartesianGrid, Line as RLine, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
@@ -125,21 +125,16 @@ export default function EpisodeRatings({ id, item }) {
   useEffect(() => {
     let live = true;
     setState({ status: 'loading' });
-    let timer;
-    // The server reads English names a little at a time on long series: ask again until it is finished.
-    const load = (tries, force) => getEpisodeRatings(id, force).then((data) => {
-      if (!live) return;
-      setState({ status: 'ok', data });
-      if (data.partial && tries < 12) timer = setTimeout(() => load(tries + 1, true), 1200);
-    }, (e) => live && setState((s) => (s.status === 'ok' ? s : { status: 'error', error: e.message })));
-    load(0, false);
-    return () => { live = false; clearTimeout(timer); };
+    // Seasons arrive one by one from MyAnimeList: show each as it comes.
+    getEpisodeRatings(id, (data) => live && data.found && setState({ status: 'ok', data }))
+      .then((data) => live && setState({ status: 'ok', data }), (e) => live && setState((s) => (s.status === 'ok' ? s : { status: 'error', error: e.message })));
+    return () => { live = false; };
   }, [id]);
 
   if (state.status === 'loading') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading MyAnimeList ratings…</p></section>;
   if (state.status === 'error') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{state.error}</p></section>;
   const { data } = state;
-  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{data.unavailable ? 'MyAnimeList could not be reached just now. Try again in a minute.' : 'MyAnimeList has no episode scores for this show yet.'}</p></section>;
+  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">MyAnimeList has no episode scores for this show yet.</p></section>;
 
   const seasons = bySeason(data.episodes).map((s) => ({ ...s, title: data.seasons?.find((x) => x.season === s.season)?.title ?? null }));
   const seen = seenTest(seasons, item, data.season);
@@ -163,6 +158,7 @@ export default function EpisodeRatings({ id, item }) {
           {[[true, 'Hide unwatched'], [false, 'Show all']].map(([v, t]) => <button key={t} aria-pressed={hide === v} onClick={() => choose('ep-spoilers', v, setHide)}>{t}</button>)}
         </span>
       </div>
+      {data.partial && <p className="muted text-[.85rem] mt-1.5 mx-0 mb-0" role="status">Loading the other seasons from MyAnimeList…</p>}
       {hiddenCount > 0 && <p className="muted text-[.85rem] mt-1.5 mx-0 mb-0">{hiddenCount} episodes you have not watched are hidden.</p>}
       {view === 'grid'
         ? <Grid seasons={seasons} seen={seen} hide={hide} here={here} current={data.season} tip={tip} />

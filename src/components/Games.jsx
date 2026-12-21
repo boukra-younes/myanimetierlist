@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MINI, RIGHT, VERSUS, WRONG } from '../lib/ui.js';
-import { getDetails, getEpisodeRatings, getMalFacts } from '../lib/anilist.js';
+import { getDetails, getMalFacts } from '../lib/anilist.js';
+import { getEpisodeRatings } from '../lib/malEpisodes.js';
 import { bySeason, seenTest } from '../lib/episodes.js';
 import { advanceStreak, agreement, choicesFor, compare, currentStreak, dailyPick, maskSynopsis, shuffle, tierRank, watched } from '../lib/games.js';
 import { pref } from '../lib/storage.js';

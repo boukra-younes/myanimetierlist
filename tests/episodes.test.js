@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { mappingRows } from '../scripts/series-sync.mjs';
-import { anilistScores, episodes, jikanStep } from '../server/episodes.js';
+import { anilistScores, episodes } from '../server/episodes.js';
+import { build, getEpisodeRatings } from '../src/lib/malEpisodes.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
@@ -69,79 +70,59 @@ describe('series links', () => {
 const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
 const ok = (body) => new Response(JSON.stringify(body), { status: 200 });
 
-/** A fake network: the database tables given, Jikan answering from `shows` (MAL id -> { title, score, episodes }), AniList from `anilist`. */
-function network({ tables = {}, shows = {}, anilist = {}, saved = [] }) {
-  return async (url, opts) => {
-    if (opts?.method === 'POST' && url.includes('anilist')) {
-      const ids = JSON.parse(opts.body).variables.ids;
-      return ok({ data: { Page: { media: ids.filter((i) => anilist[i]).map((i) => ({ idMal: i, averageScore: anilist[i] })) } } });
-    }
-    if (opts?.method === 'POST') { saved.push([url, JSON.parse(opts.body)]); return new Response('', { status: 201 }); }
-    const about = /jikan.moe\/v4\/anime\/(\d+)$/.exec(url);
-    if (about) { const s = shows[about[1]]; return s ? ok({ data: { title: s.title, title_english: s.title, score: s.score } }) : new Response('{}', { status: 404 }); }
-    const eps = /anime\/(\d+)\/episodes\?page=(\d+)/.exec(url);
-    if (eps) {
-      const all = shows[eps[1]]?.episodes ?? [];
-      const page = Number(eps[2]);
-      return ok({ data: all.slice((page - 1) * 100, page * 100).map(([title, score], i) => ({ mal_id: (page - 1) * 100 + i + 1, title, score })), pagination: { has_next_page: all.length > page * 100 } });
-    }
-    const table = new URL(url).pathname.split('/').pop();
-    const t = tables[table];
-    return ok(typeof t === 'function' ? t(url) : t ?? []);
-  };
-}
-
-describe('/api/episodes (MyAnimeList)', () => {
-  it('gives each season its own episodes and names, scores out of 10, and the season scores', async () => {
-    const saved = [];
-    const fake = network({
-      saved,
-      tables: { mal_imdb: (url) => (url.includes('mal_id=eq') ? [{ imdb: 'tt1', season: 2 }] : [{ mal_id: 1, season: 1 }, { mal_id: 2, season: 2 }, { mal_id: 3, season: 3 }, { mal_id: 4, season: 3 }]) },
-      shows: {
-        1: { title: 'Show', score: 8.5, episodes: [['To You', 4.6], ['That Day', 4.5]] },
-        2: { title: 'Show Season 2', score: 8.6, episodes: [['Beast Titan', 4.8], ["I'm Home", null]] },
-        3: { title: 'Show Season 3', score: 8.6, episodes: [['Smoke Signal', 4.4]] },
-        4: { title: 'Show Season 3 Part 2', score: 9.0, episodes: [['The Town', 4.9]] },
-      },
-      anilist: { 1: 84, 2: 85 },
-    });
-    const body = await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json();
-    expect(body.found).toBe(true);
-    expect(body.season).toBe(2);
-    expect(body.episodes.map((e) => [e[0], e[1], e[2], e[4]])).toEqual([
-      [1, 1, 9.2, 'To You'], [1, 2, 9, 'That Day'], [2, 1, 9.6, 'Beast Titan'], [2, 2, null, "I'm Home"], [3, 1, 8.8, 'Smoke Signal'], [4, 1, 9.8, 'The Town'],
-    ]);
-    expect(body.seasons.map((s) => [s.season, s.title, s.mal, s.anilist])).toEqual([[1, 'Show', 8.5, 8.4], [2, 'Show Season 2', 8.6, 8.5], [3, 'Show Season 3', 8.6, null], [4, 'Show Season 3 Part 2', 9, null]]);
-    expect(saved.some(([url]) => url.includes('mal_episodes'))).toBe(true);
+describe('/api/episodes: the seasons of a series', () => {
+  it('lists the seasons in order, without specials, with AniList scores', async () => {
+    const fake = async (url, opts) => {
+      if (url.includes('anilist')) return ok({ data: { Page: { media: JSON.parse(opts.body).variables.ids.map((i) => ({ idMal: i, averageScore: 80 + i })) } } });
+      if (url.includes('mal_id=eq')) return ok([{ imdb: 'tt1', season: 2 }]);
+      expect(url).toContain('season=gt.0');
+      return ok([{ mal_id: 1 }, { mal_id: 2 }, { mal_id: 3 }, { mal_id: 4 }]);
+    };
+    expect(await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json()).toEqual({ malId: 2, entries: [1, 2, 3, 4], anilist: { 1: 81, 2: 82, 3: 83, 4: 84 } });
   });
-  it('uses what the database has without asking Jikan, and a show alone when no series is linked', async () => {
-    let jikan = 0;
-    const base = network({ tables: {
-      mal_imdb: [],
-      mal_episode_state: [{ mal_id: 9, title: 'Alone', mal_score: 7.9, next_page: 2, done: true, updated_at: new Date().toISOString() }],
-      mal_episodes: [{ mal_id: 9, episode: 1, title: 'Pilot', score: 4 }],
-    } });
-    const fake = (url, opts) => { if (url.includes('jikan')) jikan++; return base(url, opts); };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=9'), env, fake)).json();
-    expect(jikan).toBe(0);
-    expect(body.episodes).toEqual([[1, 1, 8, 0, 'Pilot', 9]]);
-    expect(body.seasons[0]).toMatchObject({ season: 1, title: 'Alone', mal: 7.9 });
-  });
-  it('reads long seasons a page at a time and says when it is not finished', async () => {
-    const fake = network({ tables: { mal_imdb: [] }, shows: { 5: { title: 'Long', score: 8, episodes: Array.from({ length: 250 }, (_, i) => [`E${i + 1}`, 4]) } } });
-    const step1 = await jikanStep(5, undefined, fake, Date.now() + 5000);
-    expect(step1.episodes).toHaveLength(100);
-    expect(step1.state).toMatchObject({ next_page: 2, done: false, title: 'Long', mal_score: 8 });
-    const step3 = await jikanStep(5, { ...step1.state, next_page: 3 }, fake, Date.now() + 5000);
-    expect(step3.episodes).toHaveLength(50);
-    expect(step3.state.done).toBe(true);
-  });
-  it('answers errors plainly', async () => {
-    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, network({}))).status).toBe(400);
-    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, network({}))).status).toBe(503);
-    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, async (url) => (url.includes('jikan') ? new Response('{}', { status: 404 }) : network({ tables: { mal_imdb: [] } })(url)))).json()).toMatchObject({ found: false, unavailable: '404' });
+  it('gives the show alone when no series is linked, and refuses a bad id', async () => {
+    const fake = async (url) => (url.includes('anilist') ? new Response('', { status: 500 }) : ok([]));
+    expect(await (await episodes(new Request('https://x/api/episodes?id=9'), env, fake)).json()).toEqual({ malId: 9, entries: [9], anilist: {} });
+    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, fake)).status).toBe(400);
   });
   it('gives no AniList scores when AniList fails', async () => {
-    expect((await anilistScores([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
+    expect(await anilistScores([1], async () => { throw new Error('down'); })).toEqual({});
   });
+});
+
+describe('MyAnimeList episode scores', () => {
+  const series = { malId: 2, entries: [1, 2, 3], anilist: { 1: 84 } };
+  it('gives each entry its own column, names and scores out of 10, and the season scores', () => {
+    const read = new Map([
+      [1, { title: 'Show', score: 8.5, episodes: [{ n: 1, title: 'To You', score: 4.6 }, { n: 2, title: 'That Day', score: null }] }],
+      [2, { title: 'Show Season 2', score: 8.6, episodes: [{ n: 1, title: 'Beast Titan', score: 4.8 }] }],
+      [3, { title: 'Movie', score: 7, episodes: [] }],
+    ]);
+    const got = build(series, read, false);
+    expect(got.season).toBe(2);
+    expect(got.episodes).toEqual([[1, 1, 9.2, 0, 'To You', 1], [1, 2, null, 0, 'That Day', 1], [2, 1, 9.6, 0, 'Beast Titan', 2]]);
+    expect(got.seasons.map((s) => [s.season, s.title, s.mal, s.anilist])).toEqual([[1, 'Show', 8.5, 8.4], [2, 'Show Season 2', 8.6, null]]);
+    expect(got.partial).toBeUndefined();
+  });
+  it('reads the asked show first and says when more seasons are still coming', async () => {
+    const asked = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (url.startsWith('/api/episodes')) return ok(series);
+      asked.push(url);
+      const about = /anime\/(\d+)$/.exec(url);
+      if (about) return ok({ data: { title: `Show ${about[1]}`, score: 8 } });
+      const id = /anime\/(\d+)\/episodes/.exec(url)[1];
+      return ok({ data: [{ mal_id: 1, title: `E1 of ${id}`, score: 4 }], pagination: { has_next_page: false } });
+    };
+    try {
+      const updates = [];
+      const done = await getEpisodeRatings(2, (d) => updates.push(d));
+      expect(asked[0]).toContain('/anime/2');
+      expect(updates[0].partial).toBe(true);
+      expect(updates[0].seasons.map((s) => s.mal_id)).toEqual([2]);
+      expect(done.seasons.map((s) => s.mal_id)).toEqual([1, 2, 3]);
+      expect(done.partial).toBeUndefined();
+    } finally { globalThis.fetch = real; }
+  }, 20000);
 });

@@ -783,10 +783,10 @@ test('currently watching: +1 episode, the finale asks to complete, and episode r
     writes.push(body);
     return r.fulfill({ json: { status: body.status ?? 'watching', score: 0, progress: body.progress ?? 12 } });
   });
-  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, malId: 5001, season: 1, seasons: [{ season: 1, mal_id: 5001, title: 'Just Started', mal: 8.12, anilist: 7.9 }],
-    episodes: [[1, 1, 8.4, 0, 'Pilot', 5001], [1, 2, 9.1, 0, 'Twist', 5001], [1, 3, null, 0, null, 5001]],
-  } }));
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: { malId: 5001, entries: [5001], anilist: { 5001: 79 } } }));
+  await page.route('https://api.jikan.moe/**', (r) => r.fulfill({ json: r.request().url().includes('/episodes')
+    ? { data: [{ mal_id: 1, title: 'Pilot', score: 4.2 }, { mal_id: 2, title: 'Twist', score: 4.55 }, { mal_id: 3, title: null, score: null }], pagination: { has_next_page: false } }
+    : { data: { title: 'Just Started', score: 8.12 } } }));
   await page.goto('/');
   // includeHidden: the page behind an open dialog is hidden from screen readers, and some checks look there.
   const strip = page.getByRole('region', { name: 'Currently watching', includeHidden: true });
