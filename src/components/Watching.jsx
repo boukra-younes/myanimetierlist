@@ -28,27 +28,27 @@ function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
   const ahead = nextMilestone(episodes, progress);
   const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
   return (
-    <article className="watch" aria-label={item.title}>
+    <article className="watch flex-[0_0_min(300px,82vw)] snap-start grid grid-cols-[66px_minmax(0,1fr)] gap-3 p-2.5 border border-line rounded-[14px] bg-surface" aria-label={item.title}>
       <button className="relative w-[66px] aspect-[225/320] p-0 overflow-hidden rounded-lg border-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
         {parts > 1 && <span className="parts-count absolute top-1 left-1 inline-flex items-center gap-[3px] text-[.65rem] font-semibold bg-brand text-on-brand rounded-full px-1.5 [&_svg]:size-[.8em]" title={`${parts} parts on your list`}><Icon name="cards" /> {parts}</span>}
       </button>
-      <div className="watch-body">
-        <strong className="watch-title" title={item.title}>{item.title}</strong>
-        <span className="muted watch-count">Episode {progress}{episodes ? ` of ${episodes}` : ''}{next ? (caughtUp ? ' · caught up' : ' · airing') : ''}</span>
+      <div className="grid gap-1 min-w-0 content-start">
+        <strong className="overflow-hidden text-ellipsis whitespace-nowrap" title={item.title}>{item.title}</strong>
+        <span className="muted text-[.85rem]">Episode {progress}{episodes ? ` of ${episodes}` : ''}{next ? (caughtUp ? ' · caught up' : ' · airing') : ''}</span>
         {episodes > 0 && (
-          <div className="watch-bar" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label={`${item.title} progress`}>
+          <div className="h-2 relative rounded-full bg-raised overflow-hidden [&_i]:block [&_i]:h-full [&_i]:bg-accent [&_i]:rounded-full [&_i]:[transition:width_var(--fast)] [&_b]:absolute [&_b]:inset-y-0 [&_b]:w-0.5 [&_b]:bg-surface" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label={`${item.title} progress`}>
             <i style={{ width: `${share}%` }} />
             {episodes <= 100 && marks.map((m) => <b key={m.at} style={{ left: `${(m.at / episodes) * 100}%` }} />)}
           </div>
         )}
-        <div className="watch-chips">
-          {fresh > 0 && <span className="chip fresh"><Icon name="fire" /> {fresh} new {fresh === 1 ? 'episode' : 'episodes'} out</span>}
-          {reached.map((m) => <span key={m.at} className="chip got"><Icon name="check" /> {m.label}</span>)}
+        <div className="flex flex-wrap gap-1">
+          {fresh > 0 && <span className="chip inline-flex items-center gap-[5px] bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] border-accent font-bold"><Icon name="fire" /> {fresh} new {fresh === 1 ? 'episode' : 'episodes'} out</span>}
+          {reached.map((m) => <span key={m.at} className="chip bg-ok/16 text-ok"><Icon name="check" /> {m.label}</span>)}
           {ahead && !done && <span className="chip">{ahead.label === 'Finale' ? 'Finale' : ahead.label} in {ahead.at - progress}</span>}
           {caughtUp && next && <span className="chip"><Icon name="seasonal" /> Episode {next.episode} {inDays(next.at)}</span>}
         </div>
-        <div className="row watch-actions">
+        <div className="row mt-1">
           {onEdit && (
             <button className="primary" disabled={caughtUp || done} title={caughtUp ? 'The next episode has not aired yet' : undefined}
               onClick={() => { onEdit(item.id, { progress: progress + 1 }); if (episodes && progress + 1 >= episodes) onFinished(item); }}>
@@ -82,14 +82,14 @@ export function Tracker({ item, onEdit, onFinished }) {
     if (episodes && n >= episodes) onFinished?.(item);
   };
   return (
-    <section className="tracker" aria-label="Episode tracking">
+    <section className="tracker grid gap-2.5 [&_p]:m-0" aria-label="Episode tracking">
       <h3 className={LABEL}>Episode tracking</h3>
-      <div className="tracker-top">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5 [&_strong]:text-[1.6rem] [&_strong]:tabular-nums [&_strong]:leading-[1.1]">
         <strong>Episode {progress}{episodes ? <span className="muted"> of {episodes}</span> : ''}</strong>
         <span className="muted">{done ? 'Finished' : caughtUp ? 'Caught up' : ahead ? `${ahead.label} in ${ahead.at - progress}` : ''}</span>
       </div>
       {episodes > 0 && (
-        <div className="watch-bar" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label="Progress">
+        <div className="h-2.5 relative rounded-full bg-raised overflow-hidden [&_i]:block [&_i]:h-full [&_i]:bg-accent [&_i]:rounded-full [&_i]:[transition:width_var(--fast)] [&_b]:absolute [&_b]:inset-y-0 [&_b]:w-0.5 [&_b]:bg-surface" role="progressbar" aria-valuemin={0} aria-valuemax={episodes} aria-valuenow={progress} aria-label="Progress">
           <i style={{ width: `${share}%` }} />
           {episodes <= 100 && marks.map((m) => <b key={m.at} style={{ left: `${(m.at / episodes) * 100}%` }} />)}
         </div>
@@ -99,7 +99,7 @@ export function Tracker({ item, onEdit, onFinished }) {
         <div className="row">
           <button disabled={progress <= 0} onClick={() => set(progress - 1)} aria-label="Back one episode">−1</button>
           <button className="primary" disabled={caughtUp || done} title={caughtUp ? 'The next episode has not aired yet' : undefined} onClick={() => set(progress + 1)}>+1 episode</button>
-          <form className="tracker-set" onSubmit={(e) => { e.preventDefault(); set(Number(jump)); setJump(''); }}>
+          <form className="inline-flex items-center gap-1.5 [&_input]:w-[5.5em]" onSubmit={(e) => { e.preventDefault(); set(Number(jump)); setJump(''); }}>
             <input type="number" min="0" max={episodes || undefined} value={jump} onChange={(e) => setJump(e.target.value)} placeholder="Episode" aria-label="Jump to episode" />
             <button disabled={jump === ''}>Set</button>
           </form>
@@ -148,7 +148,7 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
   const cards = stacks.flatMap(({ key, item, rest }) => {
     const card = (s) => <WatchCard key={s.id} item={s} airing={airing[s.id]} parts={parts[s.id]} onEdit={onEdit} onDetails={onDetails} onFinished={onFinished} />;
     const more = rest.length ? (
-      <button key={`${item.id}-more`} className="watch-more" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
+      <button key={`${item.id}-more`} className="flex-none self-stretch max-w-[150px] text-[.8rem] text-left whitespace-normal" aria-expanded={!!open[key]} onClick={() => setOpen((o) => ({ ...o, [key]: !o[key] }))}>
         {open[key] ? 'Hide' : `Also watching ${rest.length} more season${rest.length > 1 ? 's' : ''} of ${item.title}`}
       </button>
     ) : null;
@@ -157,14 +157,14 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
   const few = Math.max(2, perRow);
   const newCount = shows.filter((s) => freshEpisodes(s, airing[s.id]) > 0).length;
   return (
-    <section className={`panel watching${all ? ' all' : ''}`} aria-label="Currently watching">
-      <h2>Currently watching <span className="muted">{shows.length}</span>{newCount > 0 && <span className="chip fresh" role="status"><Icon name="fire" /> {newCount} with new episodes</span>}</h2>
+    <section className="panel [&_h2_.muted]:text-[.9rem] [&_h2_.muted]:font-medium" aria-label="Currently watching">
+      <h2>Currently watching <span className="muted">{shows.length}</span>{newCount > 0 && <span className="chip inline-flex items-center gap-[5px] bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] border-accent font-bold ml-2.5 text-[.78rem] align-middle" role="status"><Icon name="fire" /> {newCount} with new episodes</span>}</h2>
       {!onEdit && <p className="muted">Log in with MyAnimeList to count episodes from here.</p>}
-      <div className="watch-strip" ref={strip}>
-        {cards.map((c, i) => (all || i < few ? c : <div key={c.key} className="watch-later">{c}</div>))}
+      <div className="watch-strip gap-3 pb-1.5 grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] overflow-visible snap-none pointer-coarse:flex pointer-coarse:overflow-x-auto pointer-coarse:snap-x pointer-coarse:snap-proximity" ref={strip}>
+        {cards.map((c, i) => (all || i < few ? c : <div key={c.key} className="hidden pointer-coarse:contents">{c}</div>))}
       </div>
       {cards.length > few && (
-        <button className="watch-all" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${cards.length}`}</button>
+        <button className="block mx-auto mt-2.5 mb-0 pointer-coarse:hidden" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${cards.length}`}</button>
       )}
     </section>
   );
@@ -187,12 +187,12 @@ export function Timeline({ item }) {
   const stops = [{ at: 0, label: 'Started', date: item.addedAt }, ...marks.map((m) => ({ ...m, date: item.marks?.[m.at] }))];
   const done = stops.filter((s) => s.at <= progress).length;
   return (
-    <section className="timeline-wrap" aria-label="Milestones">
+    <section className="timeline-wrap my-4" aria-label="Milestones">
       <h3>Milestones <span className="muted">{progress}{episodes ? ` of ${episodes}` : ''} episodes</span></h3>
-      <ol className="timeline" style={{ '--stops': stops.length, '--done': Math.max(0, done - 1) / Math.max(1, stops.length - 1) }}>
+      <ol className="timeline list-none mt-2.5 mx-0 mb-0 p-0 grid grid-cols-[repeat(var(--stops),1fr)] relative before:content-[''] before:absolute before:top-[13px] before:h-[3px] before:left-[calc(50%/var(--stops))] before:right-[calc(50%/var(--stops))] before:bg-raised after:content-[''] after:absolute after:top-[13px] after:h-[3px] after:left-[calc(50%/var(--stops))] after:w-[calc((100%-100%/var(--stops))*var(--done))] after:bg-accent" style={{ '--stops': stops.length, '--done': Math.max(0, done - 1) / Math.max(1, stops.length - 1) }}>
         {stops.map((s) => (
-          <li key={s.at} className={s.at <= progress ? 'done' : ''}>
-            <span className="dot">{s.at <= progress && <Icon name="check" />}</span>
+          <li key={s.at} className={`relative z-1 grid justify-items-center text-center gap-0.5 text-[.8rem] px-0.5 ${s.at <= progress ? '[&_.dot]:bg-accent [&_.dot]:border-accent [&_.dot]:text-white' : ''}`}>
+            <span className="dot size-7 rounded-full grid place-items-center bg-surface border-3 border-raised mb-1 [&_svg]:size-3.5">{s.at <= progress && <Icon name="check" />}</span>
             <span>{s.label}{s.at && s.label !== `${s.at} episodes` ? ` · ep ${s.at}` : ''}</span>
             {s.at <= progress && <span className="muted">{s.date ? day(s.date) : 'Reached'}</span>}
           </li>

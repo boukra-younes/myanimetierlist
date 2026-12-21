@@ -721,7 +721,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           <div ref={boardRef} className="editor">
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
             {newSequels.length > 0 && sequelKey !== seenSequels && (
-              <section className="panel sequel-notice" aria-label="New sequels">
+              <section className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-2 [&_p]:m-0" aria-label="New sequels">
                 <p>{newSequels.length === 1 ? 'A sequel of a show you watched is' : `${newSequels.length} sequels of shows you watched are`} not on your list.</p>
                 <div className="row">
                   <button className="primary" onClick={() => setReviewing(true)}>Choose which to add</button>
