@@ -16,7 +16,7 @@ export async function jikanStep(malId, state, fetchImpl, until) {
   const next = { next_page: 1, done: false, title: null, mal_score: null, ...state };
   const episodes = [];
   const get = async (path) => {
-    const res = await fetchImpl(`${JIKAN}${path}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(3000, until - Date.now()))) });
+    const res = await fetchImpl(`${JIKAN}${path}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(10000, until - Date.now()))) });
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
   };
