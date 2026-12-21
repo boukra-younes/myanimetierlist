@@ -211,14 +211,14 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   );
 
   return (
-    <section className={`sw${full ? ' full' : ''}`} aria-label="Swipe">
-      <div className="sw-head">
-        <div className="segmented sw-decks" role="group" aria-label="Deck">
+    <section className={`sw ${full ? 'full fixed inset-0 z-9 p-3 overflow-y-auto bg-bg' : ''}`} aria-label="Swipe">
+      <div className="flex flex-wrap justify-between items-center gap-2 mt-2.5 mb-4 max-[700px]:mt-1 max-[700px]:mb-2 max-[700px]:justify-center [&_button]:flex-none [&_button]:whitespace-nowrap">
+        <div className={`segmented ${BAR}`} role="group" aria-label="Deck">
           {Object.entries(DECKS).filter(([k]) => k !== 'foryou' || seeds.length).map(([k, [icon, label]]) => (
             <button key={k} aria-pressed={source === k && view === 'deck'} onClick={() => choose(k)}><Icon name={icon} /> {label}</button>
           ))}
         </div>
-        <div className="sw-tools">
+        <div className={BAR}>
           <button aria-expanded={panel} onClick={() => setPanel((p) => !p)}>Filters{active ? ` (${active})` : ''}</button>
           <button aria-pressed={view === 'skipped'} onClick={() => setView((v) => (v === 'skipped' ? 'deck' : 'skipped'))}>Skipped ({skippedList.length})</button>
           <button aria-pressed={full} onClick={() => setFull((f) => !f)}><Icon name={full ? 'shrink' : 'expand'} /> {full ? 'Exit full screen' : 'Full screen'}</button>
@@ -237,7 +237,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
       )}
 
       {view === 'skipped' ? (
-        <ul className="sw-skipped">
+        <ul className="list-none p-0 m-0 grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-2.5 [&_li]:flex [&_li]:items-center [&_li]:gap-2.5 [&_li]:m-0 [&_li>span:nth-child(2)]:flex-1 [&_li>span:nth-child(2)]:min-w-0">
           {!skippedList.length && <li>Nothing skipped.</li>}
           {skippedList.map((s) => (
             <li key={s.id} className="panel">
@@ -248,14 +248,14 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         </ul>
       ) : (
         <>
-          <div className="sw-deck">
-            {deck.slice(1, 3).map((s, i) => <div key={s.id} className={`sw-under u${i + 1}`} aria-hidden="true" />)}
+          <div className={`relative max-w-[780px] mx-auto ${full ? 'h-[clamp(380px,calc(100dvh-230px),640px)]' : 'h-[clamp(380px,calc(100dvh-390px),500px)] max-[700px]:h-[clamp(360px,calc(100dvh-386px),560px)]'}`}>
+            {deck.slice(1, 3).map((s, i) => <div key={s.id} className={`absolute inset-0 border border-line rounded-3xl bg-surface origin-bottom ${i ? 'translate-y-[18px] scale-95 opacity-60' : 'translate-y-[9px] scale-[.975] z-1'}`} aria-hidden="true" />)}
             <AnimatePresence custom={exit} initial={false}>
             {current && (
               <Card key={current.id} show={current} still={rating} full={full} onRelease={release}>
-                <div className="sw-info">
+                <div className="flex flex-col gap-2 min-w-0 min-h-0 p-6 overflow-hidden [&_p]:m-0 [&_h3]:text-[clamp(1.25rem,2.6vw,1.9rem)] [&_h3]:m-0 max-[700px]:px-3.5 max-[700px]:py-2.5 max-[700px]:gap-1 max-[700px]:[&_h3]:text-[1.1rem] max-[700px]:[&_h3]:line-clamp-2 max-[700px]:[&_h3]:flex-none">
                   {rating ? (
-                    <div className="sw-rate" role="group" aria-label="Where does it rank?">
+                    <div className="sw-rate flex flex-col gap-2.5 min-h-0 overflow-y-auto" role="group" aria-label="Where does it rank?">
                       <h3>{current.title}</h3>
                       <p className="muted">Seen it? Where does it rank?</p>
                       {!list.items[current.id] && (
@@ -263,7 +263,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
                           {SEEN.map((s) => <option key={s} value={s}>{STATUS_LABELS[s]}</option>)}
                         </select>
                       )}
-                      <div className="sw-tiers">
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(62px,1fr))] gap-2 [&_button]:min-h-12 [&_button]:p-1 [&_button]:border-0 [&_button]:rounded-[14px] [&_button]:bg-(--tier) [&_button]:text-[#17171a] [&_button]:text-[1.15rem] [&_button]:font-extrabold [&_button]:overflow-hidden [&_button]:text-ellipsis">
                         {tiers.map((t) => <button key={t.id} style={{ '--tier': t.color }} onClick={() => swipe('seen', t)}>{t.name}</button>)}
                       </div>
                       <div className="row">
@@ -273,16 +273,16 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
                     </div>
                   ) : (
                     <>
-                      {why && <p className="sw-why"><Icon name="foryou" /> {why}</p>}
+                      {why && <p className="text-accent font-semibold text-[.85rem]"><Icon name="foryou" /> {why}</p>}
                       <h3>{current.title}</h3>
-                      <p className="sw-numbers">
+                      <p className="flex flex-wrap items-center gap-3.5 text-[1.15rem]">
                         {(mean > 0 || current.anilistScore) && <strong><Icon name="star" /> {mean > 0 ? mean.toFixed(2) : `${current.anilistScore}%`}</strong>}
-                        {match >= 50 && <strong className="sw-match">{match}% your taste</strong>}
+                        {match >= 50 && <strong className="text-[.8rem] px-3 py-0.5 rounded-full bg-accent/16 text-accent">{match}% your taste</strong>}
                       </p>
                       <p className="muted">{[current.year, words(current.format), current.episodes && `${current.episodes} eps`, current.studio, current.airing === 'RELEASING' && 'Airing', current.story && KINDS[current.story]].filter(Boolean).join(' · ')}</p>
-                      <p className="sw-genres">{current.genres.slice(0, 4).map((g) => <span key={g} className="tag">{g}</span>)}</p>
-                      <p className="sw-story">{story ?? (extra[current.id] ? 'No description available.' : 'Loading the story…')}</p>
-                      <div className="sw-links">
+                      <p className="flex flex-wrap gap-1.5 text-[.8rem] max-[700px]:hidden">{current.genres.slice(0, 4).map((g) => <span key={g} className="tag">{g}</span>)}</p>
+                      <p className="sw-story flex-[1_1_0] min-h-0 overflow-y-auto whitespace-pre-line touch-pan-y max-[700px]:hidden">{story ?? (extra[current.id] ? 'No description available.' : 'Loading the story…')}</p>
+                      <div className="flex flex-wrap justify-between gap-2 mt-auto [&_a]:font-bold [&_a]:no-underline max-[700px]:hidden">
                         <button className="link" onClick={() => onDetails(current.id)}>All details</button>
                         {trailer && <a href={`https://www.youtube.com/watch?v=${trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
                       </div>
@@ -293,7 +293,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
             )}
             </AnimatePresence>
             {!current && (
-              <div className="sw-card empty">
+              <div className={`${CARD} grid-cols-1 grid-rows-[minmax(0,1fr)] place-items-center p-6 text-center`}>
                 {feed.status === 'error' ? (
                   <p role="alert">{feed.error} <button onClick={() => setStored({ ...feed, status: 'idle' })}>Try again</button></p>
                 ) : factsError ? (
@@ -309,19 +309,19 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
             )}
           </div>
 
-          <div className="sw-actions">
-            <button className="skip" disabled={!current} onClick={() => swipe('skip')} aria-label="Skip"><Icon name="x" /><span>Skip</span></button>
-            <button className="seen" disabled={!current} aria-pressed={rating} onClick={() => setRating((r) => !r)} aria-label="Seen it"><Icon name="check" /><span>Seen it</span></button>
-            <button className="add" disabled={!current} onClick={() => swipe('add')} aria-label="Watch later"><Icon name="heart" /><span>Watch later</span></button>
+          <div className="grid grid-cols-3 gap-2.5 max-w-[520px] mt-[30px] mx-auto mb-1.5 max-[700px]:mt-6 max-[700px]:gap-2 max-[400px]:gap-1.5 [&_button]:flex [&_button]:justify-center [&_button]:items-center [&_button]:gap-2 [&_button]:min-h-[50px] [&_button]:px-2 [&_button]:rounded-full [&_button]:font-bold [&_button]:whitespace-nowrap max-[700px]:[&_button]:min-h-[46px] max-[700px]:[&_button]:text-[.82rem] max-[400px]:[&_button]:gap-[5px] max-[400px]:[&_button]:px-1 max-[400px]:[&_button]:text-[.78rem]">
+            <button className="[&_.ic]:text-danger" disabled={!current} onClick={() => swipe('skip')} aria-label="Skip"><Icon name="x" /><span>Skip</span></button>
+            <button className="[&_.ic]:text-accent" disabled={!current} aria-pressed={rating} onClick={() => setRating((r) => !r)} aria-label="Seen it"><Icon name="check" /><span>Seen it</span></button>
+            <button className="bg-brand border-transparent text-on-brand" disabled={!current} onClick={() => swipe('add')} aria-label="Watch later"><Icon name="heart" /><span>Watch later</span></button>
           </div>
-          <div className="sw-foot">
+          <div className="flex flex-wrap justify-center items-center gap-x-5 gap-y-1 text-[.82rem]">
             <button className="link" disabled={!history.length} onClick={undo} aria-label="Undo last swipe"><Icon name="undo" /> Undo</button>
-            <span className="muted sw-keys">Arrow keys: <Icon name="left" /> skip <Icon name="up" /> seen it <Icon name="right" /> later</span>
+            <span className="muted max-[700px]:hidden">Arrow keys: <Icon name="left" /> skip <Icon name="up" /> seen it <Icon name="right" /> later</span>
             <span className="muted">{count('add')} saved · {count('seen')} seen · {count('skip')} skipped</span>
           </div>
 
           {picks.length > 0 && (
-            <div className="panel sw-session">
+            <div className="panel max-w-[780px] mt-4 mx-auto mb-0 [&_ul]:list-none [&_ul]:my-2 [&_ul]:mx-0 [&_ul]:p-0 [&_ul]:grid [&_ul]:grid-cols-[repeat(auto-fill,minmax(62px,1fr))] [&_ul]:gap-2 [&_li]:relative [&_li]:m-0 [&_li_button]:block [&_li_button]:w-full [&_li_button]:aspect-[2/3] [&_li_button]:p-0 [&_li_button]:border-0 [&_li_button]:rounded-[10px] [&_li_button]:overflow-hidden [&_li_:is(img,.nocover)]:size-full [&_li_:is(img,.nocover)]:object-cover [&_li_:is(img,.nocover)]:text-[.55rem] [&_li>span]:absolute [&_li>span]:-right-1 [&_li>span]:-bottom-1 [&_li>span]:min-w-[22px] [&_li>span]:px-[5px] [&_li>span]:rounded-lg [&_li>span]:bg-[var(--tier,var(--accent))] [&_li>span]:text-[#17171a] [&_li>span]:text-[.72rem] [&_li>span]:font-extrabold [&_li>span]:text-center">
               <h3>This session’s picks</h3>
               <ul>
                 {picks.slice(0, 12).map((p) => (
@@ -339,6 +339,10 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     </section>
   );
 }
+
+const BAR = 'flex gap-1 max-w-full flex-wrap overflow-visible [scrollbar-width:none] max-[700px]:flex-[0_1_auto]';
+const CARD = 'absolute inset-0 z-2 grid overflow-hidden border border-line rounded-3xl bg-surface shadow-card';
+const STAMP = 'absolute inset-x-3 top-3 flex justify-center items-center gap-2 p-2.5 rounded-[14px] text-white font-extrabold text-[1.2rem] pointer-events-none';
 
 const FLY = {
   enter: { opacity: 0, scale: 0.96 },
@@ -365,7 +369,7 @@ function Card({ show, still, full, onRelease, children }) {
   const seen = stamp('seen');
   return (
     <motion.article
-      className={`sw-card ${here ? 'front' : 'leaving pointer-events-none z-3'}`}
+      className={`sw-card ${CARD} grid-cols-[auto_minmax(0,1fr)] max-[700px]:grid-cols-1 grid-rows-[minmax(0,1fr)] max-[700px]:grid-rows-[minmax(0,1.5fr)_minmax(0,1fr)] max-[700px]:has-[.sw-rate]:grid-rows-[minmax(0,.4fr)_minmax(0,1.6fr)] ${here ? 'front z-2 select-none cursor-grab' : 'pointer-events-none z-3'}`}
       aria-hidden={here ? undefined : true}
       inert={here ? undefined : ''}
       style={{ x, y, rotate, touchAction: full ? 'none' : 'pan-y' }}
@@ -380,11 +384,11 @@ function Card({ show, still, full, onRelease, children }) {
       exit="gone"
       whileDrag={{ cursor: 'grabbing' }}
     >
-      <div className="sw-poster">
+      <div className="relative w-[clamp(180px,34vw,330px)] max-[700px]:w-full min-h-0 overflow-hidden [&_:is(img,.nocover)]:absolute [&_:is(img,.nocover)]:inset-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover max-[700px]:[&_img]:object-[50%_20%]">
         <Cover item={show} />
-        <motion.span className="sw-stamp add" style={{ opacity: later }}><Icon name="heart" /> Later</motion.span>
-        <motion.span className="sw-stamp skip" style={{ opacity: skip }}><Icon name="x" /> Skip</motion.span>
-        <motion.span className="sw-stamp seen" style={{ opacity: seen }}><Icon name="check" /> Seen it</motion.span>
+        <motion.span className={`${STAMP} bg-ok`} style={{ opacity: later }}><Icon name="heart" /> Later</motion.span>
+        <motion.span className={`${STAMP} bg-danger`} style={{ opacity: skip }}><Icon name="x" /> Skip</motion.span>
+        <motion.span className={`${STAMP} bg-accent`} style={{ opacity: seen }}><Icon name="check" /> Seen it</motion.span>
       </div>
       {children}
     </motion.article>
