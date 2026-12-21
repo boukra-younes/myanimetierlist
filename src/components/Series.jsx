@@ -12,8 +12,8 @@ const about = (s) => [words(s.format), s.year ?? (s.airing === 'NOT_YET_RELEASED
 
 function Part({ item, note, twin, onOpen, children }) {
   return (
-    <li className={`part${twin ? ' twin' : ''}`}>
-      <button className="part-cover" onClick={onOpen} aria-label={`Details of ${item.title}`} disabled={!onOpen}><Cover item={item} /></button>
+    <li className={`grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2.5 items-center [&>div]:grid [&>div]:min-w-0 [&_strong]:overflow-hidden [&_strong]:text-ellipsis [&_strong]:whitespace-nowrap${twin ? ' border-l-3 border-accent pl-2' : ''}`}>
+      <button className="part-cover w-11 [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full [&_.nocover]:text-[.5rem]" onClick={onOpen} aria-label={`Details of ${item.title}`} disabled={!onOpen}><Cover item={item} /></button>
       <div>
         <strong>{item.title}</strong>
         <span className="muted">{[about(item), note].filter(Boolean).join(' · ')}</span>
@@ -60,23 +60,23 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
     const item = infoOf(id);
     return (
       <Part key={id} item={item} note={note(id)} twin={!!mateOf(id)} onOpen={() => onDetails(id)}>
-        {item.score > 0 && <span className="score-chip"><Icon name="star" /> {item.score}</span>}
+        {item.score > 0 && <span className="inline-flex items-center gap-[3px] font-semibold [&_svg]:size-[.9em]"><Icon name="star" /> {item.score}</span>}
       </Part>
     );
   };
 
   return (
-    <Dialog title={lead.title} className="series-dialog" onClose={onClose}>
-      <p className="muted series-sum" role="status">
+    <Dialog title={lead.title} className="w-[min(640px,calc(100vw-24px))]" onClose={onClose}>
+      <p className="muted flex flex-wrap items-center gap-1 [&_svg]:size-[.9em]" role="status">
         {main.filter(watched).length} of {missing ? mainTotal : `${main.length}+`} main story parts watched
         {score > 0 && <> · <Icon name="star" /> {score} average of the main story</>}
       </p>
       <h3>Main story</h3>
-      <ul className="plain part-list">{main.map(row)}</ul>
+      <ul className="plain part-list grid gap-2 mb-3">{main.map(row)}</ul>
       {extras.length > 0 && (
         <>
           <h3>Movies and extras <span className="muted">not counted in the score</span></h3>
-          <ul className="plain part-list">{extras.map(row)}</ul>
+          <ul className="plain part-list grid gap-2 mb-3">{extras.map(row)}</ul>
         </>
       )}
       {!missing && <p className="muted" role="status">Looking for the parts not on your list…</p>}
@@ -84,7 +84,7 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
       {missing && !missing.failed && missing.main.length + missing.extras.length > 0 && (
         <>
           <h3>Not on your list</h3>
-          <ul className="plain part-list">
+          <ul className="plain part-list grid gap-2 mb-3">
             {[...missing.main.map((show) => ({ show, kind: 'Main story' })), ...missing.extras].map(({ show, kind }) => (
               <Part key={show.id} item={show} note={kind}>
                 {watchlist[show.id]

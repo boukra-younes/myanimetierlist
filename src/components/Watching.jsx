@@ -29,9 +29,9 @@ function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
   const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
   return (
     <article className="watch" aria-label={item.title}>
-      <button className="watch-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
+      <button className="relative w-[66px] aspect-[225/320] p-0 overflow-hidden rounded-lg border-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
-        {parts > 1 && <span className="parts-count" title={`${parts} parts on your list`}><Icon name="cards" /> {parts}</span>}
+        {parts > 1 && <span className="parts-count absolute top-1 left-1 inline-flex items-center gap-[3px] text-[.65rem] font-semibold bg-brand text-on-brand rounded-full px-1.5 [&_svg]:size-[.8em]" title={`${parts} parts on your list`}><Icon name="cards" /> {parts}</span>}
       </button>
       <div className="watch-body">
         <strong className="watch-title" title={item.title}>{item.title}</strong>

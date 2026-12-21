@@ -16,7 +16,7 @@ function Picker({ candidates, room, onAdd, onClose }) {
   return (
     <Dialog title="Add to Up next" onClose={onClose}>
       <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Search Plan to Watch" aria-label="Search Plan to Watch" />
-      <ul className="queue-pick choices" aria-label="Plan to Watch shows">
+      <ul className="choices list-none my-2 p-0 max-h-[50vh] overflow-auto [&_li]:m-0" aria-label="Plan to Watch shows">
         {shown.map((s) => (
           <li key={s.id}>
             <label><input type="checkbox" checked={picked.includes(s.id)} onChange={() => toggle(s.id)} /> <span>{s.title}</span> <span className="muted">{meta(s)}</span></label>
@@ -39,20 +39,20 @@ export default function Queue({ queue, watchlist, onMove, onRemove, onAdd, onSta
   const candidates = Object.values(watchlist).filter((s) => !queue.includes(s.id)).sort((a, b) => a.title.localeCompare(b.title));
   if (!shows.length && !candidates.length) return null;
   return (
-    <section className="panel queue" aria-label="Up next">
+    <section className="panel" aria-label="Up next">
       <div className="row">
         <h2>Up next{shows.length > 0 && <span className="muted"> ({shows.length})</span>}</h2>
         <button disabled={!candidates.length || shows.length >= MAX_QUEUE} onClick={() => setAdding(true)}>+ Add from Plan to Watch</button>
       </div>
       {!shows.length ? <p className="muted">Line up the shows you want to start next, in the order you want to watch them.</p> : (
-        <ol className="queue-list">
+        <ol className="list-none mt-2 mb-0 p-0 grid gap-2">
           {shows.map((s, i) => (
-            <li key={s.id}>
-              <span className="queue-n" aria-hidden="true">{i + 1}</span>
-              <button className="queue-cover" onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}><Cover item={s} /></button>
-              <span className="queue-name"><strong>{s.title}</strong><span className="muted">{meta(s)}</span></span>
-              <span className="queue-actions">
-                <button className="primary" onClick={() => onStart(s)} aria-label={`Start watching ${s.title}`} title="Start watching"><Icon name="play" /><span className="queue-start">Start</span></button>
+            <li key={s.id} className="grid grid-cols-[26px_52px_minmax(0,1fr)_auto] gap-2.5 items-center m-0 p-2 border border-line rounded-2xl bg-surface max-[600px]:grid-cols-[22px_46px_minmax(0,1fr)]">
+              <span className="grid place-items-center size-[26px] rounded-full bg-[color-mix(in_srgb,var(--accent)_26%,transparent)] font-extrabold text-[.8rem] max-[600px]:size-[22px]" aria-hidden="true">{i + 1}</span>
+              <button className="w-[52px] aspect-[225/320] p-0 overflow-hidden rounded-[10px] border-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover [&_:is(img,.nocover)]:block max-[600px]:w-[46px]" onClick={() => onDetails(s.id)} aria-label={`Details of ${s.title}`}><Cover item={s} /></button>
+              <span className="queue-name grid gap-0.5 min-w-0 [&_strong]:overflow-hidden [&_strong]:[display:-webkit-box] [&_strong]:[-webkit-line-clamp:2] [&_strong]:[-webkit-box-orient:vertical]"><strong>{s.title}</strong><span className="muted">{meta(s)}</span></span>
+              <span className="flex gap-1.5 items-center [&_button]:inline-flex [&_button]:items-center [&_button]:justify-center [&_button]:gap-1.5 [&_button]:py-1.5 [&_button]:px-2.5 max-[600px]:col-span-full max-[600px]:justify-end max-[600px]:[&_.primary]:mr-auto">
+                <button className="primary" onClick={() => onStart(s)} aria-label={`Start watching ${s.title}`} title="Start watching"><Icon name="play" /><span>Start</span></button>
                 <button onClick={() => onMove(s.id, -1)} disabled={!i} aria-label={`Move ${s.title} up`} title="Move up"><Icon name="up" /></button>
                 <button onClick={() => onMove(s.id, 1)} disabled={i === shows.length - 1} aria-label={`Move ${s.title} down`} title="Move down"><Icon name="down" /></button>
                 <button onClick={() => onRemove(s.id)} aria-label={`Take ${s.title} off Up next`} title="Take off Up next"><Icon name="x" /></button>
