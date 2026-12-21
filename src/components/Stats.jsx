@@ -15,6 +15,7 @@ import { loadCredits } from '../lib/credits.js';
 import { reviewYears, yearReview } from '../lib/yearReview.js';
 import { THEMES, makeYearImage } from '../lib/tierImage.js';
 import { pref } from '../lib/storage.js';
+const COVERS = 'rank-covers list-none p-0 m-0 grid gap-1 [&_li]:relative [&_li]:min-w-0 [&_li]:pt-[150%] [&_button]:absolute [&_button]:inset-0 [&_button]:block [&_button]:w-full [&_button]:h-full [&_button]:p-0 [&_button]:border-0 [&_button]:[background:none] [&_button]:overflow-hidden [&_button]:rounded-md [&_img]:w-full [&_img]:h-full [&_img]:object-cover [&_img]:block [&_.nocover]:w-full [&_.nocover]:h-full [&_.nocover]:block [&_.nocover]:text-[.55rem] [&_.nocover]:overflow-hidden [&_.nocover]:[background:var(--raised)] [&_.nocover]:p-0.5';
 
 const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity'], ['year', 'Year in review']];
 const RANKINGS = {
@@ -297,27 +298,27 @@ function Ranking({ rows: items, spec, credits, drill, onDetails }) {
       {loading && <p className="muted" role="status">Loading from AniList: {credits.done} of {credits.total} shows. The rankings fill in as they arrive.</p>}
       {spec.credits && credits.failed > 0 && !loading && <p className="muted" role="status">AniList did not answer for {credits.failed} shows; open this tab again later to fill them in.</p>}
       {!rows.length ? <p className="panel muted">{loading ? 'Loading…' : sort === 'score' ? `No ${spec.one} has 2 scored shows yet.` : 'Nothing to rank yet.'}</p> : (
-        <ol className="rank-cards" aria-label={`${spec.one[0].toUpperCase()}${spec.one.slice(1)} ranking`}>
+        <ol className="list-none p-0 m-0 grid gap-3 grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))]" aria-label={`${spec.one[0].toUpperCase()}${spec.one.slice(1)} ranking`}>
           {rows.slice(0, shown).map((r, n) => (
-            <li key={r.key} className="panel rank-card">
-              <div className="rank-head">
-                <span className="rank-no">#{n + 1}</span>
-                {r.img && <img className="rank-face" src={r.img} alt="" loading="lazy" referrerPolicy="no-referrer" />}
-                <div className="rank-name">
+            <li key={r.key} className="panel rank-card grid gap-2.5 p-3.5 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="flex-none font-display font-bold text-[.85rem] leading-[normal] py-[3px] px-2 rounded-full bg-accent text-white">#{n + 1}</span>
+                {r.img && <img className="flex-none size-10 rounded-full object-cover bg-raised" src={r.img} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+                <div className="grid min-w-0 [&>strong]:truncate [&>button]:truncate [&>button]:text-left [&>strong]:font-bold [&>button]:font-bold [&_small]:truncate">
                   {spec.filter ? <button className="link" onClick={() => drill({ [spec.filter]: r.key })} title={`Show ${r.name} in the Library`}>{r.name}</button> : <strong>{r.name}</strong>}
                   {r.note && <small className="muted">{r.note}</small>}
                 </div>
               </div>
-              <dl className="rank-figures">
+              <dl className="grid grid-cols-3 gap-1.5 m-0 [&_div]:bg-raised [&_div]:rounded-lg [&_div]:py-1.5 [&_div]:px-2 [&_div]:min-w-0 [&_dt]:text-[.72rem] [&_dt]:text-muted [&_dd]:m-0 [&_dd]:font-bold [&_dd]:text-accent [&_dd]:[overflow-wrap:anywhere]">
                 <div><dt>Count</dt><dd>{r.count}</dd></div>
                 <div><dt>Mean score</dt><dd>{r.scored ? fixed(r.mean) : '—'}</dd></div>
                 <div><dt>Time watched</dt><dd>{r.minutes ? duration(r.minutes) : '—'}</dd></div>
               </dl>
-              <ul className="rank-covers" aria-label={`Shows: ${r.name}`}>
+              <ul className={`${COVERS} grid-cols-7`} aria-label={`Shows: ${r.name}`}>
                 {r.items.slice(0, 6).map((item) => (
                   <li key={item.id}><button onClick={() => onDetails?.(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button></li>
                 ))}
-                {r.count > 6 && <li className="rank-more muted">+{r.count - 6}</li>}
+                {r.count > 6 && <li className="muted pt-0! grid place-items-center text-[.8rem]">+{r.count - 6}</li>}
               </ul>
             </li>
           ))}
@@ -448,7 +449,7 @@ function YearReview({ items, list, user, notify, onDetails }) {
       ) : (
         <div className="stat-grid">
           <Panel title="Best of the year" about="Finished this year, highest tier first, then score." wide>
-            <ul className="rank-covers grid-cols-5 gap-2.5 [&_li]:rounded-lg" aria-label={`Best of ${r.year}`}>
+            <ul className={`${COVERS} grid-cols-5 gap-2.5 [&_li]:rounded-lg`} aria-label={`Best of ${r.year}`}>
               {r.best.map(({ item, tier }) => (
                 <li key={item.id}>
                   <button onClick={() => onDetails?.(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
