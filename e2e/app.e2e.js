@@ -368,7 +368,7 @@ test('profile: avatar menu opens the profile and log out works', async ({ page }
   await page.goto('/');
   await expect(page.getByRole('navigation').getByRole('button', { name: /Shortcuts/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Account' }).click();
-  await page.getByRole('button', { name: 'Profile' }).click();
+  await page.getByRole('menuitem', { name: 'Profile' }).click();
   await expect(page.getByRole('region', { name: 'MyAnimeList' })).toContainText('42.5');
   await expect(page.getByRole('heading', { name: /Hall of fame/ })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Achievements' })).toContainText('First steps');
@@ -378,7 +378,7 @@ test('profile: avatar menu opens the profile and log out works', async ({ page }
     await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
   }
   await page.getByRole('button', { name: 'Account' }).click();
-  await page.locator('.avatar-menu').getByRole('button', { name: 'Log out' }).click();
+  await page.locator('.avatar-menu').getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
 });
 
@@ -781,8 +781,9 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
     episodes: [[1, 1, 8.4, 900, 'Pilot', 'tt11'], [1, 2, 9.1, 800, 'Twist', 'tt12'], [1, 3, null, 0, null, 'tt13']],
   } }));
   await page.goto('/');
-  const strip = page.getByRole('region', { name: 'Currently watching' });
-  const done = strip.getByRole('article', { name: 'Almost Done' });
+  // includeHidden: the page behind an open dialog is hidden from screen readers, and some checks look there.
+  const strip = page.getByRole('region', { name: 'Currently watching', includeHidden: true });
+  const done = strip.getByRole('article', { name: 'Almost Done', includeHidden: true });
   await expect(done).toContainText('Episode 11 of 12');
   await expect(done).toContainText('Finale in 1');
 
@@ -932,7 +933,7 @@ test('removing a show only offers its saved sequels, never ones that are watched
   const dialog = page.getByRole('dialog', { name: 'Also remove from “Saga 8001”?' });
   await expect(dialog.getByRole('checkbox')).toHaveCount(1, { timeout: 15_000 });
   await expect(dialog.getByRole('checkbox', { name: /Saga 8000/ })).toBeChecked();
-  await expect(page.getByRole('button', { name: /^Saga 8002,/ })).toHaveCount(1); // still on the list, still watching
+  await expect(page.getByRole('button', { name: /^Saga 8002,/, includeHidden: true })).toHaveCount(1); // still on the list, still watching
 });
 
 test('logged in: removing a watched show from the details also deletes it from MyAnimeList, after a confirmation', async ({ page }) => {

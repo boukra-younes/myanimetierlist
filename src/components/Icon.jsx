@@ -1,6 +1,26 @@
-// Small solid icons. Decorative: visible text or an aria-label names the control.
-import { PATHS } from '../lib/icons.js';
+// Icons from lucide-react, looked up by the short names the app already uses.
+// Decorative: visible text or an aria-label names the control.
+import {
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bookmark, CalendarDays, ChartColumn, Check, ChevronLeft, ChevronRight, Copy,
+  Download, Ellipsis, ExternalLink, Film, Flame, GalleryHorizontalEnd, Heart, Image, Info, Keyboard, Layers, LayoutGrid, Link, Maximize2,
+  Minimize2, Play, RefreshCw, Rows3, Search, Settings, Sofa, Sparkles, Star, Trophy, Undo2, User, X,
+} from 'lucide-react';
+
+const ICONS = {
+  check: Check, x: X, heart: Heart, undo: Undo2, info: Info, expand: Maximize2, shrink: Minimize2, gear: Settings, refresh: RefreshCw,
+  star: Star, starOutline: Star, left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown, chevronLeft: ChevronLeft,
+  chevronRight: ChevronRight, sort: ArrowUpDown, similar: GalleryHorizontalEnd, external: ExternalLink, copy: Copy, user: User, cards: Layers,
+  link: Link, fire: Flame, film: Film, trophy: Trophy, editor: Rows3, library: LayoutGrid, stats: ChartColumn, foryou: Sparkles,
+  seasonal: CalendarDays, play: Play, lists: Bookmark, discover: Search, sofa: Sofa, image: Image, download: Download, more: Ellipsis, keys: Keyboard,
+};
+// Filled shapes, like the old solid icons, where an outline would read as "off".
+const FILLED = new Set(['star', 'heart', 'play']);
 
 export default function Icon({ name }) {
-  return <b className="ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path fillRule="evenodd" d={PATHS[name]} /></svg></b>;
+  const Shape = ICONS[name] ?? Info;
+  return (
+    <b className="ic" aria-hidden="true">
+      <Shape width={17} height={17} strokeWidth={2.2} fill={FILLED.has(name) ? 'currentColor' : 'none'} />
+    </b>
+  );
 }

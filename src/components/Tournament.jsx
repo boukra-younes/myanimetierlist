@@ -315,7 +315,7 @@ export default function Tournament({ list, act, notify }) {
   useEffect(() => {
     if (view !== 'duel') return undefined;
     const onKey = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, select, textarea')) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
       const r = { arrowleft: 'a', arrowright: 'b', arrowdown: 'tie', s: 'skip' }[k];
       if (r) { e.preventDefault(); choose(r); } else if (k === 'z') undo();

@@ -29,7 +29,7 @@ test('phone: dialogs rise from the bottom as sheets', async ({ page }) => {
   await seed(page, workspace(10));
   await page.goto('/');
   await page.getByRole('navigation').getByRole('button', { name: 'More' }).click();
-  await page.waitForFunction(() => !document.getAnimations().some((a) => a.effect?.target?.matches?.('dialog')));
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.effect?.target?.matches?.('.dlg')));
   const box = await page.getByRole('dialog', { name: 'More' }).boundingBox();
   expect(box.width).toBe(390);
   expect(Math.round(box.y + box.height)).toBe(844);

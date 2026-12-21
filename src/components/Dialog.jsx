@@ -1,21 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { useState } from 'react';
+import * as RadixDialog from '@radix-ui/react-dialog';
 import Icon from './Icon.jsx';
 
-// Native modal dialog: focus trap and Esc come for free; focus returns to the opener.
+// A modal dialog from Radix: it traps focus, closes on Esc or a click outside, and gives focus back to the opener.
 export default function Dialog({ title, onClose, className, children }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const opener = document.activeElement;
-    ref.current.showModal();
-    return () => opener?.focus?.();
-  }, []);
+  // Many dialogs open from a shortcut or a card, not from a trigger Radix knows, so remember what had focus.
+  const [opener] = useState(() => document.activeElement);
   return (
-    <dialog ref={ref} className={className} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={title}>
-      <div className="dialog-body">
-        <header><h2>{title}</h2><button onClick={onClose} aria-label="Close"><Icon name="x" /></button></header>
-        {children}
-      </div>
-    </dialog>
+    <RadixDialog.Root open onOpenChange={(open) => !open && onClose()}>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className="dlg-overlay" />
+        <RadixDialog.Content className={['dlg', className].filter(Boolean).join(' ')} aria-label={title} aria-describedby={undefined}
+          onCloseAutoFocus={(e) => { if (opener?.isConnected) { e.preventDefault(); opener.focus(); } }}>
+          <div className="dialog-body">
+            <header>
+              <RadixDialog.Title asChild><h2>{title}</h2></RadixDialog.Title>
+              <RadixDialog.Close asChild><button aria-label="Close"><Icon name="x" /></button></RadixDialog.Close>
+            </header>
+            {children}
+          </div>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
   );
 }
 

@@ -4,7 +4,7 @@ import App from './App.jsx';
 import { registerServiceWorker, watchInstall } from './lib/install.js';
 import { startNativeApp } from './lib/native.js';
 import { captureToken, finishAnilistLogin } from './lib/anilistSync.js';
-import './styles.css';
+import './index.css';
 // AniList sends the person back with a token in the address: log in (or link AniList) with it, then start again.
 const aniToken = captureToken();
 watchInstall(); // before anything renders: the browser offers installing only once, early

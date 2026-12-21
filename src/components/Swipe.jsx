@@ -162,7 +162,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
 
   useEffect(() => {
     const onKey = (e) => {
-      if (view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]') || e.target.closest?.('input, select, textarea')) return;
+      if (view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
       if (k === 'enter' && e.target.closest?.('button, a')) return;
       let run;

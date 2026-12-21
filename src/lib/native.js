@@ -53,8 +53,8 @@ export function openLinksInApp(win, open) {
 /** What Android's back button does, in order: the first that applies. */
 export function goBack(win, leave) {
   const doc = win.document;
-  const dialogs = doc.querySelectorAll('dialog[open]');
-  if (dialogs.length) return dialogs[dialogs.length - 1].close(); // the same as its close button
+  const dialogs = doc.querySelectorAll('.dlg');
+  if (dialogs.length) return dialogs[dialogs.length - 1].querySelector('.dialog-body > header [aria-label="Close"]')?.click(); // its close button
   if (doc.querySelector('.avatar-menu')) return doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape' }));
   if (doc.fullscreenElement) return doc.exitFullscreen();
   const overlay = doc.querySelector('.overlay');

@@ -8,6 +8,7 @@ import Related, { RemoveRelated } from './components/Related.jsx';
 import { getAiring, getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
+import { Toaster, toast } from 'sonner';
 import ShareImage from './components/ShareImage.jsx';
 import ShareLink from './components/ShareLink.jsx';
 import { planAlerts } from './lib/alerts.js';
@@ -57,6 +58,30 @@ const BADGE = {
   loaded: 'Loaded from your account', offline: 'Offline — kept on this device, will sync when back online',
   loggedout: 'Logged out — saved on this device', mergefail: 'Couldn’t merge — export a backup',
 };
+
+// The app frame in Tailwind. Phones (below "tab") get a top bar and a bottom tab bar; wider screens a floating pill bar.
+const SHELL = 'app grid min-h-screen content-start [grid-template:"nav"_auto_"top"_auto_"main"_1fr/minmax(0,1fr)] max-tab:[grid-template:"top"_auto_"main"_1fr/minmax(0,1fr)]';
+const TOP = [
+  'top [grid-area:top] flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-[max(16px,calc((100%-1280px)/2+16px))] pt-3 text-[.85rem] text-muted',
+  'max-tab:sticky max-tab:top-0 max-tab:z-[3] max-tab:flex-nowrap max-tab:justify-start max-tab:gap-2.5 max-tab:border-b max-tab:border-line max-tab:bg-bg max-tab:px-[var(--edge)] max-tab:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:pb-2 max-tab:text-fg',
+].join(' ');
+const NAV = [
+  '[grid-area:nav] mx-4 mt-3.5 flex max-w-[calc(100%-32px)] flex-row flex-wrap items-center gap-0.5 justify-self-center rounded-[32px] border border-line bg-glass p-1.5 shadow-card backdrop-blur-[18px] tab:sticky tab:top-2.5 tab:z-[4]',
+  'max-tab:fixed max-tab:inset-x-0 max-tab:bottom-0 max-tab:z-[4] max-tab:m-0 max-tab:max-w-none max-tab:flex-nowrap max-tab:justify-around max-tab:gap-0 max-tab:justify-self-stretch max-tab:rounded-none max-tab:border-0 max-tab:border-t max-tab:bg-surface max-tab:px-[max(4px,env(safe-area-inset-left))] max-tab:pt-1.5 max-tab:pb-[calc(6px+env(safe-area-inset-bottom))] max-tab:shadow-[0_-6px_20px_rgb(0_0_0/.07)] max-tab:backdrop-blur-none',
+].join(' ');
+const TAB = [
+  'relative flex min-h-[38px] items-center gap-[7px] whitespace-nowrap rounded-full border-0 bg-transparent px-[13px] py-1.5 font-semibold text-fg current:bg-brand current:text-on-brand tab:max-wide:[&>.ic]:hidden',
+  'max-tab:min-h-[50px] max-tab:min-w-0 max-tab:flex-1 max-tab:basis-0 max-tab:flex-col max-tab:justify-center max-tab:gap-[3px] max-tab:rounded-[14px] max-tab:p-0 max-tab:text-[.68rem] max-tab:text-muted max-tab:current:bg-transparent max-tab:current:text-fg',
+  'max-tab:[&>.ic]:grid max-tab:[&>.ic]:h-[30px] max-tab:[&>.ic]:w-[54px] max-tab:[&>.ic]:place-items-center max-tab:[&>.ic]:rounded-[15px] max-tab:[&_svg]:size-[22px] max-tab:current:[&>.ic]:bg-[color-mix(in_srgb,var(--accent)_26%,transparent)]',
+].join(' ');
+const NEW_DOT = 'inline-block size-[7px] flex-none rounded-full bg-accent max-tab:absolute max-tab:top-0.5 max-tab:left-[calc(50%+8px)]';
+const MORE_TILE = 'flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-[20px] border-0 bg-raised px-1 py-2.5 text-[.8rem] font-semibold [&_svg]:size-[26px] current:bg-[color-mix(in_srgb,var(--accent)_26%,var(--raised))]';
+
+/** A section button in the bar. `extra` ones sit behind More on phones; `more` is that button. */
+function Tab({ on, icon, extra, more, children, ...rest }) {
+  const where = extra ? ' max-tab:hidden' : more ? ' hidden max-tab:flex' : '';
+  return <button className={TAB + where} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
+}
 
 export default function App() {
   const [auth, setAuth] = useState(null);
@@ -114,7 +139,6 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [details, setDetails] = useState(null);
   const [help, setHelp] = useState(false);
   const [search, setSearch] = useState('');
-  const [toast, setToast] = useState(null);
   const [sync, setSync] = useState({ status: 'local' });
   const [storageFull, setStorageFull] = useState(false);
   // One card per series: on the board it is a list setting, in the Library a preference of this device.
@@ -165,7 +189,8 @@ function Editor({ auth, onLogout, onSignIn }) {
     return { partsOf: parts, keyOf: key };
   }, [grouped, series, list.items, list.same]);
 
-  const notify = useCallback((text, error = false) => setToast({ text, error }), []);
+  // Toasts come from Sonner. The text keeps its role, so screen readers announce it the same way as before.
+  const notify = useCallback((text, error = false) => (error ? toast.error : toast)(<span role={error ? 'alert' : 'status'}>{text}</span>), []);
   useEffect(() => { // back from linking the other site
     const params = new URLSearchParams(location.search);
     const linked = params.get('linked');
@@ -515,7 +540,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => {
     function onKey(e) {
       const { list: l, selected: picked, details: d, help: h, view: v } = live.current;
-      if ((v !== 'editor' && v !== 'library' && !(v === 'discover' && e.key === '/')) || d || h || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select')) return;
+      if ((v !== 'editor' && v !== 'library' && !(v === 'discover' && e.key === '/')) || d || h || document.querySelector('.dlg') || e.target.closest?.('input, textarea, select')) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
         e.preventDefault();
@@ -588,40 +613,40 @@ function Editor({ auth, onLogout, onSignIn }) {
   const account = { user, onProfile: () => setView('profile'), onShortcuts: () => setHelp(true), onLogout, onSignIn };
 
   return (
-    <div className="app">
-      <header className="top">
-        <img className="brand-mobile" src={logoIcon} alt="MyAnimeTierList" />
-        <span className="top-title" aria-hidden="true">{TITLES[view]}</span>
+    <div className={SHELL}>
+      <header className={TOP}>
+        <img className="hidden size-8 flex-none max-wide:block max-wide:mr-auto max-tab:m-0 max-tab:size-[30px]" src={logoIcon} alt="MyAnimeTierList" />
+        <span className="top-title hidden min-w-0 flex-1 truncate font-display text-[1.15rem] font-bold tracking-[-.01em] max-tab:block" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
-        <AvatarMenu className="in-header" {...account} />
+        <AvatarMenu className="hidden max-tab:inline-flex" {...account} />
       </header>
 
-      <nav aria-label="Sections">
-        <picture className="brand">
+      <nav aria-label="Sections" className={NAV}>
+        <picture className="flex border-r border-line pl-2.5 pr-3.5 mr-1.5 max-wide:hidden">
           <source srcSet={logoLight} media="(prefers-color-scheme: light)" />
-          <img src={logoDark} alt="MyAnimeTierList" />
+          <img className="block h-[30px] w-auto" src={logoDark} alt="MyAnimeTierList" />
         </picture>
-        <button aria-current={view === 'editor' ? 'page' : undefined} onClick={() => setView('editor')}><Icon name="editor" />Editor</button>
-        <button aria-current={view === 'library' ? 'page' : undefined} onClick={() => { setPreset(null); setView('library'); }}><Icon name="library" />Library</button>
-        <button className="extra" aria-current={view === 'stats' ? 'page' : undefined} onClick={() => setView('stats')}><Icon name="stats" />Statistics</button>
-        <button aria-current={view === 'foryou' ? 'page' : undefined} onClick={() => setView('foryou')}><Icon name="foryou" />For you</button>
-        <button aria-current={view === 'discover' ? 'page' : undefined} onClick={() => setView('discover')}><Icon name="discover" />Discover{!pref.get('swiped') && <i className="new-dot" aria-hidden="true" />}</button>
-        <button className="extra" aria-current={view === 'seasonal' ? 'page' : undefined} onClick={() => setView('seasonal')}><Icon name="seasonal" />Seasonal</button>
-        <button className="extra" aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}><Icon name="play" />Play</button>
-        <button className="tab-more" aria-haspopup="dialog" aria-current={EXTRA.includes(view) ? 'page' : undefined} onClick={() => setMore(true)}><Icon name="more" />More</button>
-        <AvatarMenu className="in-nav" {...account} />
+        <Tab on={view === 'editor'} icon="editor" onClick={() => setView('editor')}>Editor</Tab>
+        <Tab on={view === 'library'} icon="library" onClick={() => { setPreset(null); setView('library'); }}>Library</Tab>
+        <Tab extra on={view === 'stats'} icon="stats" onClick={() => setView('stats')}>Statistics</Tab>
+        <Tab on={view === 'foryou'} icon="foryou" onClick={() => setView('foryou')}>For you</Tab>
+        <Tab on={view === 'discover'} icon="discover" onClick={() => setView('discover')}>Discover{!pref.get('swiped') && <i className={NEW_DOT} aria-hidden="true" />}</Tab>
+        <Tab extra on={view === 'seasonal'} icon="seasonal" onClick={() => setView('seasonal')}>Seasonal</Tab>
+        <Tab extra on={view === 'play'} icon="play" onClick={() => setView('play')}>Play</Tab>
+        <Tab more on={EXTRA.includes(view)} icon="more" aria-haspopup="dialog" onClick={() => setMore(true)}>More</Tab>
+        <AvatarMenu className="inline-flex max-tab:hidden" {...account} />
       </nav>
       {installHelp && <Dialog title="Install the app" onClose={() => setInstallHelp(false)}><InstallApp notify={notify} /></Dialog>}
       {more && (
         <Dialog title="More" className="sheet" onClose={() => setMore(false)}>
-          <div className="more-grid">
+          <div className="my-3 grid grid-cols-3 gap-2.5">
             {[['stats', 'Statistics'], ['seasonal', 'Seasonal'], ['play', 'Play'], ['profile', 'Profile']].map(([v, label]) => (
-              <button key={v} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setMore(false); }}><Icon name={v === 'profile' ? 'user' : v} />{label}</button>
+              <button key={v} className={MORE_TILE} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setMore(false); }}><Icon name={v === 'profile' ? 'user' : v} />{label}</button>
             ))}
-            <button onClick={() => { setMore(false); setOptions(true); }}><Icon name="gear" />Settings</button>
-            <button onClick={() => { setMore(false); setHelp(true); }}><Icon name="keys" />Shortcuts</button>
+            <button className={MORE_TILE} onClick={() => { setMore(false); setOptions(true); }}><Icon name="gear" />Settings</button>
+            <button className={MORE_TILE} onClick={() => { setMore(false); setHelp(true); }}><Icon name="keys" />Shortcuts</button>
             {(install === 'prompt' || install === 'ios') && (
-              <button onClick={() => { setMore(false); if (install === 'prompt') promptInstall(); else setInstallHelp(true); }}><Icon name="download" />Install app</button>
+              <button className={MORE_TILE} onClick={() => { setMore(false); if (install === 'prompt') promptInstall(); else setInstallHelp(true); }}><Icon name="download" />Install app</button>
             )}
           </div>
         </Dialog>
@@ -818,7 +843,8 @@ function Editor({ auth, onLogout, onSignIn }) {
           </dl>
         </Dialog>
       )}
-      {toast && <div className={`toast${toast.error ? ' error' : ''}`} role={toast.error ? 'alert' : 'status'}>{toast.text} <button onClick={() => setToast(null)} aria-label="Dismiss"><Icon name="x" /></button></div>}
+      <Toaster position="top-center" offset={84} mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 8px)' }} closeButton duration={6000} visibleToasts={3} theme="system"
+        toastOptions={{ classNames: { toast: '!bg-raised !text-fg !border-line !rounded-full !shadow-card', error: '!border-danger', closeButton: '!bg-raised !text-fg !border-line' } }} />
     </div>
   );
 }

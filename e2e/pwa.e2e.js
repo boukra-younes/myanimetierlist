@@ -29,12 +29,12 @@ test('install: the Install button opens the browser prompt, from the account men
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: 'Account' }).first().click();
-  await expect(page.getByRole('button', { name: 'Install app' })).toHaveCount(0); // nothing to offer yet
+  await expect(page.getByRole('menuitem', { name: 'Install app' })).toHaveCount(0); // nothing to offer yet
   await page.keyboard.press('Escape');
 
   expect(await offerInstall(page)).toBe(true); // kept for later, not shown by the browser at once
   await page.getByRole('button', { name: 'Account' }).first().click();
-  await page.getByRole('button', { name: 'Install app' }).click();
+  await page.getByRole('menuitem', { name: 'Install app' }).click();
   expect(await page.evaluate(() => window.prompted)).toBe(1);
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

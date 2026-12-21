@@ -70,7 +70,7 @@ for (const [kind, width] of [['mouse', 320], ['mouse', 600], ['mouse', 861], ['m
       await page.setViewportSize({ width, height: 820 });
       await setup(page);
       await page.goto('/');
-      const allowed = kind === 'touch' ? '.shelf > ul, .watch-strip, .strip, .pool .zone' : '.shelf > ul';
+      const allowed = kind === 'touch' ? '.shelf > ul, .watch-strip, .strip, .pool .zone, .tool-actions, .lib-controls, .status-tabs' : '.shelf > ul';
       for (const [name, step] of STEPS) {
         await step(page);
         await page.waitForTimeout(300);

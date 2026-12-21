@@ -1,0 +1,30 @@
+/* Tailwind for new and rewritten parts. The older stylesheet sits in its own layer under Tailwind's utilities,
+   so a utility class always wins over an old rule on the same element. The old rules go away stage by stage. */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import './styles.css' layer(legacy);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* The app's own colors and shapes, read from the variables that switch with light and dark mode. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-glass: var(--glass);
+  --font-display: 'Bricolage Grotesque', Inter, sans-serif;
+  --radius-card: var(--radius);
+  --shadow-card: var(--shadow);
+  /* Phones below tab, tablets between tab and wide. */
+  --breakpoint-tab: 861px;
+  --breakpoint-wide: 1181px;
+}
+
+@custom-variant current (&[aria-current='page']);

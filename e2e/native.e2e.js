@@ -80,7 +80,7 @@ test('android app: nothing offers to install it, since it already is', async ({ 
   await page.goto('/');
   await page.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => Promise.resolve(); e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); });
   await page.getByRole('button', { name: 'Account' }).first().click();
-  await expect(page.getByRole('button', { name: 'Install app' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Install app' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'App' })).toHaveCount(0);
