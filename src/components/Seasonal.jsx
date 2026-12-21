@@ -66,6 +66,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   const [query, setQuery] = useState('');
   const [fresh, setFresh] = useState(false); // hide what is already listed or saved
   const [onlyMine, setOnlyMine] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [sort, setSort] = useState('popularity');
   const go = (next) => { setAt(next); setPages(1); setRefresh(0); setResult({ status: 'loading', shows: [] }); };
 
@@ -112,6 +113,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   const props = (show) => ({ show, mine: list.items[show.id], saved: !!ws.watchlist[show.id], onDetails, onAdd: (s, status) => onAdd(toItem(s), status), onLater });
   const watchlist = Object.values(ws.watchlist).sort((a, b) => b.at - a.at);
   const now = currentSeason();
+  const narrowed = fresh || onlyMine || Object.values(filters).some(Boolean);
   const filtered = q || fresh || onlyMine || Object.values(filters).some(Boolean);
   const days = view === 'schedule' ? airingDays(shown) : [];
   const stats = [
@@ -165,8 +167,9 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
           <div className="row">
             <input type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find in this season" aria-label="Find in this season" />
             <label>Sort{' '}<select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).filter(([v]) => v !== 'match' || taste.size).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</select></label>
+            <button aria-expanded={showFilters || narrowed} onClick={() => setShowFilters((v) => !v)}>Filters{narrowed ? ' (on)' : ''}</button>
           </div>
-          <div className="row">
+          {(showFilters || narrowed) && <div className="row panel filter-panel">
             {select('airing', 'Status', AIRING)}
             {select('format', 'Format', options(all.map((s) => s.format)).map((f) => [f, words(f)]))}
             {select('genre', 'Genre', options(all.flatMap((s) => s.genres)).map((g) => [g, g]))}
@@ -174,7 +177,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
             <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => { setFresh(e.target.checked); setOnlyMine(false); }} /> New to me</label>
             <label className="check"><input type="checkbox" checked={onlyMine} onChange={(e) => { setOnlyMine(e.target.checked); setFresh(false); }} /> Only my shows</label>
             {filtered && <button className="link" onClick={() => { setFilters(NONE); setQuery(''); setFresh(false); setOnlyMine(false); }}>Clear filters</button>}
-          </div>
+          </div>}
           {result.status === 'loading' && <p role="status">Loading the season…</p>}
           {result.status === 'error' && <p role="alert" className="warning">{result.error} <button onClick={() => setRefresh((r) => r + 1)}>Try again</button></p>}
           {result.status === 'ok' && !shown.length && <p className="panel">No shows match.</p>}

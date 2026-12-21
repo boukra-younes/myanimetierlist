@@ -72,7 +72,7 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
   );
 });
 
-export default function Library({ top, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, collections = [], onCollections, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
+export default function Library({ top, tools, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, collections = [], onCollections, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
@@ -236,7 +236,7 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
           setShowFilters((v) => !v);
         }}>Filters{active.length ? ` (${active.length})` : ''}</button>
       </div>
-      <div className="row">
+      <div className="row lib-controls">
         <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
         <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
         <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
@@ -271,6 +271,7 @@ export default function Library({ top, series, seriesBusy, bySeries, onBySeries,
         <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all</button>
         <button disabled={!shown.length} onClick={() => onDetails(shown[Math.floor(Math.random() * shown.length)].id)}>Surprise me</button>
         <button disabled={!shown.length} onClick={() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown))}>Export CSV</button>
+        {tools}
       </div>
       {bySeries && seriesBusy && <p className="muted" role="status">{seriesBusy}</p>}
       {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}

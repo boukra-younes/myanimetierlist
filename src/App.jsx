@@ -675,8 +675,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           </Suspense>
         ) : view === 'library' ? (
           <>
-            <div className="row">{undoRedo}</div>
-            <Library key={list.id} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+            <Library key={list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
               onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
           </>
         ) : (
@@ -692,13 +691,16 @@ function Editor({ auth, onLogout, onSignIn }) {
               </section>
             )}
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
-            <div className="row toolbar">
+            <div className="toolbar">
+              <div className="tool-status">
+                <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
+                <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
+                {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
+                {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
+                {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
+              </div>
+              <div className="row tool-actions">
               {undoRedo}
-              <span className="counts">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
-              <progress value={ranked} max={total || 1} aria-label="Share of anime ranked" />
-              {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
-              {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
-              {mal.error && <span className="warn-text" role="alert">{mal.error}</span>}
               {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
               <button onClick={() => {
                 const el = boardRef.current;
@@ -714,6 +716,7 @@ function Editor({ auth, onLogout, onSignIn }) {
               <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
               <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
               <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
+              </div>
             </div>
             <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
             {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}

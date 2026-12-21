@@ -1441,3 +1441,58 @@ dialog.share-image { width: min(720px, calc(100% - 24px)); }
 .yr-facts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .yr-facts li > .muted:first-child { min-width: 110px; }
 .d-section:empty { display: none; }
+
+/* Calmer pages: smaller cards so more fit on screen, toolbars in one tidy line, fewer gaps. */
+main { --gap: 14px; }
+
+/* Editor: counts on the left, actions on the right; on phones the actions scroll sideways in one line. */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 4px 0 12px; }
+.tool-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.toolbar .counts { margin: 0; }
+.tool-actions { flex-wrap: wrap; gap: 6px; margin: 0 0 0 auto; justify-content: flex-end; }
+.tool-actions > button, .tool-actions .segmented button { padding: 6px 12px; font-size: .85rem; min-height: 34px; }
+@media (max-width: 860px) {
+  .toolbar { gap: 6px; }
+  .tool-actions, .lib-controls, .status-tabs { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding: 2px 12px 4px; scrollbar-width: none; justify-content: flex-start; width: calc(100% + 24px); }
+  .tool-actions::-webkit-scrollbar, .lib-controls::-webkit-scrollbar, .status-tabs::-webkit-scrollbar { display: none; }
+  .tool-actions > *, .lib-controls > *, .status-tabs > * { flex: none; }
+  .tool-actions .segmented { order: 0; flex: none; display: inline-flex; }
+  .tool-actions .segmented button { flex: none; }
+  .lib-controls select { max-width: 170px; }
+  /* The unranked tray keeps one row of cards; it scrolls inside, so the tiers stay in view. */
+  .editor .pool:not(.tall) .zone { max-height: calc(var(--card) * 1.42 + 12px); }
+}
+
+/* Library: more posters per row, and a shorter card under each. */
+.library.grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.library.grid .info { justify-content: flex-start; }
+.library.grid .info { padding: 8px; gap: 4px; }
+.library.grid .name { font-size: .85rem; }
+.library.grid .meta { font-size: .72rem; }
+.library .summary { gap: 6px; }
+.library .summary button, .row.summary button { padding: 5px 12px; font-size: .82rem; min-height: 32px; }
+@media (max-width: 860px) {
+  .library.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .library.grid .meta { display: none; }
+  .library.grid .controls { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .library.grid .controls select, .library.grid .controls button { font-size: .72rem; padding: 3px 4px; min-height: 28px; }
+  .library .entry { border-radius: 12px; }
+  .library .pick { transform: scale(.85); transform-origin: top left; }
+}
+
+/* Statistics: cards fill the gaps left by shorter ones. */
+.stat-grid { grid-auto-flow: row dense; }
+
+/* Seasonal and recommendation posters: three across on phones. */
+.rec-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
+@media (max-width: 860px) {
+  .rec-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .rec-grid .rec-body, .rec-grid li > div { padding: 6px; }
+  .rec-grid h3, .rec-grid strong { font-size: .8rem; }
+  .rec-grid .muted, .rec-grid p { font-size: .7rem; }
+  .rec-grid button, .rec-grid select { font-size: .72rem; padding: 4px 6px; min-height: 28px; }
+  .season-stats { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; }
+  .season-stats > div { padding: 8px !important; }
+  .season-stats dd { font-size: 1.2rem !important; }
+  .season-stats dt { font-size: .65rem !important; }
+}
