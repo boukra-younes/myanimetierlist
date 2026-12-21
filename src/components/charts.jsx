@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter as RScatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 
 export const percent = (n, total) => (total ? `${Math.round((n / total) * 100)}%` : '0%');
 
@@ -33,26 +34,28 @@ export function FoldedBars({ rows, shown = 10, ...rest }) {
   );
 }
 
+// Charts drawn with Recharts. Each chart is one labelled image for screen readers; anything you can click in it
+// (a status, a score, a year) also has a real button, so the keyboard reaches it too.
+const STATUS_COLOR = (key) => `var(--st-${key})`;
+const AXIS = { fontSize: 11, fill: 'var(--muted)' };
+const TIP = { contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, color: 'var(--text)', fontSize: 13 }, itemStyle: { color: 'var(--text)' }, labelStyle: { color: 'var(--muted)' }, cursor: { fill: 'color-mix(in srgb, var(--accent) 12%, transparent)' } };
+
 export function Donut({ statuses, total, drill }) {
-  const R = 40, C = 2 * Math.PI * R;
   const present = statuses.filter((s) => s.count);
-  let offset = 0;
   return (
     <div className="donut">
-      <svg viewBox="0 0 100 100" role="img" aria-label={present.map((s) => `${STATUS_LABELS[s.key]} ${s.count}`).join(', ')}>
-        {present.map((s) => {
-          const length = (s.count / total) * C;
-          const gap = present.length > 1 ? 1.2 : 0;
-          const arc = (
-            <circle key={s.key} r={R} cx="50" cy="50" fill="none" strokeWidth="14" className={`st-${s.key}`}
-              strokeDasharray={`${Math.max(0.5, length - gap)} ${C}`} strokeDashoffset={-offset} transform="rotate(-90 50 50)">
-              <title>{`${STATUS_LABELS[s.key]}: ${s.count} (${percent(s.count, total)})`}</title>
-            </circle>
-          );
-          offset += length;
-          return arc;
-        })}
-      </svg>
+      <div className="size-[150px] flex-none" role="img" aria-label={present.map((s) => `${STATUS_LABELS[s.key]} ${s.count}`).join(', ')}>
+        <ResponsiveContainer>
+          <PieChart>
+            <Pie data={present} dataKey="count" nameKey="key" innerRadius="66%" outerRadius="100%" startAngle={90} endAngle={-270}
+              paddingAngle={present.length > 1 ? 1.5 : 0} stroke="none" isAnimationActive={false}
+              onClick={drill ? (slice) => drill({ status: slice.key }) : undefined} className={drill ? 'cursor-pointer' : ''}>
+              {present.map((s) => <Cell key={s.key} fill={STATUS_COLOR(s.key)} />)}
+            </Pie>
+            <Tooltip {...TIP} formatter={(value, key) => [`${value} (${percent(value, total)})`, STATUS_LABELS[key]]} />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
       <ul className="plain">
         {statuses.map((s) => (
           <li key={s.key}>
@@ -67,19 +70,24 @@ export function Donut({ statuses, total, drill }) {
 }
 
 export function Histogram({ data, drill }) {
-  const max = Math.max(1, ...data.map((d) => d.count));
   return (
-    <ol className="histogram">
-      {data.map((d) => (
-        <li key={d.key}>
-          <button disabled={!drill || !d.count} onClick={() => drill({ score: `=${d.key}` })} aria-label={`Score ${d.key}: ${d.count} anime`} title={`Score ${d.key}: ${d.count} anime`}>
-            <span>{d.count}</span>
-            <i style={{ height: `${(d.count / max) * 100}px` }} />
-            <b>{d.key}</b>
-          </button>
-        </li>
-      ))}
-    </ol>
+    <div>
+      <div className="h-[150px]" role="img" aria-label={`Scores: ${data.map((d) => `${d.key}: ${d.count}`).join(', ')}`}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 16, right: 4, left: 4, bottom: 0 }}>
+            <XAxis dataKey="key" tick={AXIS} axisLine={false} tickLine={false} />
+            <Tooltip {...TIP} formatter={(value) => [`${value} anime`, 'Shows']} labelFormatter={(key) => `Score ${key}`} />
+            <Bar dataKey="count" fill="var(--accent)" radius={[6, 6, 0, 0]} isAnimationActive={false} label={{ position: 'top', fontSize: 11, fill: 'var(--muted)' }}
+              onClick={drill ? (d) => d.count && drill({ score: `=${d.key}` }) : undefined} className={drill ? 'cursor-pointer' : ''} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {drill && (
+        <div className="sr-only">
+          {data.map((d) => <button key={d.key} disabled={!d.count} onClick={() => drill({ score: `=${d.key}` })}>{`Score ${d.key}: ${d.count} anime`}</button>)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -88,22 +96,23 @@ export function Histogram({ data, drill }) {
  * Labels are thinned to about `labels` of them so they never run into each other.
  */
 export function Columns({ data, labels = 12, height = 110, onPick, label, unit = '' }) {
-  const max = Math.max(1, ...data.map((d) => d.value));
   const every = Math.max(1, Math.ceil(data.length / labels));
+  const tipOf = (d) => d.tip ?? `${d.label}: ${d.value}${unit}`;
   return (
-    <ol className="ss-columns" style={{ '--h': `${height}px` }} aria-label={label}>
-      {data.map((d, i) => {
-        const Tag = onPick && d.value ? 'button' : 'div';
-        return (
-          <li key={d.key}>
-            <Tag className="ss-col" {...(onPick && d.value ? { onClick: () => onPick(d.key) } : {})} title={d.tip ?? `${d.label}: ${d.value}${unit}`} aria-label={d.tip ?? `${d.label}: ${d.value}${unit}`}>
-              <i style={{ height: `${d.value ? Math.max(3, (d.value / max) * height) : 0}px` }} />
-              <b aria-hidden="true">{i % every === 0 ? d.label : ''}</b>
-            </Tag>
-          </li>
-        );
-      })}
-    </ol>
+    <div>
+      <div style={{ height: height + 26 }} role="img" aria-label={label}>
+        <ResponsiveContainer>
+          <BarChart data={data} margin={{ top: 4, right: 2, left: 2, bottom: 0 }} barCategoryGap="18%">
+            <XAxis dataKey="label" tick={AXIS} axisLine={false} tickLine={false} interval={every - 1} />
+            <Tooltip {...TIP} content={({ active, payload }) => (active && payload?.[0]
+              ? <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] text-fg shadow-card">{tipOf(payload[0].payload)}</div> : null)} />
+            <Bar dataKey="value" fill="var(--accent)" radius={[4, 4, 0, 0]} minPointSize={(v) => (v ? 3 : 0)} isAnimationActive={false}
+              onClick={onPick ? (d) => d.value && onPick(d.key) : undefined} className={onPick ? 'cursor-pointer' : ''} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      {onPick && <div className="sr-only">{data.filter((d) => d.value).map((d) => <button key={d.key} onClick={() => onPick(d.key)}>{tipOf(d)}</button>)}</div>}
+    </div>
   );
 }
 
@@ -165,28 +174,28 @@ export function Heatmap({ weeks }) {
 
 /** Your score against the crowd's, one dot per show; dots on the diagonal are shows you rate like everyone else. */
 export function Scatter({ pairs, onPick }) {
-  const S = 220, P = 26;
-  const at = (v) => P + (v / 10) * (S - P - 8);
-  const y = (v) => S - P - (v / 10) * (S - P - 22);
+  const points = pairs.map((p) => ({ x: p.crowd, y: p.item.score, id: p.item.id, title: p.item.title }));
+  const ticks = [0, 2, 4, 6, 8, 10];
   return (
-    <svg className="ss-scatter" viewBox={`0 0 ${S} ${S}`} role="img" aria-label="Your score against the AniList score, one dot per show">
-      {[0, 2, 4, 6, 8, 10].map((v) => (
-        <g key={v}>
-          <line x1={at(0)} x2={at(10)} y1={y(v)} y2={y(v)} className="ss-grid" />
-          <text x={P - 6} y={y(v) + 3} textAnchor="end" className="ss-axis">{v}</text>
-          <text x={at(v)} y={S - P + 12} textAnchor="middle" className="ss-axis">{v}</text>
-        </g>
-      ))}
-      <line x1={at(0)} y1={y(0)} x2={at(10)} y2={y(10)} className="ss-diagonal" />
-      <text x={at(10)} y={S - 2} textAnchor="end" className="ss-axis">AniList score</text>
-      <text x="2" y="9" className="ss-axis">Your score</text>
-      {pairs.map((p) => (
-        <circle key={p.item.id} cx={at(p.crowd)} cy={y(p.item.score)} r="3.6" className="ss-dot" tabIndex={onPick ? 0 : undefined}
-          onClick={onPick ? () => onPick(p.item.id) : undefined} onKeyDown={onPick ? (e) => e.key === 'Enter' && onPick(p.item.id) : undefined}>
-          <title>{`${p.item.title}: you ${p.item.score}, AniList ${p.crowd.toFixed(1)}`}</title>
-        </circle>
-      ))}
-    </svg>
+    <div>
+      <div className="ss-scatter aspect-square max-w-[320px]" role="img" aria-label="Your score against the AniList score, one dot per show">
+        <ResponsiveContainer>
+          <ScatterChart margin={{ top: 8, right: 10, bottom: 18, left: -6 }}>
+            <CartesianGrid stroke="var(--line)" vertical={false} />
+            <XAxis type="number" dataKey="x" domain={[0, 10]} ticks={ticks} tick={AXIS} axisLine={false} tickLine={false}
+              label={{ value: 'AniList score', position: 'insideBottomRight', offset: -12, ...AXIS }} />
+            <YAxis type="number" dataKey="y" domain={[0, 10]} ticks={ticks} tick={AXIS} axisLine={false} tickLine={false}
+              label={{ value: 'Your score', angle: -90, position: 'insideLeft', offset: 18, ...AXIS }} />
+            <ReferenceLine segment={[{ x: 0, y: 0 }, { x: 10, y: 10 }]} stroke="var(--muted)" strokeDasharray="4 4" />
+            <Tooltip {...TIP} content={({ active, payload }) => (active && payload?.[0]
+              ? <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] text-fg shadow-card">{`${payload[0].payload.title}: you ${payload[0].payload.y}, AniList ${payload[0].payload.x.toFixed(1)}`}</div> : null)} />
+            <RScatter data={points} fill="var(--accent)" fillOpacity={0.75} isAnimationActive={false}
+              onClick={onPick ? (p) => onPick(p.id) : undefined} className={onPick ? 'cursor-pointer' : ''} />
+          </ScatterChart>
+        </ResponsiveContainer>
+      </div>
+      {onPick && <div className="sr-only">{points.map((p) => <button key={p.id} onClick={() => onPick(p.id)}>{`${p.title}: you ${p.y}, AniList ${p.x.toFixed(1)}`}</button>)}</div>}
+    </div>
   );
 }
 

@@ -228,10 +228,13 @@ test('library: quick ranking, shift-select, filters, rows and CSV', async ({ pag
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await expect(page.locator('.library .entry').filter({ hasText: 'Show 99' }).first()).toBeAttached();
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator('.library .entry').first()).toBeInViewport();
+  await expect(page.locator('.library .entry').filter({ hasText: 'Show 99' })).toHaveCount(0);
 
-  const first = page.locator('.library .entry').first();
-  await first.getByRole('combobox', { name: /^Tier of/ }).selectOption({ label: 'F' });
-  await expect(first.getByRole('combobox', { name: /^Tier of/ }).locator('option:checked')).toHaveText('F');
+  const name = (await page.locator('.library .entry').first().getByRole('combobox', { name: /^Tier of/ }).getAttribute('aria-label'));
+  const first = page.getByRole('combobox', { name, exact: true });
+  await first.selectOption({ label: 'F' });
+  await expect(first.locator('option:checked')).toHaveText('F');
 
   await page.locator('.library .pick').nth(0).click();
   await page.locator('.library .pick').nth(3).click({ modifiers: ['Shift'] });
