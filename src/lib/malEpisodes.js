@@ -57,10 +57,12 @@ export function build(series, read, pending) {
 }
 
 /** The series of one show, from this app's server: { malId, entries: [MAL ids in order], anilist: { id: score out of 100 } }. */
-const getSeries = (id) => cached(`series1:${id}`, WEEK, async () => {
-  const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}`);
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
-  return res.json();
+// An answer without a season list (an older server answer still cached on the way) counts as the show alone.
+const getSeries = (id) => cached(`series2:${id}`, (v) => (v?.guessed ? 3600 * 1000 : WEEK), async () => {
+  const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}&v=2`);
+  const body = res.ok ? await res.json().catch(() => ({})) : {};
+  const listed = Array.isArray(body.entries) && body.entries.includes(Number(id));
+  return { malId: Number(id), entries: listed ? body.entries : [Number(id)], ...(!listed && { guessed: true }), anilist: body.anilist && typeof body.anilist === 'object' ? body.anilist : {} };
 });
 
 /**

@@ -126,3 +126,18 @@ describe('MyAnimeList episode scores', () => {
     } finally { globalThis.fetch = real; }
   }, 20000);
 });
+
+describe('MyAnimeList episode scores with an old server answer', () => {
+  it('reads the show alone when the answer has no season list', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      if (url.startsWith('/api/episodes')) return ok({ found: false });
+      if (/anime\/\d+$/.test(url)) return ok({ data: { title: 'Alone', score: 7 } });
+      return ok({ data: [{ mal_id: 1, title: 'Pilot', score: 3 }], pagination: { has_next_page: false } });
+    };
+    try {
+      const done = await getEpisodeRatings(77);
+      expect(done.episodes).toEqual([[1, 1, 6, 0, 'Pilot', 77]]);
+    } finally { globalThis.fetch = real; }
+  }, 20000);
+});
