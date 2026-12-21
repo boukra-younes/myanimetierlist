@@ -98,6 +98,41 @@ export async function kitsuStep(malId, state, fetchImpl, until, pages = 4) {
   return { titles, state: next };
 }
 
+/** Episode counts of MyAnimeList entries from AniList (an airing show counts what has aired): Map of MAL id -> count. */
+export async function episodeCounts(malIds, fetchImpl) {
+  const out = new Map();
+  for (let i = 0; i < malIds.length; i += 50) {
+    try {
+      const res = await fetchImpl('https://graphql.anilist.co', {
+        method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format episodes nextAiringEpisode{episode}}}}', variables: { ids: malIds.slice(i, i + 50) } }),
+        signal: AbortSignal.timeout(4000),
+      });
+      if (!res.ok) continue;
+      for (const m of (await res.json())?.data?.Page?.media ?? []) {
+        const n = m.nextAiringEpisode?.episode ? m.nextAiringEpisode.episode - 1 : m.episodes;
+        if (m.idMal && m.format !== 'MOVIE' && Number.isInteger(n) && n > 0) out.set(m.idMal, n);
+      }
+    } catch { /* fewer counts: those seasons show what IMDb has */ }
+  }
+  return out;
+}
+
+/**
+ * IMDb misses episodes, and whole seasons, of many anime. Every season gets as many episodes as its MyAnimeList entries have
+ * (`entries`: [{ mal_id, season }], `counts`: MAL id -> episodes); the ones IMDb lacks come with no rating.
+ */
+export function fillSeasons(rows, entries, counts) {
+  const have = new Set(rows.map((r) => `${r.season}:${r.episode}`));
+  const total = new Map();
+  for (const e of entries) if (e.season > 0 && counts.has(e.mal_id)) total.set(e.season, (total.get(e.season) ?? 0) + counts.get(e.mal_id));
+  const out = [...rows];
+  for (const [season, n] of total) {
+    for (let ep = 1; ep <= Math.min(n, 3000); ep++) if (!have.has(`${season}:${ep}`)) out.push({ season, episode: ep, rating: null, votes: 0, title: null, imdb: null });
+  }
+  return out.sort((a, b) => a.season - b.season || a.episode - b.episode);
+}
+
 export async function episodes(request, env, fetchImpl = fetch) {
   const id = new URL(request.url).searchParams.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
@@ -125,7 +160,7 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const until = Date.now() + 6500;
     const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
     try {
-      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=12`);
+      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=40`);
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
     const seasoned = entries.filter((e) => e.season != null).sort((a, b) => a.season - b.season || a.mal_id - b.mal_id);
@@ -201,10 +236,13 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const seasonsOf = new Map();
     for (const [k, title] of named) { const season = k.split(':')[0]; if (!seasonsOf.has(title)) seasonsOf.set(title, new Set()); seasonsOf.get(title).add(season); }
     const nameOf = (r) => { const t = named.get(`${r.season}:${r.episode}`); return t && seasonsOf.get(t).size === 1 ? t : r.title; };
+    // Every season as long as MyAnimeList says it is, and the seasons IMDb does not have.
+    const counts = await episodeCounts(seasoned.map((e) => e.mal_id), fetchImpl);
+    const full = fillSeasons(rows, seasoned, counts);
     return json({
       found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
       // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
-      episodes: rows.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, nameOf(r), r.imdb]),
+      episodes: full.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, nameOf(r), r.imdb]),
       // More English names are still being read: ask again soon.
       ...(partial && { partial: true }),
     }, 200, partial ? {} : cache);

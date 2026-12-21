@@ -258,3 +258,18 @@ describe('repeated names', () => {
     expect(body.episodes.map((e) => e[4])).toEqual(['IMDb 1.1', 'Beast Titan']);
   });
 });
+
+describe('seasons as long as MyAnimeList says', () => {
+  it('adds the episodes and seasons IMDb lacks, without a rating', async () => {
+    const { fillSeasons } = await import('../server/episodes.js');
+    const rows = [{ season: 1, episode: 1, rating: 8 }, { season: 1, episode: 3, rating: 9 }, { season: 2, episode: 1, rating: 7 }];
+    const got = fillSeasons(rows, [{ mal_id: 1, season: 1 }, { mal_id: 2, season: 2 }, { mal_id: 3, season: 2 }, { mal_id: 4, season: 3 }, { mal_id: 5, season: 0 }], new Map([[1, 3], [2, 2], [3, 1], [4, 2], [5, 9]]));
+    expect(got.map((r) => `${r.season}:${r.episode}:${r.rating ?? '-'}`)).toEqual(['1:1:8', '1:2:-', '1:3:9', '2:1:7', '2:2:-', '2:3:-', '3:1:-', '3:2:-']);
+  });
+  it('counts aired episodes of an airing show and leaves films out', async () => {
+    const { episodeCounts } = await import('../server/episodes.js');
+    const reply = { data: { Page: { media: [{ idMal: 1, format: 'TV', episodes: 24, nextAiringEpisode: { episode: 6 } }, { idMal: 2, format: 'MOVIE', episodes: 1 }, { idMal: 3, format: 'TV', episodes: 12 }] } } };
+    const got = await episodeCounts([1, 2, 3], async () => new Response(JSON.stringify(reply), { status: 200 }));
+    expect([...got]).toEqual([[1, 5], [3, 12]]);
+  });
+});
