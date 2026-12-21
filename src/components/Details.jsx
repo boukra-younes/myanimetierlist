@@ -121,16 +121,16 @@ export default function Details({ list, id: startId, watchlist, collections = []
             <p className="m-0 font-display text-[clamp(1.6rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-.01em]" aria-hidden="true">{title}</p>
             {binge && (
               <div className="flex flex-wrap gap-2 mt-1 mb-0.5" role="group" aria-label="Binge time">
-                <span className="binge" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
+                <span className="binge inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-raised" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
                   <Icon name="sofa" /> {formatBinge(binge.minutes)}{binge.partial && <small> so far</small>}
                 </span>
                 {optional?.items.length > 0 && (
-                  <span className="binge plus" aria-label={`Binge time with ${optional.items.length} optional: ${formatBinge(binge.minutes + optional.minutes)}`}
+                  <span className="binge plus inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-[color-mix(in_srgb,var(--brand)_12%,var(--raised))]" aria-label={`Binge time with ${optional.items.length} optional: ${formatBinge(binge.minutes + optional.minutes)}`}
                     title={`With what you saved in Plan to Watch: ${optional.items.map(({ show, binge: b }) => `${show.title} (${words(show.format)}, ${b.episodes} ${b.episodes === 1 ? 'episode' : 'episodes'} × ${b.perEpisode} min)`).join('; ')}${optional.unknown.length ? `. Length unknown, not counted: ${optional.unknown.map((s) => s.title).join(', ')}` : ''}`}>
                     <Icon name="sofa" /> {formatBinge(binge.minutes + optional.minutes)} <small>with {optional.items.length} optional</small>
                   </span>
                 )}
-                {left > 0 && <span className="binge left" title={`Episode ${progress} of ${binge.episodes} watched`}>{formatBinge(left)} left</span>}
+                {left > 0 && <span className="binge left inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-semibold pl-3 bg-transparent border border-line" title={`Episode ${progress} of ${binge.episodes} watched`}>{formatBinge(left)} left</span>}
               </div>
             )}
             {data?.altTitles?.length > 0 && <p className="m-0 text-muted text-[.92rem]">{data.altTitles.slice(0, 3).join(' · ')}</p>}

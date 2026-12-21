@@ -215,36 +215,8 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 /* ---- milestones ---- */
 
 /* ---- IMDb episode ratings ---- */
-.ep-ratings { position: relative; margin: 18px 0; }
-.ep-head { justify-content: space-between; align-items: center; }
-.ep-head h3 { margin: 0; }
-.ep-head h3 .muted { font-weight: 500; font-size: .85rem; margin-left: 6px; }
-.ep-note { font-size: .85rem; margin: 6px 0 0; }
-.ep-scroll { overflow: auto; max-height: 460px; margin-top: 10px; border-radius: 10px; }
-.ep-grid { border-collapse: separate; border-spacing: 2px; }
-.ep-grid th { font-size: .72rem; color: var(--muted); font-weight: 600; padding: 2px 4px; position: sticky; background: var(--surface); }
-.ep-grid thead th { top: 0; z-index: 2; }
-.ep-grid tbody th { left: 0; z-index: 1; text-align: right; }
-.ep-grid thead th.mine { color: var(--accent); }
-.ep-grid td { padding: 0; }
-.ep { width: 44px; height: 28px; border-radius: 4px; display: grid; place-items: center; font-size: .76rem; font-weight: 600; font-variant-numeric: tabular-nums; cursor: default; }
-.ep.masked, .ep-key .masked-key { background: repeating-linear-gradient(135deg, var(--raised) 0 4px, var(--line) 4px 8px); }
-.ep.unrated { background: var(--raised); color: var(--muted); }
-.ep.here { outline: 2px solid var(--accent); outline-offset: 1px; }
-.ep-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); margin-top: 10px; }
-.ep-key span { width: 24px; height: 12px; border-radius: 3px; display: inline-block; }
-.ep-key .scale { width: 140px; }
-.ep-credit { font-size: .75rem; margin-top: 8px; }
-.ep-tip { position: absolute; pointer-events: none; z-index: 5; background: var(--brand); color: var(--on-brand); padding: 6px 10px; border-radius: 8px; font-size: .8rem; max-width: 260px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* Long series: seasons as rows of small cells. */
-.ep-flow { display: grid; gap: 14px; }
-.ep-flow h4 { margin: 0 0 6px; font-size: .85rem; position: sticky; left: 0; }
-.ep-flow h4.mine { color: var(--accent); }
-.ep-flow h4 .muted { font-weight: 500; margin-left: 6px; }
-.ep-cells { display: flex; flex-wrap: wrap; gap: 2px; }
-.ep-flow .ep { width: 36px; height: 26px; font-size: .7rem; }
 
 /* Tracking one show from its details. */
 
@@ -266,10 +238,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 /* sequels review */
 
 /* binge time next to the name */
-.binge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .9rem; border-radius: var(--pill); padding: 4px 12px 4px 9px; background: var(--raised); color: inherit; cursor: help; }
-.binge small { font-weight: 500; opacity: .75; }
-.binge.plus { background: color-mix(in srgb, var(--brand) 12%, var(--raised)); }
-.binge.left { background: transparent; border: 1px solid var(--line); font-weight: 600; padding-left: 12px; }
 
 /* Statistics */
 i.st-completed, i.st-watching, i.st-on_hold, i.st-dropped, i.st-plan_to_watch { display: inline-block; }
