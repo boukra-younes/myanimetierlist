@@ -28,12 +28,13 @@ function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
   const ahead = nextMilestone(episodes, progress);
   const share = episodes ? Math.min(100, (progress / episodes) * 100) : 0;
   return (
-    <article className="watch flex-[0_0_min(300px,82vw)] snap-start grid grid-cols-[66px_minmax(0,1fr)] gap-3 p-2.5 border border-line rounded-[14px] bg-surface" aria-label={item.title}>
-      <button className="relative w-[66px] aspect-[225/320] p-0 overflow-hidden rounded-lg border-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
+    <article className="watch flex-[0_0_min(300px,82vw)] snap-start grid grid-cols-[66px_minmax(0,1fr)] gap-3 max-tab:gap-y-1 p-2.5 border border-line rounded-[14px] bg-surface" aria-label={item.title}>
+      <button className="relative w-[66px] aspect-[225/320] max-tab:row-span-4 max-tab:self-start p-0 overflow-hidden rounded-lg border-0 [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover" onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`}>
         <Cover item={item} />
         {parts > 1 && <span className="parts-count absolute top-1 left-1 inline-flex items-center gap-[3px] text-[.65rem] font-semibold bg-brand text-on-brand rounded-full px-1.5 [&_svg]:size-[.8em]" title={`${parts} parts on your list`}><Icon name="cards" /> {parts}</span>}
       </button>
-      <div className="grid gap-1 min-w-0 content-start">
+      {/* On phones the text sits beside the cover and the buttons get a full-width row underneath. */}
+      <div className="grid gap-1 min-w-0 content-start max-tab:contents max-tab:[&>*:not(.row)]:col-start-2">
         <strong className="overflow-hidden text-ellipsis whitespace-nowrap" title={item.title}>{item.title}</strong>
         <span className="muted text-[.85rem]">Episode {progress}{episodes ? ` of ${episodes}` : ''}{next ? (caughtUp ? ' · caught up' : ' · airing') : ''}</span>
         {episodes > 0 && (
@@ -48,7 +49,7 @@ function WatchCard({ item, airing, parts, onEdit, onDetails, onFinished }) {
           {ahead && !done && <span className="chip">{ahead.label === 'Finale' ? 'Finale' : ahead.label} in {ahead.at - progress}</span>}
           {caughtUp && next && <span className="chip"><Icon name="seasonal" /> Episode {next.episode} {inDays(next.at)}</span>}
         </div>
-        <div className="row mt-1">
+        <div className="row mt-1 max-tab:col-span-full max-tab:mt-2 max-tab:mb-0 max-tab:flex-nowrap max-tab:[&>button]:flex-1 max-tab:[&>button]:min-w-0">
           {onEdit && (
             <button className="primary" disabled={caughtUp || done} title={caughtUp ? 'The next episode has not aired yet' : undefined}
               onClick={() => { onEdit(item.id, { progress: progress + 1 }); if (episodes && progress + 1 >= episodes) onFinished(item); }}>
