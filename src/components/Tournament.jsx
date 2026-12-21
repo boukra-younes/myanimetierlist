@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MINI, VERSUS } from '../lib/ui.js';
+import { HALL, MINI, VERSUS } from '../lib/ui.js';
 import { getSeriesRecords } from '../lib/anilist.js';
 import { replay } from '../lib/bracket.js';
 import { buildSeries, byItem, collect } from '../lib/series.js';
@@ -61,7 +61,7 @@ function Hall() {
   return (
     <section className="panel [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:text-[1.15rem] [&_h2]:mt-0 [&_h2_svg]:size-5 [&_h2_svg]:text-accent" aria-labelledby="hall-title">
       <h2 id="hall-title"><Icon name="trophy" /> Hall of champions</h2>
-      <ol className="plain [&_li]:flex [&_li]:items-center [&_li]:gap-3 [&_li]:py-1.5 [&_li]:border-b [&_li]:border-line [&_li>span:last-child]:grid [&_li>span:last-child]:min-w-0 [&_.muted]:text-[.8rem]">
+      <ol className={`plain ${HALL}`}>
         {all.map((c) => (
           <li key={c.at}>
             <span className={MINI}><Cover item={c} /></span>

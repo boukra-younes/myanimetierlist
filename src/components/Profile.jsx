@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MINI } from '../lib/ui.js';
+import { BAR_ROWS, HALL, MINI, STRIP } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { readCollections, totalIn } from '../lib/collections.js';
 import { currentStreak } from '../lib/games.js';
@@ -29,9 +29,11 @@ const ago = (t, now = Date.now()) => {
   return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: days > 330 ? 'numeric' : undefined });
 };
 
+const BADGES = 'list-none m-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 [&_li]:flex [&_li]:flex-col [&_li]:gap-1 [&_li]:m-0 [&_progress]:w-full [&_progress]:transition-none';
+
 function Section({ id, title, note, children }) {
   return (
-    <section id={id} className="p-section" aria-labelledby={`${id}-h`}>
+    <section id={id} className="p-section scroll-mt-[84px] [&_h3]:text-[1rem] [&_h3]:mt-4 [&_h3]:mb-2 [&_h3_.muted]:font-normal [&_h3_.muted]:text-[.82rem]" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>{title} {note && <span className="muted">{note}</span>}</h2>
       {children}
     </section>
@@ -40,7 +42,7 @@ function Section({ id, title, note, children }) {
 
 function Posters({ items, onDetails }) {
   return (
-    <ul className="posters">
+    <ul className="list-none m-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-2.5 [&_li]:m-0 [&_button]:block [&_button]:w-full [&_button]:aspect-[225/320] [&_button]:p-0 [&_button]:rounded-xl [&_button]:overflow-hidden [&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover">
       {items.map((item) => (
         <li key={item.id}>
           <button onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
@@ -72,10 +74,10 @@ function Goals({ list, notify }) {
   return (
     <>
       {rows.length > 0 && (
-        <ul className="goal-list">
+        <ul className="goal-list list-none mt-0 mb-2.5 p-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-3">
           {rows.map((g) => (
-            <li key={g.key} className={`panel goal ${g.state.replace(' ', '-')}`}>
-              <div className="goal-top"><strong>{g.label}</strong><span>{g.value} of {g.target}</span></div>
+            <li key={g.key} className={`panel goal flex flex-col gap-1.5 m-0 [&_progress]:w-full [&_progress]:h-2.5 [&_progress]:transition-none ${g.state.replace(' ', '-')} ${g.state === 'done' ? 'border-ok' : g.state === 'behind' ? '[&_small]:text-danger' : ''}`}>
+              <div className="flex justify-between gap-2"><strong>{g.label}</strong><span>{g.value} of {g.target}</span></div>
               <progress value={g.value} max={g.target} aria-label={g.label} />
               <small className="muted">
                 {wording[g.state]}{g.state !== 'done' && g.perWeek > 0 && ` · about ${g.perWeek} a week from now to make it`}
@@ -85,7 +87,7 @@ function Goals({ list, notify }) {
           ))}
         </ul>
       )}
-      <details className="panel goal-form" open={!rows.length}>
+      <details className="panel [&_summary]:cursor-pointer [&_summary]:font-semibold [&_form]:flex [&_form]:flex-wrap [&_form]:gap-3 [&_form]:items-end [&_form]:mt-2.5 [&_label]:flex [&_label]:flex-col [&_label]:gap-1 [&_label]:text-[.85rem] [&_input]:w-[150px] max-[600px]:[&_input]:w-full max-[600px]:[&_label]:flex-[1_1_100%]" open={!rows.length}>
         <summary>{rows.length ? 'Change my goals' : `Set goals for ${year}`}</summary>
         <form onSubmit={save}>
           {GOALS.map(([k, label]) => (
@@ -179,21 +181,21 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
     .map((r) => ({ key: String(r.key), label: dimension === 'decade' ? `${r.key}s` : String(r.key), value: r.count, text: `${r.count}${r.average ? ` · ${r.average.toFixed(1)}` : ''}`}));
 
   return (
-    <div className="profile">
-      <header className="panel profile-head">
+    <div className={`profile flex flex-col gap-[22px] ${BAR_ROWS} [&_section_h2_.muted]:font-normal [&_section_h2_.muted]:text-[.85rem] [&_.tool-grid]:items-start [&_.tool-grid]:mt-0 [&_.tiles_li>button]:flex [&_.tiles_li>button]:flex-col [&_.tiles_li>button]:items-[inherit] [&_.tiles_li>button]:w-full [&_.tiles_li>button]:p-0 [&_.tiles_li>button]:border-0 [&_.tiles_li>button]:bg-transparent [&_.tiles_li>button]:[text-align:inherit] [&_.tiles_li>button]:gap-0.5`}>
+      <header className="panel profile-head flex flex-wrap gap-[18px] items-center [&_.face]:size-24 [&_.face]:text-[2.4rem] [&>div:nth-of-type(1)]:mr-auto [&_p]:my-0.5">
         <Face user={user} />
         <div>
           <h1>{user?.name ?? 'Guest'}</h1>
           <p><span className="match">{lvl.title}</span> <span className="muted">{badge}</span></p>
           {lvl.next && (
-            <p className="level">
+            <p className="flex flex-col gap-0.5 max-w-[280px] [&_progress]:w-full [&_progress]:h-2 [&_progress]:transition-none">
               <progress value={Math.round(lvl.progress * 100)} max="100" aria-label={`Progress to ${lvl.next}`} />
               <small className="muted">{lvl.remaining} more {lvl.remaining === 1 ? 'show' : 'shows'} to {lvl.next}</small>
             </p>
           )}
           {since && <p className="muted">On MyAnimeList since {since} ({Math.max(0, new Date().getFullYear() - since)} years){mal.location && ` · ${mal.location}`}</p>}
           {user?.ani && (
-            <p className="muted p-ani">
+            <p className="muted flex items-center gap-2 [&_img]:size-6 [&_img]:rounded-full [&_img]:object-cover [&_img]:flex-none">
               {ani?.avatar?.large && <img src={ani.avatar.large} alt="" referrerPolicy="no-referrer" />}
               <span>
                 AniList: {user.ani.name}{aniSince ? ` · since ${aniSince}` : ''}
@@ -206,7 +208,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
           {user?.mal && <a href={`https://myanimelist.net/profile/${encodeURIComponent(user.mal.name)}`} target="_blank" rel="noreferrer">MyAnimeList profile <Icon name="external" /></a>}
           {user?.ani && <a href={`https://anilist.co/user/${encodeURIComponent(user.ani.name)}`} target="_blank" rel="noreferrer">AniList profile <Icon name="external" /></a>}
           {user && !user.mal && <button className="primary" onClick={() => linkSite('mal')}>Link MyAnimeList</button>}
-          {user && !user.ani && aniOk && <button className="primary p-link-ani" onClick={() => linkSite('ani')}>Link AniList</button>}
+          {user && !user.ani && aniOk && <button className="primary bg-[#02a9ff] text-white border-transparent" onClick={() => linkSite('ani')}>Link AniList</button>}
           {onSync && <button onClick={onSync}><Icon name="refresh" /> Sync now</button>}
           <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my summary</button>
           <button onClick={onShortcuts}>Keyboard shortcuts</button>
@@ -214,12 +216,12 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         </div>
       </header>
 
-      <div className="p-jump" role="group" aria-label="Jump to a section">
-        {SECTIONS.map(([id, label]) => <button key={id} className="chip" onClick={() => go(id)}>{label}</button>)}
+      <div className="flex flex-wrap gap-2 overflow-visible pb-1 -my-1 [scrollbar-width:thin]" role="group" aria-label="Jump to a section">
+        {SECTIONS.map(([id, label]) => <button key={id} className="chip whitespace-nowrap flex-none rounded-full px-3.5 py-[5px] text-[.85rem]" onClick={() => go(id)}>{label}</button>)}
       </div>
 
       <Section id="p-overview" title="At a glance">
-        <ul className="tiles p-tiles">
+        <ul className="tiles p-tiles [&_li]:px-4 [&_li]:py-3.5 [&_li]:gap-0.5 [&_small]:text-[.78rem] [&_small]:leading-[1.3] max-[600px]:grid-cols-2">
           {tile('Watch time', o.minutes ? duration(o.minutes) : '–', `${o.episodes} episodes${o.timeOf > o.timeKnown ? ` · ${o.timeKnown} of ${o.timeOf} shows with a known length` : ''}`, () => onGo('stats'))}
           {tile('Shows', o.shows, `${o.completed} completed · ${o.watching} watching${o.planned ? ` · ${o.planned} planned` : ''}`, () => onDrill({}))}
           {tile('Ranked', `${inTier.size} (${percent(inTier.size, items.length)})`, `${unranked} unranked`, () => onDrill({ ranked: 'yes' }))}
@@ -229,7 +231,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         </ul>
         {loaded.total > 0 && loaded.done < loaded.total && <p className="muted" role="status">Loading details: {loaded.done} of {loaded.total}. Watch time and taste fill in as they arrive.</p>}
         <h3>What next</h3>
-        <ul className="todo" aria-label="What next">
+        <ul className="list-none m-0 p-0 grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3 [&_li]:flex [&_li]:flex-col [&_li]:gap-1.5 [&_li]:m-0 [&_button]:mt-auto [&_button]:self-start" aria-label="What next">
           {todo.map(([head, about, action, run]) => (
             <li key={head} className="panel"><strong>{head}</strong><span className="muted">{about}</span><button onClick={run}>{action}</button></li>
           ))}
@@ -238,7 +240,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
 
       <Section id="p-watching" title="Watching now" note={watching.length ? `${watching.length} in progress` : undefined}>
         {watching.length ? (
-          <ul className="strip">
+          <ul className={`${STRIP} grid-flow-row grid-cols-[repeat(auto-fill,minmax(100px,1fr))] overflow-visible pointer-coarse:grid-flow-col pointer-coarse:auto-cols-[112px] pointer-coarse:grid-cols-none pointer-coarse:overflow-x-auto`}>
             {watching.map(({ item, progress, episodes, share: part }) => (
               <li key={item.id}>
                 <button onClick={() => onDetails(item.id)} aria-label={`Details of ${item.title}`} title={item.title}><Cover item={item} /></button>
@@ -257,7 +259,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
 
       <Section id="p-taste" title="Your taste" note="from your list and what is known about each show">
         {facts.length > 0 ? (
-          <ul className="facts">
+          <ul className="facts list-none mt-0 mb-3 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 [&_li]:m-0 [&_li]:px-3.5 [&_li]:py-3 [&_li]:flex [&_li]:flex-col [&_li]:gap-0.5 [&_li>button]:flex [&_li>button]:flex-col [&_li>button]:gap-0.5 [&_li>button]:w-full [&_li>button]:p-0 [&_li>button]:border-0 [&_li>button]:bg-transparent [&_li>button]:text-left [&_strong]:text-[1.15rem] [&_strong]:font-['Bricolage_Grotesque',sans-serif] [&_small]:text-[.78rem]">
             {facts.map((f) => (
               <li key={f.key} className="panel">
                 {f.filter ? <button onClick={() => onDrill(f.filter)}><span className="muted">{f.label}</span><strong>{f.value}</strong><small className="muted">{f.detail}</small></button>
@@ -287,7 +289,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
           {mal?.error && <p className="warning">{mal.error}</p>}
           {s && (
             <>
-              <ul className="tiles p-tiles">
+              <ul className="tiles p-tiles [&_li]:px-4 [&_li]:py-3.5 [&_li]:gap-0.5 [&_small]:text-[.78rem] [&_small]:leading-[1.3] max-[600px]:grid-cols-2">
                 {tile('Days watched', s.days)}{tile('Episodes', s.episodes, s.episodes !== o.episodes ? `${o.episodes} counted here` : undefined)}
                 {tile('Mean score', s.meanScore || '–', stats.average ? `${fixed(stats.average)} here` : undefined)}
                 {tile('Shows', s.items, `${items.length} here`)}{tile('Rewatched', s.rewatched)}
@@ -305,7 +307,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         {nextUp(all).length > 0 && (
           <>
             <h3>Closest to earning</h3>
-            <ul className="badges-grid next">
+            <ul className={BADGES}>
               {nextUp(all).map((a) => (
                 <li key={a.name} className="panel">
                   <strong><Icon name="starOutline" /> {a.name}</strong><span className="muted">{a.how}</span>
@@ -318,9 +320,9 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         {groups.map((g) => (
           <div key={g}>
             <h3>{g} <span className="muted">{all.filter((a) => a.group === g && a.earned).length} of {all.filter((a) => a.group === g).length}</span></h3>
-            <ul className="badges-grid">
+            <ul className={BADGES}>
               {all.filter((a) => a.group === g).map((a) => (
-                <li key={a.name} className={`panel${a.earned ? ' earned' : ''}`}>
+                <li key={a.name} className={`panel ${a.earned ? 'border-accent' : 'opacity-70'}`}>
                   <strong><Icon name={a.earned ? 'star' : 'starOutline'} /> {a.name}</strong>
                   <span className="muted">{a.how}</span>
                   <progress value={Math.min(a.have, a.need)} max={a.need} aria-label={`${a.name} progress`} />
@@ -334,7 +336,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
 
       <Section id="p-records" title="Play records">
         {records.daily + records.champions + records.blind + records.higherLower + records.episodes + records.guess > 0 ? (
-          <ul className="tiles p-tiles">
+          <ul className="tiles p-tiles [&_li]:px-4 [&_li]:py-3.5 [&_li]:gap-0.5 [&_small]:text-[.78rem] [&_small]:leading-[1.3] max-[600px]:grid-cols-2">
             {records.champions > 0 && tile('Tournaments won', records.champions)}
             {dailyNow > 0 && tile('Daily pick streak', `${dailyNow} ${dailyNow === 1 ? 'day' : 'days'}`, 'going now')}
             {records.daily > 0 && tile('Best daily streak', `${records.daily} days`)}
@@ -347,7 +349,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         {champs.length > 0 && (
           <>
             <h3>Hall of champions</h3>
-            <ol className="plain hall-list panel">
+            <ol className={`plain panel ${HALL}`}>
               {champs.slice(0, 6).map((c) => (
                 <li key={c.at}>
                   <span className={MINI}><Cover item={c} /></span>
@@ -362,7 +364,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
       <Section id="p-activity" title="Recent activity">
         {active.dated > 0 && <div className="panel"><Heatmap weeks={weeks} /></div>}
         {feed.length > 0 ? (
-          <ul className="feed panel">
+          <ul className="feed panel list-none px-4 py-1.5 [&_li]:grid [&_li]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] [&_li]:gap-3 [&_li]:items-baseline [&_li]:py-[7px] [&_li]:border-b [&_li]:border-line [&_li]:m-0 [&_li]:text-[.9rem] [&_li:last-child]:border-b-0 [&_li>:first-child]:text-left [&_li>:first-child]:truncate [&_time]:text-[.8rem] [&_time]:whitespace-nowrap max-[600px]:[&_li]:grid-cols-[minmax(0,1fr)_auto] max-[600px]:[&_li>:nth-child(2)]:row-start-2 max-[600px]:[&_li>:nth-child(2)]:col-span-full max-[600px]:[&_li>:nth-child(2)]:text-[.8rem]">
             {feed.map((e, n) => (
               <li key={`${e.id}${e.t}${n}`}>
                 <button className="link" onClick={() => onDetails(e.id)}>{e.title}</button>

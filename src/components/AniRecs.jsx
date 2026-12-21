@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { STRIP } from '../lib/ui.js';
 import { getSeedLinks } from '../lib/anilist.js';
 import { Cover } from './AnimeCard.jsx';
 
@@ -35,7 +36,7 @@ export default function AniRecs({ items, have, onDetails }) {
   if (state.status === 'error') return <p className="panel muted">AniList did not answer. Try again later.</p>;
   if (!state.rows.length) return <p className="panel muted">You already have everything AniList users recommend for your favourites.</p>;
   return (
-    <ul className="strip ani-recs">
+    <ul className={`${STRIP} grid-flow-row grid-cols-[repeat(auto-fill,minmax(112px,1fr))] overflow-visible`}>
       {state.rows.map(({ show, from }) => (
         <li key={show.id}>
           <button onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`} title={show.title}><Cover item={show} /></button>

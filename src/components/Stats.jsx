@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BAR_ROWS } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { useCards } from '../lib/useCards.js';
 import { MIN_RANKED, MIN_TIERS, collection, insights } from '../lib/stats.js';
@@ -513,7 +514,7 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
   const timeNote = o.timeOf > o.timeKnown ? `${o.episodes} episodes · ${o.timeKnown} of ${o.timeOf} shows have a known length` : `${o.episodes} episodes`;
 
   return (
-    <div className="ss [&_.segmented]:max-w-full [&_.segmented_button]:px-3 [&_.segmented_button]:py-[5px] [&_.segmented_button]:text-[.85rem] max-[600px]:[&_.segmented_button]:px-[9px] max-[600px]:[&_.segmented_button]:text-[.8rem] [&_.tiles_li]:gap-0.5 [&_.tiles_li]:px-4 [&_.tiles_li]:py-3.5 [&_.tiles_small]:text-[.78rem] [&_.tiles_small]:leading-[1.3] [&_.stat.wide]:col-span-full [&_.stat_h3]:text-[.95rem] [&_.stat_h3]:mt-3 [&_.stat_h3]:mb-1 [&_.stat>.muted]:mt-0 [&_.stat>.muted]:text-[.85rem]">
+    <div className={`ss ${BAR_ROWS} [&_.segmented]:max-w-full [&_.segmented_button]:px-3 [&_.segmented_button]:py-[5px] [&_.segmented_button]:text-[.85rem] max-[600px]:[&_.segmented_button]:px-[9px] max-[600px]:[&_.segmented_button]:text-[.8rem] [&_.tiles_li]:gap-0.5 [&_.tiles_li]:px-4 [&_.tiles_li]:py-3.5 [&_.tiles_small]:text-[.78rem] [&_.tiles_small]:leading-[1.3] [&_.stat.wide]:col-span-full [&_.stat_h3]:text-[.95rem] [&_.stat_h3]:mt-3 [&_.stat_h3]:mb-1 [&_.stat>.muted]:mt-0 [&_.stat>.muted]:text-[.85rem]`}>
       <header className="flex flex-wrap gap-3 items-start justify-between [&_h1]:mb-0 max-[600px]:[&_button]:w-full">
         <div>
           <h1>Statistics</h1>
