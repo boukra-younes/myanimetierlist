@@ -31,11 +31,11 @@ export default function Logins({ user, notify }) {
     else notify(res?.body?.error ?? 'Could not unlink. Try again.', true);
   };
   return (
-    <div className="logins">
+    <div className="grid gap-2 mt-2.5">
       {SITES.map(([kind, label]) => {
         const who = user[kind];
         return (
-          <div className="row login-row" key={kind}>
+          <div className="row login-row justify-between flex-wrap gap-2 py-2 px-2.5 border border-line rounded-[10px] [&>span:first-child]:min-w-0 [&>span:first-child]:[overflow-wrap:anywhere]" key={kind}>
             <span><strong>{label}</strong> <span className="muted">{who ? `· ${who.name}` : '· not linked'}</span></span>
             {who && user.main === kind && <span className="muted">Main login</span>}
             {who && user.main !== kind && <button onClick={() => setUnlinking(kind)}>Unlink</button>}

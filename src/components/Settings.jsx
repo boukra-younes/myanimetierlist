@@ -44,7 +44,7 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
   const toggle = (key, label) => <label><input type="checkbox" checked={settings[key]} onChange={(e) => setting({ [key]: e.target.checked })} /> {label}</label>;
 
   return (
-    <Dialog title="Settings" onClose={onClose} className="settings full">
+    <Dialog title="Settings" onClose={onClose} className="full w-[min(680px,calc(100vw-24px))] max-tab:w-full [&_section]:py-3.5 [&_section]:px-0 [&_section]:border-t [&_section]:border-line [&_.panel]:mt-2 [&_.panel]:mx-0 [&_.panel]:mb-0 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1.5 [&_label]:mt-0 [&_label]:mr-2.5 [&_label]:mb-1 [&_label]:ml-0 [&_label_input]:inline-block [&_label:not(.file)_input]:w-auto [&_label_input]:m-0">
       <section>
         <h3>Account</h3>
         <div className="row">

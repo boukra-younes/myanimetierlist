@@ -182,15 +182,8 @@ summary::marker { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { *, .dlg { animation: none !important; } }
 @media (max-width: 860px) { .dlg.full { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; } }
 /* Editor: compact toolbar, one-button tier options, unranked tray docked at the bottom. */
-.dlg.settings { width: min(680px, calc(100vw - 24px)); }
-.settings section { padding: 14px 0; border-top: 1px solid var(--line); }
-.settings .panel { margin: 8px 0 0; }
 @media (max-width: 860px) {
-  .dlg.settings.full { width: 100%; }
 }
-.settings .dialog-body label, .settings label { display: inline-flex; align-items: center; gap: 6px; margin: 0 10px 4px 0; }
-.settings .dialog-body label input, .settings label input { display: inline-block; width: auto; margin: 0; }
-.settings .dialog-body label.file input { position: absolute; width: 1px; }
 @media (max-width: 860px) {
 }
 /* Library: poster grid or rows, status tabs, floating bulk bar. */
@@ -227,16 +220,6 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .dialog-body .choices label { display: flex; gap: 8px; align-items: baseline; margin: 4px 0; }
 .dialog-body .choices label input { display: inline-block; width: auto; margin: 0; }
 /* Sign-in screen. */
-.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: radial-gradient(900px 500px at 50% -10%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%); }
-.login-card { width: min(100%, 460px); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 34px 28px; background: var(--surface); border: 1px solid var(--line); border-radius: 28px; box-shadow: var(--shadow); }
-.login-card h1 { margin: 0; font-size: clamp(1.4rem, 5vw, 1.9rem); }
-.login-logo { width: min(260px, 80%); height: auto; display: block; margin: 0 auto; }
-.login-tiers { display: flex; gap: 6px; }
-.login-tiers span { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; font-weight: 800; color: #17171a; }
-.login ul { list-style: none; margin: 0; padding: 0; text-align: left; display: grid; gap: 10px; }
-.login li { display: grid; margin: 0; } .login li span { color: var(--muted); font-size: .88rem; }
-.login-main { width: 100%; padding: 12px; font-size: 1rem; font-weight: 700; }
-.login-card p { margin: 0; font-size: .85rem; }
 /* Avatar menu and profile page. */
 .face { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--accent); color: var(--bg); font-weight: 800; }
 .face img { width: 100%; height: 100%; object-fit: cover; }
@@ -582,11 +565,6 @@ button, .file, .chip, .segmented button { transition: background var(--fast), bo
 .watching h2 .chip.fresh { margin-left: 10px; font-size: .78rem; vertical-align: middle; }
 
 /* Logging in with AniList, and the logins of an account */
-.login-ani { margin-top: 8px; background: #02a9ff; color: #fff; border-color: transparent; }
-.login-ani:hover { background: #0295e0; }
-.logins { display: grid; gap: 8px; margin-top: 10px; }
-.logins .login-row { justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
-.logins .login-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 /* Statistics, AniList style: ranking cards */
 .rank-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
