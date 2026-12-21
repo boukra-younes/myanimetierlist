@@ -91,7 +91,7 @@ export async function episodes(request, env, fetchImpl = fetch) {
     }
 
     // Read from Jikan what is missing or a week old: the asked show first, within a time limit.
-    const until = Date.now() + 6500;
+    const until = Date.now() + 25000;
     const order = [asked, ...ids.filter((m) => m !== asked)];
     let partial = false;
     let down = false;
