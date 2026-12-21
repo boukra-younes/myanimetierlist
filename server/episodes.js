@@ -34,7 +34,7 @@ export async function jikanStep(malId, state, fetchImpl, until) {
       episodes.push({ episode: e.mal_id, title: title || null, score: typeof e.score === 'number' && e.score > 0 ? e.score : null });
     }
     if (body?.pagination?.has_next_page) next.next_page += 1; else next.done = true;
-  } catch { return { episodes, state: next, failed: true }; }
+  } catch (e) { return { episodes, state: next, failed: true, reason: String(e?.message ?? e).slice(0, 120) }; }
   return { episodes, state: next };
 }
 
@@ -95,13 +95,14 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const order = [asked, ...ids.filter((m) => m !== asked)];
     let partial = false;
     let down = false;
+    let reason = null;
     for (const malId of order) {
       let state = states.get(malId);
       if (state?.done && Date.now() - Date.parse(state.updated_at) < WEEK) continue;
       if (state?.done) state = { ...state, next_page: 1, done: false }; // a week old: read it again
       for (let step = 0; step < 30 && !state?.done && !down && Date.now() < until - 800; step++) {
         const got = await jikanStep(malId, state, fetchImpl, until);
-        if (got.failed) { down = true; break; }
+        if (got.failed) { down = true; reason = got.reason; break; }
         state = { ...got.state, updated_at: new Date().toISOString() };
         states.set(malId, state);
         for (const e of got.episodes) stored.get(malId).set(e.episode, { mal_id: malId, ...e });
@@ -128,7 +129,7 @@ export async function episodes(request, env, fetchImpl = fetch) {
       for (const ep of eps) rows.push([n, ep.episode, ep.score ? round1(ep.score * 2) : null, 0, ep.title, e.mal_id]);
     }
     const mine = seasons.find((s) => s.mal_id === asked);
-    if (!mine && !partial) return json({ found: false }, 200, { 'cache-control': 'public, max-age=3600, s-maxage=21600' });
+    if (!mine && !partial) return json({ found: false, ...(down && { unavailable: reason ?? 'MyAnimeList did not answer' }) }, 200, down ? {} : { 'cache-control': 'public, max-age=3600, s-maxage=21600' });
     return json({
       found: rows.length > 0, malId: asked, season: mine?.season ?? null, seasons, episodes: rows,
       ...(partial && { partial: true }),

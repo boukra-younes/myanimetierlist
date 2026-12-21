@@ -139,7 +139,7 @@ describe('/api/episodes (MyAnimeList)', () => {
   it('answers errors plainly', async () => {
     expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, network({}))).status).toBe(400);
     expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, network({}))).status).toBe(503);
-    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, async (url) => (url.includes('jikan') ? new Response('{}', { status: 404 }) : network({ tables: { mal_imdb: [] } })(url)))).json()).toEqual({ found: false });
+    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, async (url) => (url.includes('jikan') ? new Response('{}', { status: 404 }) : network({ tables: { mal_imdb: [] } })(url)))).json()).toMatchObject({ found: false, unavailable: '404' });
   });
   it('gives no AniList scores when AniList fails', async () => {
     expect((await anilistScores([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);

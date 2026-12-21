@@ -139,7 +139,7 @@ export default function EpisodeRatings({ id, item }) {
   if (state.status === 'loading') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading MyAnimeList ratings…</p></section>;
   if (state.status === 'error') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{state.error}</p></section>;
   const { data } = state;
-  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">MyAnimeList has no episode scores for this show yet.</p></section>;
+  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{data.unavailable ? 'MyAnimeList could not be reached just now. Try again in a minute.' : 'MyAnimeList has no episode scores for this show yet.'}</p></section>;
 
   const seasons = bySeason(data.episodes).map((s) => ({ ...s, title: data.seasons?.find((x) => x.season === s.season)?.title ?? null }));
   const seen = seenTest(seasons, item, data.season);
