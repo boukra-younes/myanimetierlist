@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { MINI } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { readCollections, totalIn } from '../lib/collections.js';
 import { currentStreak } from '../lib/games.js';
@@ -349,7 +350,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
             <ol className="plain hall-list panel">
               {champs.slice(0, 6).map((c) => (
                 <li key={c.at}>
-                  <span className="g-mini"><Cover item={c} /></span>
+                  <span className={MINI}><Cover item={c} /></span>
                   <span><strong>{c.title}</strong><span className="muted">{[`${c.size} titles`, c.theme, new Date(c.at).toLocaleDateString()].filter(Boolean).join(' · ')}</span></span>
                 </li>
               ))}

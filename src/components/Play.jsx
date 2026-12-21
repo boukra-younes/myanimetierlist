@@ -26,11 +26,11 @@ export default function Play({ list, act, notify }) {
       <>
         <h1>Play</h1>
         <p className="muted">Optional. Your board only changes when you apply or place something.</p>
-        <ul className="plain game-grid">
+        <ul className="plain game-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3 my-4">
           {GAMES.map((g) => (
             <li key={g.key}>
-              <button className="game-tile" onClick={() => open(g.key)}>
-                <span className="game-icon"><Icon name={g.icon} /></span>
+              <button className="size-full grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 content-start text-left p-4 rounded-card bg-surface enabled:hover:border-accent [&_strong]:text-[1.05rem] [&_.muted]:text-[.85rem] [&_.muted]:leading-[1.4]" onClick={() => open(g.key)}>
+                <span className="row-span-2 grid place-items-center size-11 rounded-[14px] bg-accent/16 text-accent [&_svg]:size-[22px]"><Icon name={g.icon} /></span>
                 <strong>{g.name}</strong>
                 <span className="muted">{g.about}</span>
               </button>
@@ -43,7 +43,7 @@ export default function Play({ list, act, notify }) {
   const { Game } = game;
   return (
     <>
-      <div className="game-head">
+      <div className="[&_h1]:flex [&_h1]:items-center [&_h1]:gap-2.5 [&_h1]:mt-2 [&_h1]:mb-0.5 [&_h1_svg]:size-[26px] [&_h1_svg]:text-accent [&_.link]:inline-flex [&_.link]:items-center [&_.link]:gap-1.5 [&_.link]:pl-0">
         <button className="link" onClick={() => open(null)}><Icon name="left" /> All games</button>
         <h1><Icon name={game.icon} /> {game.name}</h1>
         <p className="muted">{game.about}</p>

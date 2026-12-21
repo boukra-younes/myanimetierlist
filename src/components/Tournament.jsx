@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MINI, VERSUS } from '../lib/ui.js';
 import { getSeriesRecords } from '../lib/anilist.js';
 import { replay } from '../lib/bracket.js';
 import { buildSeries, byItem, collect } from '../lib/series.js';
@@ -16,6 +17,11 @@ const FORMATS = {
 };
 
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const OPTION = 'grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 content-start p-3 border-2 rounded-card cursor-pointer [&>span]:col-start-2 [&>span]:text-[.82rem]';
+const OPTION_ON = 'border-accent bg-accent/8';
+const OPTION_OFF = 'border-line';
+const COVER = 'block overflow-hidden aspect-[225/320] [&_img]:size-full [&_img]:object-cover [&_img]:block';
 
 function load(list) {
   try {
@@ -53,12 +59,12 @@ function Hall() {
   const all = champions();
   if (!all.length) return null;
   return (
-    <section className="panel hall" aria-labelledby="hall-title">
+    <section className="panel [&_h2]:flex [&_h2]:items-center [&_h2]:gap-2 [&_h2]:text-[1.15rem] [&_h2]:mt-0 [&_h2_svg]:size-5 [&_h2_svg]:text-accent" aria-labelledby="hall-title">
       <h2 id="hall-title"><Icon name="trophy" /> Hall of champions</h2>
-      <ol className="plain hall-list">
+      <ol className="plain [&_li]:flex [&_li]:items-center [&_li]:gap-3 [&_li]:py-1.5 [&_li]:border-b [&_li]:border-line [&_li>span:last-child]:grid [&_li>span:last-child]:min-w-0 [&_.muted]:text-[.8rem]">
         {all.map((c) => (
           <li key={c.at}>
-            <span className="g-mini"><Cover item={c} /></span>
+            <span className={MINI}><Cover item={c} /></span>
             <span><strong>{c.title}</strong><span className="muted">{[FORMATS[c.format]?.[0], `${c.size} titles`, c.theme, new Date(c.at).toLocaleDateString()].filter(Boolean).join(' · ')}</span></span>
           </li>
         ))}
@@ -119,28 +125,28 @@ function Setup({ list, onStart }) {
     <>
     <form className="panel cup-setup" onSubmit={start}>
       <h2>New tournament</h2>
-      <fieldset className="cup-formats">
+      <fieldset className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-2.5 mb-3">
         <legend>Format</legend>
         {Object.entries(FORMATS).map(([key, [name, about]]) => (
-          <label key={key} className={format === key ? 'on' : ''}>
+          <label key={key} className={`${OPTION} ${format === key ? OPTION_ON : OPTION_OFF}`}>
             <input type="radio" name="format" checked={format === key} onChange={() => setFormat(key)} />
             <strong>{name}</strong><span className="muted">{about}</span>
           </label>
         ))}
       </fieldset>
-      <fieldset className="cup-formats two">
+      <fieldset className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-2.5 mb-3">
         <legend>What competes</legend>
         {[['shows', 'Shows', 'TV series, OVAs, ONAs and specials. Movies sit out.'], ['movies', 'Movies', 'Only movies compete, in their own knockout.']].map(([v, name, about]) => (
-          <label key={v} className={kind === v ? 'on' : ''}>
+          <label key={v} className={`${OPTION} ${kind === v ? OPTION_ON : OPTION_OFF}`}>
             <input type="radio" name="kind" checked={kind === v} onChange={() => { setKind(v); setFilter({}); }} />
             <strong>{name}</strong><span className="muted">{about}</span>
           </label>
         ))}
       </fieldset>
-      <fieldset className="cup-formats two">
+      <fieldset className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-2.5 mb-3">
         <legend>Sequels and prequels</legend>
         {[[true, 'One title per series', 'All the seasons of a story compete as one.'], [false, 'Every show on its own', 'Each season competes separately.']].map(([v, name, about]) => (
-          <label key={name} className={grouped === v ? 'on' : ''}>
+          <label key={name} className={`${OPTION} ${grouped === v ? OPTION_ON : OPTION_OFF}`}>
             <input type="radio" name="series" checked={grouped === v} onChange={() => setGrouped(v)} />
             <strong>{name}</strong><span className="muted">{about}</span>
           </label>
@@ -169,7 +175,7 @@ function Setup({ list, onStart }) {
           </label>
         )}
       </div>
-      <fieldset className="cup-theme">
+      <fieldset className="my-3 [&_p]:mt-1.5 [&_p]:mb-0 [&_p]:text-[.85rem]">
         <legend>Theme (optional)</legend>
         <div className="row">
           {Object.entries(FILTERS).map(([key, [name]]) => (
@@ -195,18 +201,18 @@ function Setup({ list, onStart }) {
 
 function Duel({ pair, byId, onPick }) {
   return (
-    <div className="duel">
+    <div className="relative grid grid-cols-2 gap-7 max-w-[520px] mx-auto">
       {pair.map((id, i) => {
         const e = byId.get(id);
         return (
-          <button key={id} onClick={() => onPick(i)} aria-label={`Pick ${e.title}`}>
-            <span className="poster"><Cover item={e} /></span>
+          <button key={id} className="flex flex-col items-center gap-2 p-2.5 min-w-0 rounded-card [&_strong]:[overflow-wrap:anywhere]" onClick={() => onPick(i)} aria-label={`Pick ${e.title}`}>
+            <span className={`${COVER} w-full rounded-lg`}><Cover item={e} /></span>
             <strong>{e.title}</strong>
             {e.members.length > 1 && <span className="tag">{e.members.length} in this series</span>}
           </button>
         );
       })}
-      <span className="versus" aria-hidden="true">VS</span>
+      <span className={`${VERSUS} top-[38%]`} aria-hidden="true">VS</span>
     </div>
   );
 }
@@ -215,14 +221,14 @@ function Bracket({ rounds, byId }) {
   return (
     <details className="panel bracket">
       <summary>Bracket</summary>
-      <div className="bracket-rounds">
+      <div className="flex flex-wrap gap-3.5 pt-2.5 [&>div]:flex-[1_1_190px] [&>div]:min-w-0">
         {rounds.filter((r) => r.matches.length).map((r, i) => (
           <div key={i}>
             <h3>{r.name}</h3>
-            <ul>
+            <ul className="list-none m-0 p-0 grid gap-2">
               {r.matches.map((m) => (
-                <li key={`${m.a}-${m.b}`}>
-                  {[m.a, m.b].map((id) => <span key={id} className={m.winner ? (m.winner === id ? 'won' : 'lost') : ''}>{byId.get(id).title}</span>)}
+                <li key={`${m.a}-${m.b}`} className="grid m-0 border border-line rounded-[10px] overflow-hidden text-[.78rem] [&>span]:px-2 [&>span]:py-1 [&>span]:truncate [&>span+span]:border-t [&>span+span]:border-line">
+                  {[m.a, m.b].map((id) => <span key={id} className={m.winner ? (m.winner === id ? 'font-extrabold bg-accent/14' : 'text-muted line-through') : ''}>{byId.get(id).title}</span>)}
                 </li>
               ))}
             </ul>
@@ -269,8 +275,8 @@ function Review({ list, order, byId, onApply }) {
 function Champion({ order, byId, onReview, onAgain }) {
   const winner = byId.get(order[0]);
   return (
-    <div className="panel champion">
-      <span className="poster"><Cover item={winner} /></span>
+    <div className="panel flex flex-wrap gap-5 items-center justify-center [&_h2]:text-[1.8rem]">
+      <span className={`${COVER} w-[200px] h-[284px] rounded-card shadow-card`}><Cover item={winner} /></span>
       <div>
         <p className="match">Champion</p>
         <h2>{winner.title}</h2>
@@ -331,7 +337,7 @@ export default function Tournament({ list, act, notify }) {
   const skipped = duels ? game.log.length - done : 0;
   return (
     <>
-      <p className="cup-status" role="status">
+      <p className="cup-status mb-1" role="status">
         <strong>{FORMATS[game.format][0]}</strong>
         {game.theme && ` · ${game.theme}`}
         {game.seeding === 'tiers' && ' · seeded by tiers'}

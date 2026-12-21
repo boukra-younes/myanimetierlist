@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MINI, RIGHT, VERSUS, WRONG } from '../lib/ui.js';
 import { getDetails, getEpisodeRatings, getMalFacts } from '../lib/anilist.js';
 import { bySeason, seenTest } from '../lib/episodes.js';
 import { advanceStreak, agreement, choicesFor, compare, currentStreak, dailyPick, maskSynopsis, shuffle, tierRank, watched } from '../lib/games.js';
@@ -14,20 +15,31 @@ const malMean = async (item) => {
   return Number.isFinite(facts?.mean) ? facts.mean : null;
 };
 
+const COVER = 'block aspect-[225/320] rounded-card overflow-hidden bg-raised shadow-card [&_img]:size-full [&_img]:object-cover [&_img]:block max-[560px]:w-[160px]';
+const RESULT = 'text-center [&_h3]:text-[1.5rem] [&_h3]:mt-1 [&_h3]:mb-2';
+const CHOICES = 'g-choices flex flex-wrap gap-2 justify-center [&_button]:justify-center';
+const COLUMN = 'flex-col items-stretch w-[min(100%,360px)]';
+const NOW = 'grid justify-items-center gap-3.5 my-3';
+const VALUE = 'inline-flex items-center gap-1 font-bold tabular-nums [&_svg]:size-4 [&_svg]:text-accent';
+const INTRO = '[&_p]:mt-0 [&_p]:max-w-[60ch]';
+const mark = (state) => (state === 'good' ? RIGHT : state === 'bad' ? WRONG : '');
+
 function Score({ items }) {
-  return <div className="g-score" role="status">{items.filter(Boolean).map(([k, v]) => <span key={k}><strong>{v}</strong> {k}</span>)}</div>;
+  return <div className="g-score flex flex-wrap gap-x-[18px] gap-y-2 my-3 text-muted [&_strong]:text-fg [&_strong]:text-[1.3rem] [&_strong]:tabular-nums" role="status">{items.filter(Boolean).map(([k, v]) => <span key={k}><strong>{v}</strong> {k}</span>)}</div>;
 }
 
 function Poster({ item, children, className = '' }) {
+  const big = className.includes('big');
+  const state = className.includes('good') ? 'outline-3 outline-ok' : className.includes('bad') ? 'outline-3 outline-danger' : '';
   return (
-    <figure className={`g-poster ${className}`}>
-      <span className="g-cover"><Cover item={item} /></span>
-      <figcaption>{children}</figcaption>
+    <figure className="m-0 grid justify-items-center content-start gap-2 text-center min-w-0">
+      <span className={`${COVER} ${big ? 'w-[220px]' : 'w-[180px]'} ${state}`}><Cover item={item} /></span>
+      <figcaption className="grid gap-1.5 justify-items-center content-start">{children}</figcaption>
     </figure>
   );
 }
 
-function Empty({ children }) { return <p className="panel g-empty">{children}</p>; }
+function Empty({ children }) { return <p className="panel text-muted">{children}</p>; }
 
 /* ---------------- Blind ranking ---------------- */
 
@@ -39,7 +51,7 @@ export function Blind({ list }) {
   if (pool.length < 5) return <Empty>Blind ranking needs at least 5 watched shows.</Empty>;
   if (!run) {
     return (
-      <div className="panel g-intro">
+      <div className={`panel ${INTRO}`}>
         <p>Shows from your list appear one at a time. Give each a place the moment you see it: you cannot move it later.</p>
         <div className="row">
           <label>Shows{' '}<select value={size} onChange={(e) => setSize(Number(e.target.value))}>{[5, 10, 15].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
@@ -58,25 +70,25 @@ export function Blind({ list }) {
   return (
     <div className="g-blind">
       {!done && (
-        <div className="g-now">
+        <div className={NOW}>
           <Poster item={list.items[current]} className="big"><strong>{list.items[current].title}</strong><span className="muted">Show {placed + 1} of {run.slots.length}</span></Poster>
           <p className="muted">Pick its place. Number 1 is your favourite.</p>
         </div>
       )}
       {done && (
-        <div className="panel g-result">
+        <div className={`panel ${RESULT}`}>
           <h3>{score === null ? 'All placed' : `${score}% match with your tiers`}</h3>
           <p className="muted">{score === null ? 'These shows all share a tier, so there is nothing to compare.' : 'Of the pairs in different tiers, this share got the same order here.'}</p>
           <button className="primary" onClick={start}>Play again</button>
         </div>
       )}
-      <ol className="g-slots">
+      <ol className="list-none p-0 my-3 mx-auto grid grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-2">
         {run.slots.map((id, i) => (
           <li key={i}>
-            <button className={`g-slot${id ? ' filled' : ''}`} disabled={!!id || done} aria-label={id ? `${i + 1}: ${list.items[id].title}` : `Place at ${i + 1}`}
+            <button className={`w-full flex items-center gap-2.5 text-left min-h-16 px-3 py-2 disabled:opacity-100 disabled:cursor-default ${id ? 'border-solid bg-surface' : 'border-dashed'}`} disabled={!!id || done} aria-label={id ? `${i + 1}: ${list.items[id].title}` : `Place at ${i + 1}`}
               onClick={() => setRun((r) => ({ ...r, slots: r.slots.map((s, j) => (j === i ? current : s)) }))}>
-              <span className="g-rank">{i + 1}</span>
-              {id ? <><span className="g-mini"><Cover item={list.items[id]} /></span><span className="g-slot-title">{list.items[id].title}</span>{done && <span className="tag">{tierOf(list, id)?.name ?? 'Unranked'}</span>}</> : <span className="muted">Empty</span>}
+              <span className="flex-none w-7 font-extrabold text-[1.2rem] text-accent tabular-nums">{i + 1}</span>
+              {id ? <><span className={MINI}><Cover item={list.items[id]} /></span><span className="flex-1 min-w-0 [overflow-wrap:anywhere]">{list.items[id].title}</span>{done && <span className="tag">{tierOf(list, id)?.name ?? 'Unranked'}</span>}</> : <span className="muted">Empty</span>}
             </button>
           </li>
         ))}
@@ -133,7 +145,7 @@ export function HigherLower({ list }) {
   if (Object.keys(list.items).length < 2) return <Empty>This needs at least 2 shows on your list.</Empty>;
   if (state === 'idle' || state === 'none') {
     return (
-      <div className="panel g-intro">
+      <div className={`panel ${INTRO}`}>
         <p>Is the second show rated higher or lower than the first on MyAnimeList? Keep going until you miss.</p>
         {state === 'none' && <p className="warning">Could not load MyAnimeList scores right now.</p>}
         <div className="row"><button className="primary" onClick={start}>Start</button>{best('hl-best') > 0 && <span className="muted">Best streak: {best('hl-best')}</span>}</div>
@@ -145,21 +157,21 @@ export function HigherLower({ list }) {
   return (
     <>
       <Score items={[['streak', streak], ['best', Math.max(best('hl-best'), streak)]]} />
-      <div className="g-versus">
-        <Poster item={left.item}><strong>{left.item.title}</strong><span className="g-value"><Icon name="star" /> {left.mean.toFixed(2)}</span></Poster>
-        <span className="versus" aria-hidden="true">VS</span>
+      <div className="g-versus relative grid grid-cols-2 gap-4 max-w-[560px] mx-auto [&_figure>span]:w-[min(100%,200px)]">
+        <Poster item={left.item}><strong>{left.item.title}</strong><span className={VALUE}><Icon name="star" /> {left.mean.toFixed(2)}</span></Poster>
+        <span className={`${VERSUS} top-[40%]`} aria-hidden="true">VS</span>
         <Poster item={right.item} className={state === 'right' ? 'good' : state === 'wrong' ? 'bad' : ''}>
           <strong>{right.item.title}</strong>
-          {shown ? <span className="g-value"><Icon name="star" /> {right.mean.toFixed(2)}</span> : (
-            <span className="row center g-choices">
+          {shown ? <span className={VALUE}><Icon name="star" /> {right.mean.toFixed(2)}</span> : (
+            <span className={`row center ${CHOICES}`}>
               <button className="primary" onClick={() => guess('higher')}><Icon name="up" /> Higher</button>
               <button className="primary" onClick={() => guess('lower')}><Icon name="down" /> Lower</button>
             </span>
           )}
         </Poster>
       </div>
-      {state === 'wrong' && <div className="panel g-result"><h3>Streak over at {streak}</h3><button className="primary" onClick={start}>Play again</button></div>}
-      {state === 'over' && <div className="panel g-result"><h3>You ran out of shows at {streak}</h3><button className="primary" onClick={start}>Play again</button></div>}
+      {state === 'wrong' && <div className={`panel ${RESULT}`}><h3>Streak over at {streak}</h3><button className="primary" onClick={start}>Play again</button></div>}
+      {state === 'over' && <div className={`panel ${RESULT}`}><h3>You ran out of shows at {streak}</h3><button className="primary" onClick={start}>Play again</button></div>}
     </>
   );
 }
@@ -198,7 +210,7 @@ export function Crowd({ list }) {
   if (scored.length < 3) return <Empty>Score at least 3 shows to play this.</Empty>;
   if (!queue) {
     return (
-      <div className="panel g-intro">
+      <div className={`panel ${INTRO}`}>
         <p>You see a show you scored. Did MyAnimeList users rate it higher or lower than you? Ten rounds, then your biggest disagreements.</p>
         <button className="primary" onClick={start}>Start</button>
       </div>
@@ -210,13 +222,13 @@ export function Crowd({ list }) {
     const right = played.filter((p) => p.ok).length;
     const gap = played.length ? played.reduce((n, p) => n + (p.item.score - p.mean), 0) / played.length : 0;
     return (
-      <div className="panel g-result">
+      <div className={`panel ${RESULT}`}>
         <h3>{right} of {played.length} right</h3>
         <p>{Math.abs(gap) < 0.25 ? 'You score almost exactly like MyAnimeList users.' : `On average you score ${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'higher' : 'lower'} than MyAnimeList users.`}</p>
         <h4>Biggest disagreements</h4>
-        <ul className="plain g-list">
+        <ul className="plain text-left max-w-[520px] mx-auto mb-3.5 [&_li]:flex [&_li]:items-center [&_li]:gap-2.5 [&_li]:py-1.5 [&_li]:border-b [&_li]:border-line [&_li>span:nth-child(2)]:flex-1 [&_li>span:nth-child(2)]:min-w-0">
           {[...played].sort((a, b) => Math.abs(b.item.score - b.mean) - Math.abs(a.item.score - a.mean)).slice(0, 5).map((p) => (
-            <li key={p.item.id}><span className="g-mini"><Cover item={p.item} /></span><span>{p.item.title}</span><span className="muted">You {p.item.score} · MAL {p.mean.toFixed(2)}</span></li>
+            <li key={p.item.id}><span className={MINI}><Cover item={p.item} /></span><span>{p.item.title}</span><span className="muted">You {p.item.score} · MAL {p.mean.toFixed(2)}</span></li>
           ))}
         </ul>
         <button className="primary" onClick={start}>Play again</button>
@@ -226,14 +238,14 @@ export function Crowd({ list }) {
   return (
     <>
       <Score items={[['round', `${Math.min(played.length + (round.answer ? 0 : 1), ROUNDS)}/${ROUNDS}`], ['right', played.filter((p) => p.ok).length]]} />
-      <div className="g-now">
+      <div className={NOW}>
         <Poster item={round.item} className={round.answer ? (round.answer === round.truth ? 'good' : 'bad') : ''}>
           <strong>{round.item.title}</strong>
-          <span className="g-value">You gave it <Icon name="star" /> {round.item.score}</span>
-          {round.answer && <span className="g-value">MAL users: <Icon name="star" /> {round.mean.toFixed(2)}</span>}
+          <span className={VALUE}>You gave it <Icon name="star" /> {round.item.score}</span>
+          {round.answer && <span className={VALUE}>MAL users: <Icon name="star" /> {round.mean.toFixed(2)}</span>}
         </Poster>
         {!round.answer
-          ? <div className="g-choices col">{CROWD.map(([k, t]) => <button key={k} className="primary" onClick={() => answer(k)}>{t}</button>)}</div>
+          ? <div className={`${CHOICES} ${COLUMN}`}>{CROWD.map(([k, t]) => <button key={k} className="primary" onClick={() => answer(k)}>{t}</button>)}</div>
           : <button className="primary" onClick={() => nextRound()}>{played.length >= ROUNDS ? 'See results' : 'Next'}</button>}
       </div>
     </>
@@ -297,7 +309,7 @@ export function Guess({ list }) {
   if (all.length < 4) return <Empty>This needs at least 4 watched shows.</Empty>;
   if (!game) {
     return (
-      <div className="panel g-intro">
+      <div className={`panel ${INTRO}`}>
         <p>Name the show before the clue gets clear. The faster you answer, the more points: up to {SECONDS} a round.</p>
         <div className="row">
           <span className="segmented" role="group" aria-label="Clue">
@@ -313,7 +325,7 @@ export function Guess({ list }) {
   if (!game.round) {
     keepBest(`guess-best-${mode}`, game.points);
     return (
-      <div className="panel g-result">
+      <div className={`panel ${RESULT}`}>
         <h3>{game.points} points</h3>
         <p className="muted">{game.results.filter(Boolean).length} of {game.results.length} named.</p>
         <button className="primary" onClick={start}>Play again</button>
@@ -326,16 +338,16 @@ export function Guess({ list }) {
   return (
     <>
       <Score items={[['round', `${game.results.length + (answered ? 0 : 1)}/${ROUNDS}`], ['points', game.points]]} />
-      <div className="g-guess">
+      <div className="flex flex-wrap gap-6 justify-center items-start my-3">
         {mode === 'cover'
-          ? <span className="g-cover g-blur" style={{ '--blur': `${Math.round(share * 26)}px`, '--zoom': 1 + share * 1.6 }}><Cover item={{ ...item, title: '' }} badge={false} /></span>
-          : <blockquote className="g-clue">{clue}</blockquote>}
-        <div className="g-side">
-          <div className="g-timer" aria-hidden="true"><i style={{ width: `${share * 100}%` }} /></div>
-          <div className="g-choices col">
+          ? <span className={`${COVER} w-[220px] relative [&_img]:[filter:blur(var(--blur))] [&_img]:[scale:var(--zoom)] [&_img]:transition-[filter,scale] [&_img]:duration-100 [&_img]:ease-linear`} style={{ '--blur': `${Math.round(share * 26)}px`, '--zoom': 1 + share * 1.6 }}><Cover item={{ ...item, title: '' }} badge={false} /></span>
+          : <blockquote className="m-0 max-w-[46ch] px-5 py-[18px] border-l-4 border-accent bg-surface rounded-r-card leading-[1.6] text-[1.05rem]">{clue}</blockquote>}
+        <div className="grid gap-3 w-[min(100%,360px)]">
+          <div className="h-1.5 rounded-full bg-raised overflow-hidden" aria-hidden="true"><i className="block h-full bg-accent transition-[width] duration-100 ease-linear" style={{ width: `${share * 100}%` }} /></div>
+          <div className={`${CHOICES} ${COLUMN}`}>
             {choices.map((t) => (
               <button key={t} disabled={answered} onClick={() => pick(t)}
-                className={answered ? (t === item.title ? 'good' : t === picked ? 'bad' : '') : ''}>{t}</button>
+                className={answered ? mark(t === item.title ? 'good' : t === picked ? 'bad' : '') : ''}>{t}</button>
             ))}
           </div>
           {answered && <p role="status">{picked === item.title ? `Right: +${game.results.at(-1)}` : picked === null ? `Time is up. It was ${item.title}.` : `It was ${item.title}.`}</p>}
@@ -392,7 +404,7 @@ export function EpisodeDuel({ list }) {
   if (!candidates.length) return <Empty>Watch a series first: this uses IMDb ratings of episodes you have seen.</Empty>;
   if (!tally) {
     return (
-      <div className="panel g-intro">
+      <div className={`panel ${INTRO}`}>
         <p>Two episodes of a series you watched: which one did IMDb rate higher? Only episodes you have seen are used.</p>
         <div className="row"><button className="primary" onClick={start}>Start</button>{best('ep-best') > 0 && <span className="muted">Best: {best('ep-best')} of {ROUNDS}</span>}</div>
       </div>
@@ -402,21 +414,21 @@ export function EpisodeDuel({ list }) {
   if (round?.none) return <Empty>No IMDb ratings found for the series you have watched. Try again later, or watch more of a series.</Empty>;
   if (tally.played >= ROUNDS && round?.picked === undefined) {
     keepBest('ep-best', tally.right);
-    return <div className="panel g-result"><h3>{tally.right} of {ROUNDS}</h3><button className="primary" onClick={start}>Play again</button></div>;
+    return <div className={`panel ${RESULT}`}><h3>{tally.right} of {ROUNDS}</h3><button className="primary" onClick={start}>Play again</button></div>;
   }
   const label = (e) => `Season ${e.season}, episode ${e.n}`;
   return (
     <>
       <Score items={[['round', `${Math.min(tally.played + (round.picked === undefined ? 1 : 0), ROUNDS)}/${ROUNDS}`], ['right', tally.right]]} />
-      <div className="g-epduel">
-        <div className="g-ephead"><span className="g-mini"><Cover item={round.item} /></span><strong>{round.item.title}</strong></div>
-        <div className="g-eps">
+      <div className="max-w-[640px] mx-auto grid gap-3.5">
+        <div className="flex items-center gap-2.5 text-[1.1rem]"><span className={MINI}><Cover item={round.item} /></span><strong>{round.item.title}</strong></div>
+        <div className="grid grid-cols-2 max-[560px]:grid-cols-1 gap-3">
           {round.pair.map((e, i) => (
             <button key={`${e.season}:${e.n}`} disabled={round.picked !== undefined} onClick={() => pick(i)} aria-label={`Pick ${label(e)}`}
-              className={`g-ep${round.picked === undefined ? '' : e.rating >= round.pair[1 - i].rating ? ' good' : ' bad'}`}>
-              <span className="g-ep-num">S{e.season} · E{e.n}</span>
+              className={`grid gap-2 justify-items-start content-start text-left p-4 min-h-[140px] max-[560px]:min-h-0 rounded-card bg-surface disabled:opacity-100 [&_strong]:[overflow-wrap:anywhere] ${round.picked === undefined ? '' : mark(e.rating >= round.pair[1 - i].rating ? 'good' : 'bad')}`}>
+              <span className="text-muted text-[.85rem] tabular-nums">S{e.season} · E{e.n}</span>
               <strong>{e.title && !/^Episode #?\d/.test(e.title) ? e.title : label(e)}</strong>
-              <span className="g-value">{round.picked === undefined ? 'Rating hidden' : <><Icon name="star" /> {e.rating.toFixed(1)} on IMDb</>}</span>
+              <span className={VALUE}>{round.picked === undefined ? 'Rating hidden' : <><Icon name="star" /> {e.rating.toFixed(1)} on IMDb</>}</span>
             </button>
           ))}
         </div>
@@ -427,7 +439,7 @@ export function EpisodeDuel({ list }) {
           </div>
         )}
       </div>
-      <p className="muted g-credit">Ratings from IMDb. Information courtesy of IMDb (www.imdb.com). Used with permission.</p>
+      <p className="muted text-[.8rem] text-center">Ratings from IMDb. Information courtesy of IMDb (www.imdb.com). Used with permission.</p>
     </>
   );
 }
@@ -453,13 +465,13 @@ export function Daily({ list, act, notify }) {
     <>
       <Score items={[['day streak', streak], ['best', Math.max(state?.best ?? 0, streak)], ['left unranked', pool.length]]} />
       {!id ? <Empty>Everything is ranked. Nothing to pick today.</Empty> : (
-        <div className="g-now">
-          {doneToday && <p className="g-done"><Icon name="check" /> Done for today. You can keep going if you like.</p>}
+        <div className={NOW}>
+          {doneToday && <p className="inline-flex items-center gap-1.5 text-ok m-0 [&_svg]:size-[18px]"><Icon name="check" /> Done for today. You can keep going if you like.</p>}
           <Poster item={list.items[id]} className="big">
             <strong>{list.items[id].title}</strong>
             <span className="muted">{[list.items[id].year, list.items[id].format, list.items[id].score && `your score ${list.items[id].score}`].filter(Boolean).join(' · ')}</span>
           </Poster>
-          <div className="g-tiers" role="group" aria-label="Place it in">
+          <div className="flex flex-wrap gap-2 justify-center [&_button]:min-w-14 [&_button]:min-h-11 [&_button]:justify-center [&_button]:font-extrabold [&_button]:border-transparent [&_button]:bg-[color-mix(in_srgb,var(--tier)_70%,var(--surface))] [&_button]:text-[#17171a]" role="group" aria-label="Place it in">
             {list.tiers.filter((t) => !t.locked).map((t) => <button key={t.id} style={{ '--tier': t.color }} onClick={() => place(t)}>{t.name}</button>)}
           </div>
           <button className="link" onClick={() => setSkip((s) => s + 1)}>Show another</button>
