@@ -1,0 +1,110 @@
+import { expect, nav, overflow, seed, test, tier, workspace } from './helpers.js';
+
+const view = (page, name) => expect(page.locator('main')).toHaveAttribute('data-view', name);
+
+for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
+  test.describe(label, () => {
+    test.use(use);
+
+    test('pages have addresses: back, forward, reload and links all work', async ({ page }) => {
+      await seed(page, workspace(30));
+      await page.goto('/');
+      await expect(page).toHaveTitle('Anime Tier List');
+      await nav(page, 'Library');
+      await expect(page).toHaveURL(/#library$/);
+      await expect(page).toHaveTitle('Library · Anime Tier List');
+      await nav(page, 'Statistics');
+      await expect(page).toHaveURL(/#stats$/);
+      await page.goBack();
+      await view(page, 'library');
+      await page.goBack();
+      await view(page, 'editor');
+      await expect(page).toHaveURL(/\/$/);
+      await page.goForward();
+      await view(page, 'library');
+      await page.reload();
+      await view(page, 'library');
+      await page.goto('/#seasonal');
+      await view(page, 'seasonal');
+    });
+
+    test('back closes what is open first, then leaves the page', async ({ page }) => {
+      await seed(page, workspace(30));
+      await page.goto('/');
+      await nav(page, 'Library');
+      await page.getByRole('button', { name: 'Details of Show 1', exact: true }).first().click();
+      const details = page.getByRole('dialog', { name: 'Show 1' });
+      await expect(details).toBeVisible();
+      await details.getByRole('button', { name: 'Remove from list' }).click();
+      const ask = page.getByRole('dialog', { name: /Remove/ });
+      await expect(ask).toBeVisible();
+      await page.goBack();
+      await expect(ask).toHaveCount(0);
+      await expect(details).toBeVisible();
+      await page.goBack();
+      await expect(details).toHaveCount(0);
+      await view(page, 'library');
+      await page.goBack();
+      await view(page, 'editor');
+    });
+
+    test('closing a dialog by its button leaves nothing behind in the history', async ({ page }) => {
+      await seed(page, workspace(30));
+      await page.goto('/');
+      await nav(page, 'Library');
+      for (const id of [1, 10]) {
+        await page.getByRole('button', { name: `Details of Show ${id}`, exact: true }).first().click();
+        await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await nav(page, 'Library'); // at once, while the step back is still on its way
+      }
+      await view(page, 'library');
+      await page.goBack();
+      await view(page, 'editor');
+    });
+
+    test('going back returns to the same place on the page; a new page starts at its top', async ({ page }) => {
+      await seed(page, workspace(600));
+      await page.goto('/#library');
+      await expect(page.getByRole('button', { name: 'Details of Show 1', exact: true })).toBeVisible();
+      await page.evaluate(() => scrollTo(0, 2500));
+      // The place is what is at the top of the screen: the list measures its rows, so the number itself may shift a little.
+      const place = () => page.evaluate(() => {
+        const el = [...document.querySelectorAll('.entry')].find((e) => e.getBoundingClientRect().bottom > 160);
+        return el ? `${el.querySelector('button').ariaLabel} at ${Math.round(el.getBoundingClientRect().top / 10)}` : 'none';
+      });
+      await page.waitForTimeout(500);
+      const before = await place();
+      expect(before).toContain('Details of');
+      await nav(page, 'Statistics');
+      await view(page, 'stats');
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      await page.goBack();
+      await view(page, 'library');
+      await expect.poll(place).toBe(before);
+      await page.waitForTimeout(700);
+      expect(await place()).toBe(before);
+      await page.reload();
+      await expect.poll(place).toBe(before);
+      await nav(page, 'Library'); // the open page's own tab goes to the top
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  });
+}
+
+test('filters chosen in Statistics come back with the back button', async ({ page }) => {
+  await seed(page, workspace(40));
+  await page.goto('/#stats');
+  await page.getByTitle('Show S in the Library').first().click();
+  await view(page, 'library');
+  const count = page.getByText(/ match/).first();
+  const text = await count.textContent();
+  await nav(page, 'Editor');
+  await expect(tier(page, 'S')).toBeVisible();
+  await page.goBack();
+  await view(page, 'library');
+  await expect(count).toHaveText(text);
+  await nav(page, 'Library'); // the tab itself shows everything
+  await expect(count).not.toHaveText(text);
+});

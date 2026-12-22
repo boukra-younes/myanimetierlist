@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as RadixDialog from '@radix-ui/react-dialog';
+import { openDialog } from '../lib/route.js';
 import Icon from './Icon.jsx';
 
 // A modal dialog from Radix: it traps focus, closes on Esc or a click outside, and gives focus back to the opener.
 export default function Dialog({ title, onClose, className, children }) {
   // Many dialogs open from a shortcut or a card, not from a trigger Radix knows, so remember what had focus.
   const [opener] = useState(() => document.activeElement);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => openDialog(() => close.current()), []); // Back closes it
   return (
     <RadixDialog.Root open onOpenChange={(open) => !open && onClose()}>
       <RadixDialog.Portal>

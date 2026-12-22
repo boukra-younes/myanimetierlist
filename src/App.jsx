@@ -39,6 +39,7 @@ import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
+import { useRoute } from './lib/route.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
 import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
@@ -89,8 +90,9 @@ const MORE_TILE = 'flex min-h-[88px] flex-col items-center justify-center gap-2 
 
 /** A section button in the bar. `extra` ones sit behind More on phones; `more` is that button. */
 function Tab({ on, icon, extra, more, children, ...rest }) {
+  const early = () => PAGES[icon]?.preload(); // the file is on its way before the click is done
   const where = extra ? ' max-tab:hidden' : more ? ' hidden max-tab:flex' : '';
-  return <button className={TAB + where} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
+  return <button className={TAB + where} onPointerEnter={early} onFocus={early} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
 }
 
 // Editor toolbar: counts on the left, actions on the right. Phones show undo, redo and one Tools button that opens the rest in a sheet.
@@ -132,6 +134,8 @@ function boot(user) {
 }
 
 const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile' };
+const VIEWS = Object.keys(TITLES);
+const PAGES = { library: Library, stats: Stats, foryou: ForYou, discover: Discover, seasonal: Seasonal, play: Play, profile: Profile };
 const EXTRA = ['stats', 'seasonal', 'play', 'profile']; // reached through the phone's More tab
 
 function Editor({ auth, onLogout, onSignIn }) {
@@ -145,7 +149,9 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [following] = useState(() => pref.follow(user ? (key, value) => rawDispatch({ type: 'pref', key, value }) : null));
   useEffect(() => () => pref.unfollow(following), [following]);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
-  const [view, setView] = useState('editor');
+  // `preset`: Library filters chosen in Statistics or on the Profile.
+  const [{ view, data: preset, key: step }, setView] = useRoute(VIEWS);
+  useEffect(() => { document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view]);
   const phone = usePhone();
   const [tools, setTools] = useState(false); // the editor's tools, a sheet on phones
   const [full, setFull] = useState(false); // the tier list fills the screen
@@ -157,7 +163,6 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [more, setMore] = useState(false); // the sheet behind the phone's last tab
   const install = useInstall();
   const [installHelp, setInstallHelp] = useState(false);
-  const [preset, setPreset] = useState(null); // Library filters chosen in Statistics
   const list = Object.values(ws.lists)[0];
   const [selected, setSelected] = useState(null);
   const [options, setOptions] = useState(false);
@@ -654,6 +659,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     });
   };
 
+  const drill = (filters) => { setSelected(null); setView('library', filters); };
   const account = { user, onProfile: () => setView('profile'), onShortcuts: () => setHelp(true), onLogout, onSignIn };
 
   return (
@@ -671,7 +677,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           <img className="block h-[30px] w-auto" src={logoDark} alt="MyAnimeTierList" />
         </picture>
         <Tab on={view === 'editor'} icon="editor" onClick={() => setView('editor')}>Editor</Tab>
-        <Tab on={view === 'library'} icon="library" onClick={() => { setPreset(null); setView('library'); }}>Library</Tab>
+        <Tab on={view === 'library'} icon="library" onClick={() => setView('library')}>Library</Tab>
         <Tab extra on={view === 'stats'} icon="stats" onClick={() => setView('stats')}>Statistics</Tab>
         <Tab on={view === 'foryou'} icon="foryou" onClick={() => setView('foryou')}>For you</Tab>
         <Tab on={view === 'discover'} icon="discover" onClick={() => setView('discover')}>Discover{!pref.get('swiped') && <i className={NEW_DOT} aria-hidden="true" />}</Tab>
@@ -738,11 +744,11 @@ function Editor({ auth, onLogout, onSignIn }) {
           <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
         ) : view === 'profile' ? (
           <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} dispatch={dispatch} notify={notify}
-            onGo={(next) => { setView(next); window.scrollTo(0, 0); }}
-            onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }}
+            onGo={(next) => setView(next)}
+            onDrill={drill}
             onSync={user ? loadMal : undefined} />
         ) : view === 'stats' ? (
-          <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+          <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={drill} />
         ) : view === 'foryou' ? (
           <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
         ) : view === 'seasonal' ? (
@@ -750,7 +756,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'play' ? (
           <Play key={list.id} list={list} act={act} notify={notify} />
         ) : view === 'library' ? (
-          <Library key={list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+          <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
             onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
         ) : (
           <div ref={boardRef} className="editor">

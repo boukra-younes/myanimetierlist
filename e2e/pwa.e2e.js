@@ -99,7 +99,7 @@ test('a logged-in list opens at once: before the server answers, and without a c
   const asked = [];
   page.on('request', (r) => { if (/\/api\/(tierlist|mal)/.test(r.url())) asked.push(r.url()); });
   let answer;
-  await page.route('**/api/me', async (r) => { await new Promise((done) => { answer = done; }); await r.abort(); });
+  await page.route('**/api/me', async (r) => { asked.length = 0; await new Promise((done) => { answer = done; }); await r.abort(); }); // the page before the reload no longer counts
   await page.reload();
   await expect(page.getByText('6 anime')).toBeVisible();
   expect(asked).toEqual([]); // nothing is asked for the account before the login is confirmed
