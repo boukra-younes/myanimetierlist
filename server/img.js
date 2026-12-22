@@ -20,7 +20,7 @@ export async function img(request, fetchImpl = fetch) {
       if (size > MAX) return json({ error: 'image too large' }, 413);
       chunks.push(chunk);
     }
-    return new Response(Buffer.concat(chunks), { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } });
+    return new Response(Buffer.concat(chunks), { headers: { 'content-type': type, 'cache-control': 'public, max-age=604800, s-maxage=2592000, immutable' } });
   } catch {
     return json({ error: 'could not fetch image' }, 502);
   }

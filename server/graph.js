@@ -8,7 +8,7 @@
 // GET /api/anime?related=ID,ID,...  (10 at most) -> { r: [{ id, relations: [{ type, show }] }], missing: [ids] }
 // GET /api/anime?cards=ID,ID,...    (100 at most) -> { c: { id: card }, missing: [ids] }
 // `missing`: not answered this time (limits, or the sources were down); the browser then asks AniList itself.
-import { json } from './http.js';
+import { json, shared } from './http.js';
 import { kitsuLinks } from './links.js';
 import { CARD_FIELDS, toCard } from '../shared/animeCard.js';
 
@@ -246,7 +246,8 @@ export async function graph(request, env, fetchImpl = fetch) {
     const { records, missing } = await graphFor(ids, ctx);
     if (!related) {
       await saveCards(ctx); // cards seen on the way are kept too
-      return json({ g: Object.fromEntries(records), missing });
+      const body = { g: Object.fromEntries(records), missing };
+      return missing.length ? json(body) : shared(body, 21600);
     }
     const neighbours = [...new Set([...records.values()].flatMap((r) => r.e.map((e) => e[1])))];
     const cardOf = await cardsFor(neighbours, ctx);
@@ -255,7 +256,8 @@ export async function graph(request, env, fetchImpl = fetch) {
       out.push({ id, relations: rec.e.map(([type, other]) => ({ type, show: cardOf.get(other) })).filter((r) => r.show) });
     }
     await saveCards(ctx);
-    return json({ r: out, missing });
+    const complete = !missing.length && neighbours.every((id) => cardOf.has(id));
+    return complete ? shared({ r: out, missing }, 21600) : json({ r: out, missing });
   } catch {
     return json({ error: 'could not read the relations' }, 502);
   }

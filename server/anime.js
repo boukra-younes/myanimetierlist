@@ -1,4 +1,4 @@
-import { json } from './http.js';
+import { json, shared } from './http.js';
 import { graph } from './graph.js';
 import { links } from './links.js';
 
@@ -38,7 +38,7 @@ async function browse(params, env, fetchImpl) {
     const body = await res.json();
     // nsfw=true also brings back ordinary shows MAL marks as borderline; explicit ones are dropped.
     const shows = body.data.filter(({ node }) => node.nsfw !== 'black').map(({ node, ranking: place }) => ({ ...toShow(node), ...(place && { position: place.rank }) }));
-    return json({ shows, next: body.paging?.next ? offset + size : null });
+    return shared({ shows, next: body.paging?.next ? offset + size : null }, 3600);
   } catch {
     return json({ error: 'could not reach MyAnimeList' }, 502);
   }
@@ -60,10 +60,10 @@ export async function anime(request, env, fetchImpl = fetch) {
     const d = await res.json();
     // Length of an episode in minutes (MyAnimeList keeps seconds) and the episode count, when it knows them.
     const minutes = Number.isFinite(d.average_episode_duration) && d.average_episode_duration > 0 ? Math.round(d.average_episode_duration / 60) : 0;
-    return json({
+    return shared({
       mean: d.mean, rank: d.rank, members: d.num_list_users,
       ...(minutes > 0 && { duration: minutes }), ...(d.num_episodes > 0 && { episodes: d.num_episodes }),
-    });
+    }, 3600);
   } catch {
     return json({ error: 'could not reach MyAnimeList' }, 502);
   }
