@@ -123,3 +123,22 @@ describe('removing from MyAnimeList', () => {
     expect((await run('completed', { everything: 'yes' }))[0]).toEqual({ error: 'bad request' });
   });
 });
+
+describe('changes made while a list is being read', () => {
+  it('knows which shows changed since the reading began, until they are saved everywhere', async () => {
+    vi.useFakeTimers({ now: 1000 });
+    try {
+      let answer;
+      const writer = createMalWriter({ post: () => new Promise((r) => { answer = r; }), current: () => ({}), apply: () => {}, notify: () => {} });
+      const run = writer.write('5', { progress: 2 });
+      vi.setSystemTime(2000); // the reading begins while the save is on its way
+      expect([...writer.changedSince(2000)]).toEqual(['5']);
+      await vi.advanceTimersByTimeAsync(10);
+      answer({ status: 200, body: { progress: 2 } });
+      await run;
+      expect(writer.changedSince(2000).has('5')).toBe(true); // saved after the reading began: it may have the old state
+      vi.setSystemTime(3000);
+      expect(writer.changedSince(3000).size).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+});

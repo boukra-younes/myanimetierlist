@@ -32,6 +32,17 @@ describe('AniList parts as one show', () => {
     expect(spreadParts(PARTS, { score: 8 }, new Map([[11, both.get(11)]]))).toEqual([{ aniId: 11, score: 8 }]);
     expect(spreadParts(PARTS, { status: 'watching', progress: 0 }, both)).toEqual([{ aniId: 11, status: 'watching', progress: 0 }, { aniId: 12, status: 'plan_to_watch', progress: 0 }]);
   });
+  it('an episode taken back with −1, which sends only the count, puts a finished part back to watching', () => {
+    const after = new Map([[11, { status: 'completed', progress: 1 }], [12, { status: 'watching', progress: 0 }]]);
+    expect(spreadParts(PARTS, { progress: 0 }, after)).toEqual([{ aniId: 11, status: 'watching', progress: 0 }, { aniId: 12, status: 'plan_to_watch', progress: 0 }]);
+    const both = new Map([[11, { status: 'completed', progress: 1 }], [12, { status: 'completed', progress: 1 }]]);
+    expect(spreadParts(PARTS, { progress: 1 }, both)).toEqual([{ aniId: 11, status: 'completed', progress: 1 }, { aniId: 12, status: 'watching', progress: 0 }]);
+    // and forward again, from the planned second part
+    const back = new Map([[11, { status: 'watching', progress: 0 }], [12, { status: 'plan_to_watch', progress: 0 }]]);
+    expect(spreadParts(PARTS, { progress: 1 }, back)).toEqual([{ aniId: 11, status: 'completed', progress: 1 }, { aniId: 12, status: 'watching', progress: 0 }]);
+    // one on hold stays on hold
+    expect(spreadParts(PARTS, { progress: 0 }, new Map([[11, { status: 'on_hold', progress: 1 }]]))).toEqual([{ aniId: 11, progress: 0 }]);
+  });
   it('writing a state and reading it back gives the same state, so the sync comes to rest', () => {
     for (const [status, progress] of [['watching', 0], ['watching', 1], ['completed', 2], ['dropped', 1], ['on_hold', 0], ['plan_to_watch', 0]]) {
       const written = spreadParts(PARTS, { status, progress, score: 7 });
@@ -47,6 +58,14 @@ describe('keeping both lists the same', () => {
     const plan = planSync([mal('watching', 1)], [join(entry(11, 'completed', { score: 9 }), entry(12, 'completed'))]);
     expect(plan.toMal).toEqual([{ id: '51535', status: 'completed', score: 9, progress: 2 }]);
     expect(plan.toAni).toEqual([]);
+  });
+  it('once both lists agreed, taking an episode back on either one is kept', () => {
+    const agreed = new Set(['51535']);
+    const down = planSync([mal('watching', 0, { updated: 900 })], [join(entry(11, 'completed'))], new Set(), agreed);
+    expect(down.toMal).toEqual([]);
+    expect(down.toAni[0]).toMatchObject({ id: '51535', status: 'watching', progress: 0 });
+    const there = planSync([mal('watching', 1)], [join(entry(11, 'watching', { updated: 900 }))], new Set(), agreed);
+    expect(there.toMal[0]).toMatchObject({ status: 'watching', progress: 0 });
   });
   it('finished on MyAnimeList finishes both specials', () => {
     const plan = planSync([mal('completed', 2)], [join(entry(11, 'completed', { updated: 9000 }))]);
@@ -104,6 +123,25 @@ describe('finding the parts', () => {
     expect(sent.at(-1)).toContain('mediaId:11,status:COMPLETED,progress:1');
     expect(sent.at(-1)).toContain('mediaId:12,status:COMPLETED,progress:1');
   }, 15000);
+  it('+1 and then −1 straight after arrive in order, and end where they began', async () => {
+    media = linked(11, 51535, { id: 12 });
+    const list = new Map([[11, { status: 'CURRENT', progress: 0 }]]); // the person's AniList
+    const base = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url, init) => {
+      const { query } = init?.body ? JSON.parse(init.body) : { query: '' };
+      if (query.includes('mediaListEntry{status progress}')) return Response.json({ data: { Page: { media: [11, 12].map((id) => ({ id, mediaListEntry: list.get(id) ?? null })) } } });
+      for (const [, id, args] of query.matchAll(/mediaId:(\d+),([^)]*)\)/g)) {
+        const status = /status:(\w+)/.exec(args)?.[1]; const progress = /progress:(\d+)/.exec(args)?.[1];
+        list.set(Number(id), { ...(list.get(Number(id)) ?? {}), ...(status && { status }), ...(progress && { progress: Number(progress) }) });
+      }
+      return base(url, init);
+    });
+    const { aniWrite } = await import('../src/lib/anilistSync.js');
+    await aniWrite('51535', { progress: 1 }, { token: 't', now: 'watching' });
+    expect(Object.fromEntries(list)).toEqual({ 11: { status: 'COMPLETED', progress: 1 }, 12: { status: 'CURRENT', progress: 0 } });
+    await Promise.all([aniWrite('51535', { progress: 2 }, { token: 't', now: 'watching' }), aniWrite('51535', { progress: 0 }, { token: 't', now: 'watching' })]);
+    expect(Object.fromEntries(list)).toEqual({ 11: { status: 'CURRENT', progress: 0 }, 12: { status: 'PLANNING', progress: 0 } });
+  }, 30000);
   it('an unlinked sequel that does not add up to MyAnimeList is not a part', async () => {
     media = { ...linked(21, 7, { id: 22, episodes: 12 }), episodes: 1 };
     const { aniWrite } = await import('../src/lib/anilistSync.js');

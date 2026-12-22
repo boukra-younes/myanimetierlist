@@ -14,19 +14,21 @@ export function differs(x, want) {
 
 const pick = (e) => ({ status: e.status, score: e.score ?? 0, progress: e.progress ?? 0 });
 
-// A show in parts on AniList (`parts`, see aniParts.js): the side that is further along wins, so a part finished on
-// AniList is never taken back because MyAnimeList was changed later. Otherwise the side changed last wins.
-function winner(m, a) {
-  if (a.parts && (a.progress ?? 0) !== (m.progress ?? 0)) return (a.progress ?? 0) > (m.progress ?? 0) ? [a, m] : [m, a];
+// A show in parts on AniList (`parts`, see aniParts.js) that was never the same on both: the side that is further along
+// wins, so a part finished on AniList is not taken back because MyAnimeList was changed later. Once both have been the
+// same (`agreed`), and for every other show, the side changed last wins: that is how an episode is taken back.
+function winner(m, a, agreed) {
+  if (a.parts && !agreed && (a.progress ?? 0) !== (m.progress ?? 0)) return (a.progress ?? 0) > (m.progress ?? 0) ? [a, m] : [m, a];
   return (a.updated ?? 0) > (m.updated ?? 0) ? [a, m] : [m, a];
 }
 
 /**
  * mal, ani: entries {id (MAL id), status, score 0-10, progress, started?, finished?, updated (ms)}; ani entries also
  * carry aniId and entryId. Returns {merged, toMal, toAni, delMal, delAni, both}.
+ * `agreed`: the shows in parts on AniList that have been the same on both.
  * Removals are only copied when there are few of them: many at once is more likely a list that failed to load.
  */
-export function planSync(mal, ani, paired = new Set()) {
+export function planSync(mal, ani, paired = new Set(), agreed = new Set()) {
   const M = new Map(mal.map((e) => [e.id, e]));
   const A = new Map(ani.map((e) => [e.id, e]));
   const merged = [];
@@ -53,7 +55,7 @@ export function planSync(mal, ani, paired = new Set()) {
       const agree = raw.status === m.status && fitCount(pick(m), m.episodes, raw.episodes).progress === (raw.progress ?? 0);
       a = { ...raw, progress: agree ? m.progress ?? 0 : raw.status === 'completed' ? m.episodes : Math.min(raw.progress ?? 0, m.episodes) };
     }
-    const [w, l] = winner(m, a);
+    const [w, l] = winner(m, a, agreed.has(id));
     const want = { ...pick(w), ...(a.parts && { score: w.score || l.score || 0 }), ...dates(w, l) };
     if (differs(m, want)) toMal.push({ id, ...want });
     // REPEATING on AniList reads as Completed; it is not turned into Completed.
@@ -82,6 +84,7 @@ function dates(w, l = {}) {
 }
 
 const KEY = (acct) => `atl:paired:${acct}`;
+/** For the shows in parts that agree on both lists, use `${acct}:parts`. */
 export function readPaired(acct, store = globalThis.localStorage) {
   try { return new Set(JSON.parse(store.getItem(KEY(acct)) ?? '[]')); } catch { return new Set(); }
 }
@@ -99,7 +102,7 @@ const BATCH = 20;
  */
 export async function applySync(plan, { ani, writeMal, onProgress = () => {}, onWait = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const paired = new Set(plan.both);
-  const result = { toAni: 0, toMal: 0, removed: 0, missing: 0, error: null };
+  const result = { toAni: 0, toMal: 0, removed: 0, missing: 0, error: null, failed: new Set() };
   const total = plan.toAni.length + plan.delAni.length + plan.toMal.length + plan.delMal.length;
   let n = 0;
   const step = (k = 1) => { n += k; onProgress(n, total); };
@@ -144,7 +147,7 @@ export async function applySync(plan, { ani, writeMal, onProgress = () => {}, on
     if (FULL_DATE.test(e.finished ?? '')) change.finished = e.finished;
     const res = await writeMal(change).catch(() => ({ status: 0, body: null }));
     if (res.status === 401) { result.error ??= new Error(res.body?.error ?? 'Your MyAnimeList login expired'); break; }
-    if (res.status === 200) { paired.add(e.id); result.toMal += 1; }
+    if (res.status === 200) { paired.add(e.id); result.toMal += 1; } else result.failed.add(e.id);
     step();
   }
   for (const m of plan.delMal) {

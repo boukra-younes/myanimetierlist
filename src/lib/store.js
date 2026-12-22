@@ -174,7 +174,7 @@ function reduceStore(state, action, now) {
           let room = LIMITS.items - Object.keys(items).length;
           for (const [id, mal] of incoming) {
             if (room <= 0) break;
-            if (items[id] || excluded.has(id) || mal.status === 'plan_to_watch' || !statuses.includes(mal.status)) continue;
+            if (items[id] || excluded.has(id) || skip.has(id) || mal.status === 'plan_to_watch' || !statuses.includes(mal.status)) continue;
             items[id] = patched({ ...mal, progress: undefined }, { progress: mal.progress }, now);
             items[id].addedAt = now;
             added.push(id);
@@ -194,6 +194,7 @@ function reduceStore(state, action, now) {
       // Plan to Watch belongs on the watch-later shelf, not on a board.
       const watchlist = { ...ws.watchlist };
       for (const [id, mal] of incoming) {
+        if (skip.has(id)) continue;
         if (mal.en && watchlist[id] && watchlist[id].title !== mal.title) { watchlist[id] = { ...watchlist[id], title: mal.title, en: true }; changed = true; }
         if (mal.status !== 'plan_to_watch' || watchlist[id] || ws.deleted[`w_${id}`] || Object.keys(watchlist).length >= LIMITS.watchlist) continue;
         const entry = sanitizeWatch({ title: mal.title, img: mal.img, en: mal.en, at: now }, id);

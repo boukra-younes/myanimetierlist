@@ -102,14 +102,14 @@ async function lookUp(malIds, token, totals = new Map()) {
       const id = String(m.idMal);
       let parts = null;
       if (nextPart(m) && m.episodes > 0) {
-        const total = totals.get(id) ?? await getMalFacts(id).then((f) => f.episodes ?? 0, () => null);
-        if (total === null) continue; // not known now: asked again next time rather than guessed
+        const total = totals.get(id) ?? await getMalFacts(id).then((f) => f.episodes, () => 0);
+        if (!total) { if (!ids.has(id)) ids.set(id, m.id); continue; } // not known now: its parts are asked again next time rather than guessed
         if (total > m.episodes) parts = await followParts(m, total, token);
       }
       if (!ids.has(id)) ids.set(id, m.id);
       split.set(id, parts);
       if (m.episodes) lengths.set(id, m.episodes);
-      found.push([`parts2:${id}`, { aniId: m.id, parts, episodes: m.episodes ?? 0 }]);
+      found.push([`parts3:${id}`, { aniId: m.id, parts, episodes: m.episodes ?? 0 }]);
     }
     await writeMany(found);
   }
@@ -119,7 +119,7 @@ async function lookUp(malIds, token, totals = new Map()) {
 async function knowParts(malIds, token, totals) {
   const need = malIds.filter((id) => !split.has(id));
   if (!need.length) return;
-  for (const [key, { aniId, parts, episodes }] of Object.entries(await readMany(need.map((id) => `parts2:${id}`), 14 * DAY))) {
+  for (const [key, { aniId, parts, episodes }] of Object.entries(await readMany(need.map((id) => `parts3:${id}`), 14 * DAY))) {
     const id = key.slice(7);
     if (!ids.has(id)) ids.set(id, aniId);
     split.set(id, parts);
@@ -220,8 +220,27 @@ function toParts(entry) {
 }
 const noteSaved = (e) => mine.set(e.aniId, { ...mine.get(e.aniId), ...(e.status && { status: e.status }), ...(Number.isFinite(e.progress) && { progress: e.progress }) });
 
-/** Saves one change. `onlyIfMissing` never overwrites an entry already there, and returns it instead. */
-export async function aniWrite(malId, patch, { onlyIfMissing = false, token = getToken() } = {}) {
+/** Reads what the list has now for the parts of a show, as it can be changed on AniList too. */
+async function readParts(parts, token) {
+  const data = await anilist('query($ids:[Int]){Page(perPage:10){media(id_in:$ids,type:ANIME){id mediaListEntry{status progress}}}}', { ids: parts.map((p) => p.aniId) }, true, token);
+  for (const m of data.Page?.media ?? []) {
+    if (m.mediaListEntry) mine.set(m.id, { status: FROM_ANI[m.mediaListEntry.status], progress: m.mediaListEntry.progress ?? 0 });
+    else mine.delete(m.id);
+  }
+}
+
+const turns = new Map(); // MAL id -> its last save: changes to one show arrive in the order they were made
+/**
+ * Saves one change. `onlyIfMissing` never overwrites an entry already there, and returns it instead. `now`: the show's
+ * status in the app, for a change of episodes alone.
+ */
+export function aniWrite(malId, patch, options) {
+  const id = String(malId);
+  const turn = (turns.get(id) ?? Promise.resolve()).catch(() => {}).then(() => writeOne(id, patch, options));
+  turns.set(id, turn);
+  return turn;
+}
+async function writeOne(malId, patch, { onlyIfMissing = false, token = getToken(), now } = {}) {
   const aniId = await aniIdOf(malId, token);
   await knowParts([String(malId)], token).catch(() => {}); // looked up with its id, or when the list was read
   if (onlyIfMissing) {
@@ -229,7 +248,11 @@ export async function aniWrite(malId, patch, { onlyIfMissing = false, token = ge
     if (e) return { existing: true, status: FROM_ANI[e.status], score: Math.round((e.score ?? 0) / 10), progress: e.progress ?? 0 };
   }
   const { episodes } = await getMalFacts(malId).catch(() => ({}));
-  const changes = toParts({ ...patch, id: malId, aniId, episodes });
+  const parts = split.get(String(malId));
+  if (parts) await readParts(parts, token).catch((error) => { if (error.expired) throw error; }); // else as last known
+  // Going back from the last episode: AniList may have it as completed, and keeps that unless told.
+  const again = !parts && now === 'watching' && !patch.status && Number.isFinite(patch.progress) && episodes > patch.progress;
+  const changes = toParts({ ...patch, ...(again && { status: now }), id: malId, aniId, episodes });
   if (changes.length === 1) await anilist(`mutation{SaveMediaListEntry(${saveArgs(changes[0].aniId, changes[0])}){id}}`, {}, true, token);
   else if (changes.length) await aniSaveBatch(changes, token);
   changes.forEach(noteSaved);

@@ -14,7 +14,7 @@ export function joinParts(id, parts, entries) {
   const all = own.every((e) => e?.status === 'completed');
   const now = own.find((e) => e && e.status !== 'completed'); // the part being watched
   const status = all ? 'completed' : now && now.status !== 'plan_to_watch' ? now.status : progress ? 'watching' : 'plan_to_watch';
-  const finished = (all ? own.at(-1) : now)?.finished;
+  const finished = all ? own.at(-1).finished : undefined; // one part finished is not the show finished
   const started = there[0].started;
   const { started: _s, finished: _f, ...first } = there[0];
   return {
@@ -37,7 +37,8 @@ export function fitCount(patch, mal, ani) {
 
 /**
  * A change to the MyAnimeList show -> the changes to its parts. `entries` (Map aniId -> { status, progress }) is what is
- * known to be on AniList. A part not reached yet is left alone, unless it says more was watched than now.
+ * known to be on AniList. A part not reached yet is left alone, unless it says it was started: episodes can be taken back.
+ * AniList does not change a status by itself, so a part that is being watched (again) is told so.
  */
 export function spreadParts(parts, patch, entries = new Map()) {
   const { started, finished, ...rest } = patch;
@@ -55,8 +56,8 @@ export function spreadParts(parts, patch, entries = new Map()) {
     let out;
     if (i < at) out = known || patch.status === 'completed' ? { ...rest, status: 'completed', progress: p.episodes } : e || !i ? { score: patch.score } : null;
     else if (i === at && i && !e && !patch.status && !known) out = null; // a score alone does not start a part
-    else if (i === at) out = { ...rest, ...(known && { progress: Math.min(p.episodes, Math.max(0, patch.progress - before)) }), ...(i && !e && !patch.status && { status: 'watching' }) };
-    else out = known && e && (e.progress > 0 || done(p)) ? { status: 'plan_to_watch', progress: 0 } : null;
+    else if (i === at) out = { ...rest, ...(known && { progress: Math.min(p.episodes, Math.max(0, patch.progress - before)) }), ...(!patch.status && known && (!e || ['completed', 'plan_to_watch'].includes(e.status)) && { status: 'watching' }) };
+    else out = known && e && (e.progress > 0 || done(p) || e.status === 'watching') ? { status: 'plan_to_watch', progress: 0 } : null;
     if (!out) return null;
     if (started && i === 0) out.started = started;
     if (finished && i === Math.min(at, parts.length - 1)) out.finished = finished;

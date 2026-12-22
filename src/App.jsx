@@ -296,7 +296,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [user]);
   const toAni = async (req) => {
     try {
-      const body = req.remove ? await aniRemove(req.id, { everything: !!req.everything }) : await aniWrite(req.id, { status: req.status, score: req.score, progress: req.progress }, { onlyIfMissing: req.onlyIfMissing });
+      const body = req.remove ? await aniRemove(req.id, { everything: !!req.everything }) : await aniWrite(req.id, { status: req.status, score: req.score, progress: req.progress }, { onlyIfMissing: req.onlyIfMissing, now: Object.values(wsRef.current.lists).find((l) => l.items[req.id])?.items[req.id].status });
       return { status: 200, body };
     } catch (error) {
       if (error.expired) aniExpired();
@@ -309,7 +309,8 @@ function Editor({ auth, onLogout, onSignIn }) {
       if (!hasMal) return toAni(req);
       const res = await api.writeMal(req);
       if (res.status === 200 && aniLive.current && !res.body?.existing) {
-        toAni(req).then((r) => { if (r.status !== 200 && r.status !== 401) notify(`AniList was not updated: ${r.body.error}`, true); });
+        const release = malWriter.hold(req.id);
+        toAni(req).finally(release).then((r) => { if (r.status !== 200 && r.status !== 401) notify(`AniList was not updated: ${r.body.error}`, true); });
       }
       return res;
     },
@@ -450,18 +451,19 @@ function Editor({ auth, onLogout, onSignIn }) {
   const loading = useRef(false);
   const syncing = useRef(false);
   // Keeps MyAnimeList and AniList the same, in the background: the boards do not wait for it.
-  const syncLists = useCallback(async (plan, unmatched) => {
+  const syncLists = useCallback(async (plan, unmatched, inParts, since) => {
     if (syncing.current) return;
     syncing.current = true;
     const token = getToken();
     const result = await applySync(plan, {
-      ani: { ids: (malIds) => aniIds(malIds, token), save: (part) => aniSaveBatch(part, token), remove: (part) => aniDeleteBatch(part, token) },
-      writeMal: api.writeMal,
+      ani: { ids: (malIds) => aniIds(malIds, token), save: (part) => { const changed = malWriter.changedSince(since); return aniSaveBatch(part.filter((e) => !changed.has(String(e.id))), token); }, remove: (part) => aniDeleteBatch(part, token) },
+      writeMal: (change) => (malWriter.changedSince(since).has(String(change.id)) ? Promise.resolve({ status: 200 }) : api.writeMal(change)), // changed here meanwhile: newer than the plan
       onProgress: (n, total) => setMal((m) => ({ ...m, syncing: n < total ? `Syncing MyAnimeList and AniList… ${n} of ${total}` : '' })),
       onWait: () => setMal((m) => ({ ...m, syncing: `${m.syncing?.replace(/ · AniList asked.*$/, '') ?? 'Syncing'} · AniList asked to slow down, going on in a minute` })),
     });
     syncing.current = false;
     savePaired(user.id, result.paired);
+    if (!result.error) savePaired(`${user.id}:parts`, inParts.filter((id) => result.paired.has(id) && !result.failed.has(id)));
     setMal((m) => ({ ...m, syncing: '' }));
     if (result.error?.expired) return aniExpired();
     const parts = [
@@ -473,7 +475,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       pref.set('ani-unmatched-told', '1');
       notify(`${unmatched} shows on your AniList are not on MyAnimeList, so they stay on AniList only`);
     }
-  }, [user, aniExpired, notify]);
+  }, [user, aniExpired, notify, malWriter]);
 
   const loadMal = useCallback(async () => {
     const username = user ? null : pref.get('username');
@@ -482,6 +484,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     const boards = Object.keys(syncTargets(wsRef.current)).length > 0;
     if (!boards && !withAni) return;
     loading.current = true;
+    const since = Date.now();
     setMal((m) => ({ syncing: m.syncing, busy: hasMal || !user ? 'Loading your MyAnimeList…' : 'Loading your AniList…' }));
     try {
       const [malItems, aniRaw] = await Promise.all([
@@ -497,14 +500,18 @@ function Editor({ auth, onLogout, onSignIn }) {
       }
       let items = malItems ?? aniList.items;
       if (malItems && aniList) {
-        const sure = (i) => !aniList.unsure.has(i.id);
-        const plan = planSync(malItems.filter(sure), aniList.items.filter(sure), readPaired(user.id));
+        const changed = malWriter.changedSince(since);
+        const sure = (i) => !aniList.unsure.has(i.id) && !changed.has(i.id);
+        const [paired, agreed] = [readPaired(user.id), readPaired(`${user.id}:parts`)];
+        const plan = planSync(malItems.filter(sure), aniList.items.filter(sure), paired, agreed);
+        plan.both.push(...malItems.filter((i) => !sure(i) && paired.has(i.id)).map((i) => i.id)); // left out this time, still on both
+        const inParts = aniList.items.filter((i) => i.parts && (sure(i) || agreed.has(i.id))).map((i) => i.id);
         items = [...plan.merged, ...malItems.filter((i) => !sure(i))];
-        if (plan.toAni.length + plan.toMal.length + plan.delAni.length + plan.delMal.length) syncLists(plan, aniList.unmatched);
-        else savePaired(user.id, new Set(plan.both));
+        if (plan.toAni.length + plan.toMal.length + plan.delAni.length + plan.delMal.length) syncLists(plan, aniList.unmatched, inParts, since);
+        else { savePaired(user.id, new Set(plan.both)); savePaired(`${user.id}:parts`, inParts.filter((id) => plan.both.includes(id))); }
       }
       const before = wsRef.current;
-      const action = { type: 'malSync', items, targets: syncTargets(before), skip: malWriter.pending() };
+      const action = { type: 'malSync', items, targets: syncTargets(before), skip: [...malWriter.changedSince(since)] };
       const added = Object.keys(action.targets).reduce((n, id) => {
         const after = storeReducer({ ws: before, history: {} }, action).ws.lists[id];
         return n + (after ? Object.keys(after.items).length - Object.keys(before.lists[id].items).length : 0);
