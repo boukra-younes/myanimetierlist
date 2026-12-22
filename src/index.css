@@ -184,6 +184,8 @@ summary::marker { color: var(--muted); }
 .dlg { border-radius: 24px; background: var(--surface); }
 .dlg { animation: rise 180ms ease; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+/* The phone's top bar blends into the page at the top and turns solid once the page scrolls under it. */
+@keyframes top-solid { from { background-color: transparent; border-color: transparent; } }
 @keyframes fade { from { opacity: 0; } }
 @media (max-width: 860px) {
   .top label { font-size: .8rem; }

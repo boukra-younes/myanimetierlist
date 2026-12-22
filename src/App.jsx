@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
 import Login from './components/Login.jsx';
 import AvatarMenu from './components/Avatar.jsx';
+import NavBar from './components/NavBar.jsx';
 import Dialog from './components/Dialog.jsx';
 import { SheetGroup } from './components/Options.jsx';
 import { ICON_BUTTON } from './lib/ui.js';
@@ -24,8 +25,6 @@ import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
 import AnimeCard from './components/AnimeCard.jsx';
 import { BoardDnd } from './components/BoardDnd.jsx';
-import logoDark from './logos/MyAnimeTierList-Midnight-Neon.svg';
-import logoLight from './logos/MyAnimeTierList-Classic-Violet.svg';
 import logoIcon from './logos/MyAnimeTierList-Classic-Violet-icon.svg';
 import * as api from './lib/account.js';
 import { download } from './lib/download.js';
@@ -70,30 +69,14 @@ const BADGE = {
   loggedout: 'Logged out — saved on this device', mergefail: 'Couldn’t merge — export a backup',
 };
 
-// The app frame in Tailwind. Phones (below "tab") get a top bar and a bottom tab bar; wider screens a floating pill bar.
+// The app frame in Tailwind. Phones (below "tab") get a top bar and a bottom tab bar; wider screens a floating bar (NavBar.jsx).
 const SHELL = 'app grid min-h-screen content-start [grid-template:"nav"_auto_"top"_auto_"main"_1fr/minmax(0,1fr)] max-tab:[grid-template:"top"_auto_"main"_1fr/minmax(0,1fr)]';
 const TOP = [
   'top [grid-area:top] flex flex-wrap items-center justify-end gap-x-4 gap-y-2 px-[max(16px,calc((100%-1280px)/2+16px))] pt-3 text-[.85rem] text-muted',
-  'max-tab:sticky max-tab:top-0 max-tab:z-[3] max-tab:flex-nowrap max-tab:justify-start max-tab:gap-2.5 max-tab:border-b max-tab:border-line max-tab:bg-bg max-tab:px-[var(--edge)] max-tab:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:pb-2 max-tab:text-fg',
+  'max-tab:sticky max-tab:top-0 max-tab:z-[3] max-tab:flex-nowrap max-tab:justify-start max-tab:gap-2.5 max-tab:border-b max-tab:border-line max-tab:bg-bg max-tab:supports-[animation-timeline:scroll()]:[animation:top-solid_linear_both] max-tab:supports-[animation-timeline:scroll()]:[animation-timeline:scroll(root)] max-tab:supports-[animation-timeline:scroll()]:[animation-range:0_40px] max-tab:px-[var(--edge)] max-tab:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:pb-2 max-tab:text-fg',
 ].join(' ');
-const NAV = [
-  '[grid-area:nav] mx-4 mt-3.5 flex max-w-[calc(100%-32px)] flex-row flex-wrap items-center gap-0.5 justify-self-center rounded-[32px] border border-line bg-glass p-1.5 shadow-card backdrop-blur-[18px] tab:sticky tab:top-2.5 tab:z-[4]',
-  'max-tab:fixed max-tab:inset-x-0 max-tab:bottom-0 max-tab:z-[4] max-tab:m-0 max-tab:max-w-none max-tab:flex-nowrap max-tab:justify-around max-tab:gap-0 max-tab:justify-self-stretch max-tab:rounded-none max-tab:border-0 max-tab:border-t max-tab:bg-surface max-tab:px-[max(4px,env(safe-area-inset-left))] max-tab:pt-1.5 max-tab:pb-[calc(6px+env(safe-area-inset-bottom))] max-tab:shadow-[0_-6px_20px_rgb(0_0_0/.07)] max-tab:backdrop-blur-none',
-].join(' ');
-const TAB = [
-  'relative flex min-h-[38px] items-center gap-[7px] whitespace-nowrap rounded-full border-0 bg-transparent px-[13px] py-1.5 font-semibold text-fg current:bg-brand current:text-on-brand tab:max-wide:[&>.ic]:hidden',
-  'max-tab:min-h-[50px] max-tab:min-w-0 max-tab:flex-1 max-tab:basis-0 max-tab:flex-col max-tab:justify-center max-tab:gap-[3px] max-tab:rounded-[14px] max-tab:p-0 max-tab:text-[.68rem] max-tab:text-muted max-tab:current:bg-transparent max-tab:current:text-fg',
-  'max-tab:[&>.ic]:grid max-tab:[&>.ic]:h-[30px] max-tab:[&>.ic]:w-[54px] max-tab:[&>.ic]:place-items-center max-tab:[&>.ic]:rounded-[15px] max-tab:[&_svg]:size-[22px] max-tab:current:[&>.ic]:bg-[color-mix(in_srgb,var(--accent)_26%,transparent)]',
-].join(' ');
-const NEW_DOT = 'inline-block size-[7px] flex-none rounded-full bg-accent max-tab:absolute max-tab:top-0.5 max-tab:left-[calc(50%+8px)]';
-const MORE_TILE = 'flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-[20px] border-0 bg-raised px-1 py-2.5 text-[.8rem] font-semibold [&_svg]:size-[26px] current:bg-[color-mix(in_srgb,var(--accent)_26%,var(--raised))]';
-
-/** A section button in the bar. `extra` ones sit behind More on phones; `more` is that button. */
-function Tab({ on, icon, extra, more, children, ...rest }) {
-  const early = () => PAGES[icon]?.preload(); // the file is on its way before the click is done
-  const where = extra ? ' max-tab:hidden' : more ? ' hidden max-tab:flex' : '';
-  return <button className={TAB + where} onPointerEnter={early} onFocus={early} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
-}
+// A tile of a phone sheet: its icon in a tinted square over its name; the open section is outlined.
+const MORE_TILE = 'flex min-h-[96px] flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-transparent bg-raised px-1 py-2.5 text-[.8rem] font-semibold current:border-accent current:text-accent [&_.ic]:grid [&_.ic]:size-11 [&_.ic]:place-items-center [&_.ic]:rounded-[14px] [&_.ic]:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)] [&_.ic]:text-accent [&_svg]:size-[22px]';
 
 // Editor toolbar: counts on the left, actions on the right. Phones show undo, redo and one Tools button that opens the rest in a sheet.
 const TOOL_ACTIONS = 'row tool-actions flex-wrap gap-1.5 m-0 ml-auto justify-end [&>button]:py-1.5 [&>button]:px-3 [&>button]:text-[.85rem] [&>button]:min-h-[34px] [&_.segmented_button]:py-1.5 [&_.segmented_button]:px-3 [&_.segmented_button]:text-[.85rem] [&_.segmented_button]:min-h-[34px]';
@@ -136,7 +119,6 @@ function boot(user) {
 const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile' };
 const VIEWS = Object.keys(TITLES);
 const PAGES = { library: Library, stats: Stats, foryou: ForYou, discover: Discover, seasonal: Seasonal, play: Play, profile: Profile };
-const EXTRA = ['stats', 'seasonal', 'play', 'profile']; // reached through the phone's More tab
 
 function Editor({ auth, onLogout, onSignIn }) {
   const user = auth.user ?? null;
@@ -666,27 +648,12 @@ function Editor({ auth, onLogout, onSignIn }) {
     <div className={SHELL}>
       <header className={TOP}>
         <img className="hidden size-[30px] flex-none max-tab:block" src={logoIcon} alt="MyAnimeTierList" />
-        <span className="top-title hidden min-w-0 flex-1 truncate font-display text-[1.15rem] font-bold tracking-[-.01em] max-tab:block" aria-hidden="true">{TITLES[view]}</span>
+        <span className="top-title hidden min-w-0 flex-1 truncate font-display text-[1.3rem] leading-tight font-bold tracking-[-.015em] max-tab:block" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <AvatarMenu className="hidden max-tab:inline-flex" {...account} />
       </header>
 
-      <nav aria-label="Sections" className={NAV}>
-        <picture className="flex border-r border-line pl-2.5 pr-3.5 mr-1.5 max-wide:hidden">
-          <source srcSet={logoLight} media="(prefers-color-scheme: light)" />
-          <img className="block h-[30px] w-auto" src={logoDark} alt="MyAnimeTierList" />
-        </picture>
-        <img className="hidden size-7 flex-none ml-1 mr-1.5 tab:max-wide:block" src={logoIcon} alt="MyAnimeTierList" />
-        <Tab on={view === 'editor'} icon="editor" onClick={() => setView('editor')}>Editor</Tab>
-        <Tab on={view === 'library'} icon="library" onClick={() => setView('library')}>Library</Tab>
-        <Tab extra on={view === 'stats'} icon="stats" onClick={() => setView('stats')}>Statistics</Tab>
-        <Tab on={view === 'foryou'} icon="foryou" onClick={() => setView('foryou')}>For you</Tab>
-        <Tab on={view === 'discover'} icon="discover" onClick={() => setView('discover')}>Discover{!pref.get('swiped') && <i className={NEW_DOT} aria-hidden="true" />}</Tab>
-        <Tab extra on={view === 'seasonal'} icon="seasonal" onClick={() => setView('seasonal')}>Seasonal</Tab>
-        <Tab extra on={view === 'play'} icon="play" onClick={() => setView('play')}>Play</Tab>
-        <Tab more on={EXTRA.includes(view)} icon="more" aria-haspopup="dialog" onClick={() => setMore(true)}>More</Tab>
-        <AvatarMenu className="inline-flex max-tab:hidden" {...account} />
-      </nav>
+      <NavBar view={view} onView={setView} onMore={() => setMore(true)} onEarly={(v) => PAGES[v]?.preload()} news={!pref.get('swiped')} account={account} />
       {installHelp && <Dialog title="Install the app" onClose={() => setInstallHelp(false)}><InstallApp notify={notify} /></Dialog>}
       {more && (
         <Dialog title="More" className="sheet" onClose={() => setMore(false)}>
