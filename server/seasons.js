@@ -65,6 +65,27 @@ export function placeEntries(entries, counts, rows, open = new Set()) {
   }));
 }
 
+/**
+ * Entries linked to the series without a season (`ids`), placed the same way. A single one, with no `numbered` entries beside
+ * it, is the whole series (season null). Otherwise each takes the seasons its episodes fill (Fairy Tail's three entries),
+ * up to the first season another entry has (Inuyasha before The Final Act).
+ */
+export function placeWhole(ids, counts, rows, numbered = []) {
+  if (ids.length === 1 && !numbered.length) return [{ mal_id: ids[0], season: null, from: 0, to: null, through: null }];
+  const stop = Math.min(...numbered.filter((e) => e.season > 0).map((e) => e.season), Infinity);
+  const held = new Map(); // IMDb season -> how many episodes it has
+  for (const r of rows) if (r.season > 0 && r.season < stop && r.episode > 0) held.set(r.season, (held.get(r.season) ?? 0) + 1);
+  const free = [...held].sort((a, b) => a[0] - b[0]);
+  return [...ids].sort((a, b) => a - b).map((mal_id) => {
+    if (!free.length) return { mal_id, season: 0, from: 0, to: null, through: 0 };
+    const n = counts.get(mal_id) || Infinity;
+    const [season, first] = free.shift();
+    let through = season;
+    for (let sum = first; free.length && sum < n - SLACK;) { const [next, more] = free.shift(); through = next; sum += more; }
+    return { mal_id, season, from: 0, to: null, through };
+  });
+}
+
 /** The IMDb [season, episode] of episode `n` of a placed entry, or null where it has none. */
 export function locate(e, n, rows) {
   if (!e.season || (e.to !== null && e.from + n > e.to)) return null;

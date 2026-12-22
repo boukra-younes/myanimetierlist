@@ -2,7 +2,7 @@
 // The data is copied from IMDb's datasets once a day (scripts/imdb-sync.mjs); it is public, so no login is needed.
 import { json } from './http.js';
 import { malFacts } from './malFacts.js';
-import { locate, placeEntries } from './seasons.js';
+import { locate, placeEntries, placeWhole } from './seasons.js';
 
 const JIKAN = 'https://api.jikan.moe/v4';
 
@@ -183,12 +183,12 @@ export async function episodes(request, env, fetchImpl = fetch) {
     }
     // English names from Jikan for this entry (and the other seasons IMDb lumps into the same series), within a time limit.
     const until = Date.now() + 6500;
-    const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
+    const entries = [{ mal_id: Number(id), season: link.season }];
     try {
-      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=gt.0&select=mal_id,season&order=season.asc&limit=40`);
+      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&or=(season.gt.0,season.is.null)&select=mal_id,season&order=season.asc&limit=40`);
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
-    const seasoned = entries.filter((e) => e.season > 0).sort((a, b) => a.season - b.season || a.mal_id - b.mal_id);
+    const seasoned = entries.filter((e) => e.season !== 0).sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.mal_id - b.mal_id);
     const raw = new Map(seasoned.map((e) => [e.mal_id, new Map()])); // MAL id -> episode number -> English title
     const put = (entry, n, title) => raw.get(entry.mal_id).set(n, title);
 
@@ -253,11 +253,13 @@ export async function episodes(request, env, fetchImpl = fetch) {
       const names = raw.get(m);
       return [m, kinds.get(m) === 'MOVIE' ? 0 : counts.get(m) ?? states.get(m)?.total ?? (names.size ? Math.max(...names.keys()) : 0)];
     }));
-    const placed = placeEntries(seasoned, lengths, rows, new Set(ids.filter((m) => kinds.get(m) === 'RELEASING')));
+    const numbered = placeEntries(seasoned, lengths, rows, new Set(ids.filter((m) => kinds.get(m) === 'RELEASING')));
+    const placed = [...placeWhole(seasoned.filter((e) => e.season === null).map((e) => e.mal_id), lengths, rows, numbered), ...numbered];
     const named = new Map(); // "season:episode" -> English title
     for (const e of placed) {
-      const eps = e.through > e.season ? rows.filter((r) => r.episode > 0) : rows;
-      for (const [n, title] of raw.get(e.mal_id)) { const at = locate(e, n, eps); if (at) named.set(at.join(':'), title); }
+      // Over several seasons the numbers only tell which episode it is when IMDb has them all.
+      if (e.through > e.season && rows.filter((r) => r.episode > 0 && r.season >= e.season && r.season <= e.through).length !== lengths.get(e.mal_id)) continue;
+      for (const [n, title] of raw.get(e.mal_id)) { const at = locate(e.season === null ? { ...e, season: 1, through: 1 } : e, n, rows); if (at) named.set(at.join(':'), title); }
     }
     // A borrowed name that turns up in more than one season is a repeat (a list of the first season given for a later one):
     // those episodes keep IMDb's own name.
@@ -265,17 +267,17 @@ export async function episodes(request, env, fetchImpl = fetch) {
     for (const [k, title] of named) { const season = k.split(':')[0]; if (!seasonsOf.has(title)) seasonsOf.set(title, new Set()); seasonsOf.get(title).add(season); }
     const nameOf = (r) => { const t = named.get(`${r.season}:${r.episode}`); return t && seasonsOf.get(t).size === 1 ? t : r.title; };
     // Every season as long as MyAnimeList says it is, and the seasons IMDb does not have.
-    // An entry that is the whole series says nothing about the length of season 1, unless that is all IMDb has.
-    const whole = (e) => link.season === null && e.mal_id === Number(id) && rows.some((r) => r.season > 1);
-    const full = fillSeasons(rows, placed.filter((e) => e.through === e.season && !whole(e)), counts);
+    // An entry over several seasons says nothing about the length of each.
+    const single = rows.every((r) => r.season <= 1);
+    const full = fillSeasons(rows, placed.filter((e) => e.through === e.season).map((e) => (e.season === null && single ? { ...e, season: 1 } : e)), counts);
     const mine = placed.find((e) => e.mal_id === Number(id));
     return json({
-      found: true, imdb: link.imdb, season: link.season === null ? null : mine?.season ?? link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
+      found: true, imdb: link.imdb, season: mine ? mine.season : link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
       // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
       episodes: full.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, nameOf(r), r.imdb]),
       // Where each MyAnimeList entry sits: [id, season, episodes before it, its last episode or null for the
       // rest of the season, the last season it runs on into].
-      parts: placed.map((e) => [e.mal_id, e.mal_id === Number(id) && link.season === null ? null : e.season, e.from, e.to, e.through]),
+      parts: placed.map((e) => [e.mal_id, e.season, e.from, e.to, e.through]),
       // More English names are still being read: ask again soon.
       ...(partial && { partial: true }),
     }, 200, partial ? {} : cache);

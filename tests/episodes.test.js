@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
-import { locate, placeEntries } from '../server/seasons.js';
+import { locate, placeEntries, placeWhole } from '../server/seasons.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
 import { anilistTitles, episodes, jikanTitles, kitsuStep } from '../server/episodes.js';
@@ -114,6 +114,14 @@ describe('where entries sit in IMDb seasons', () => {
     expect(seenTest(seasons, { id: '269', status: 'completed' }, 1, [[269, 1, 0, null, 3]])(3, 22)).toBe(true);
     // The next season is another entry's: IMDb only misses episodes.
     expect(place([[1, 1, 25], [2, 2, 12]], size(5, 12))).toEqual([[1, 1, 0, null], [2, 2, 0, null]]);
+  });
+  it('places entries linked to the series without a season by their length', () => {
+    const at = (list, rows, numbered) => placeWhole(list.map(([id]) => id), new Map(list), rows, numbered).map((e) => [e.mal_id, e.season, e.through]);
+    expect(at([[21, 1100]], size(60, 80))).toEqual([[21, null, null]]); // One Piece: the whole series
+    expect(at([[249, 167]], size(27, 27, 27, 18, 27, 20, 21, 26), [{ mal_id: 6811, season: 8 }])).toEqual([[249, 1, 7]]); // Inuyasha
+    expect(at([[918, 201]], size(201, 51, 13, 51, 12), [{ mal_id: 9969, season: 5 }])).toEqual([[918, 1, 1]]); // Gintama
+    expect(at([[35972, 51], [6702, 175], [22043, 102]], size(48, 48, 54, 25, 51, 39, 12, 51))).toEqual([[6702, 1, 4], [22043, 5, 7], [35972, 8, 8]]); // Fairy Tail
+    expect(at([[39967, 20]], size(76), [{ mal_id: 36531, season: 1 }])).toEqual([[39967, 0, 0]]);
   });
   it('keeps to the list when IMDb misses episodes, or a part is still airing', () => {
     expect(place([[1, 1, 25], [2, 2, 12], [3, 3, 12], [4, 3, 10], [5, 4, 28]], size(25, 1, 5, 28)).map((e) => e[1])).toEqual([1, 2, 3, 3, 4]);
