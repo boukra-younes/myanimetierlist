@@ -883,6 +883,7 @@ test('alternative versions: the person decides, the pair shares a tier and stays
   await page.getByRole('dialog', { name: 'Show 2' }).getByRole('region', { name: 'On your list' }).getByRole('button', { name: 'S', exact: true }).click();
   await expect(tier(page, 'S').locator('.card.twin')).toHaveCount(2);
   await expect(tier(page, 'B').locator('.card.twin')).toHaveCount(0);
+  await page.waitForFunction(() => !history.state?.dialog); // closing the details goes one step back; a reload would cut that off
   await page.reload();
   await expect(tier(page, 'S').locator('.card.twin')).toHaveCount(2);
 
