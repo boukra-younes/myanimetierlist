@@ -11,7 +11,10 @@ import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Swipe from './Swipe.jsx';
 import Icon from './Icon.jsx';
-import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, STORY, STORY_TONE } from '../lib/ui.js';
+import Options from './Options.jsx';
+import TabRow from './TabRow.jsx';
+import { usePhone } from '../lib/usePhone.js';
+import { MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, STORY, STORY_TONE } from '../lib/ui.js';
 
 const RANKINGS = {
   all: 'Top rated', airing: 'Top airing', bypopularity: 'Most popular', favorite: 'Most favourited', upcoming: 'Most anticipated',
@@ -36,7 +39,9 @@ const ORDER = {
   title: (a, b) => a.title.localeCompare(b.title),
 };
 
-const SWIPING = 'flex flex-wrap items-center gap-x-3.5 gap-y-1 [&_h1]:m-0 [&>.row:first-child]:m-0 [&_.sw]:order-2 [&_.sw]:flex-[0_0_100%] [&_.sw]:min-w-0 max-[700px]:[&>.row:first-child]:sr-only max-[700px]:[&_.discover-modes]:mx-auto max-[700px]:[&>.segmented]:mt-0';
+const SWIPING = 'flex flex-wrap items-center gap-x-3.5 gap-y-1 [&_h1]:m-0 [&>.row:first-child]:m-0 [&_.sw]:order-2 [&_.sw]:flex-[0_0_100%] [&_.sw]:min-w-0 max-[700px]:[&>.segmented]:mt-0';
+// Phones: how to discover on top, then the search, whichever way was chosen.
+const PHONE = 'max-tab:flex max-tab:flex-col max-tab:flex-nowrap max-tab:items-stretch max-tab:gap-2 max-tab:[&>*]:min-w-0 max-tab:[&>*]:my-0! max-tab:[&>.discover-modes]:-order-1 max-tab:[&>.discover-modes]:grid max-tab:[&>.discover-modes]:grid-cols-3 max-tab:[&>.discover-modes_button]:px-1 max-tab:[&>.discover-modes_button]:whitespace-nowrap max-[380px]:[&>.discover-modes_button]:text-[.78rem]';
 const RANKING = 'ranking list-none m-0 p-0 grid gap-2.5 [&>li]:grid [&>li]:grid-cols-[auto_84px_minmax(0,1fr)_130px_150px] [&>li:not(:has(.place))]:grid-cols-[84px_minmax(0,1fr)_130px_150px] [&>li]:gap-3.5 [&>li]:items-center [&>li]:m-0 [&>li]:p-3 [&>li]:transition-[box-shadow,border-color] [&>li]:duration-160 [&>li:hover]:border-accent max-tab:[&>li]:relative max-tab:[&>li]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li:not(:has(.place))]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li]:gap-x-2.5 max-tab:[&>li]:gap-y-2';
 
 export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
@@ -48,6 +53,8 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const [view, setView] = useState(() => pref.get('discover-view') ?? 'rows');
   const [recent, setRecent] = useState(recentSearches);
   const [attempt, setAttempt] = useState(0);
+  const phone = usePhone();
+  const [sheet, setSheet] = useState(false); // phones: the filters
   const [result, setResult] = useState({ shows: [], next: null, loading: true });
   const current = useRef(0);
   const { tab, ranking, text, genre, year, format, from } = state;
@@ -167,13 +174,21 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     );
   };
 
+  const startAt = (
+    <label>Start at{' '}
+      <select value={from} onChange={(e) => set({ from: Number(e.target.value) })} aria-label="Start at rank">
+        {[1, 100, 250, 500, 1000, 2000, 5000, 10000].map((n) => <option key={n} value={n === 1 ? 0 : n - 1}>#{n}</option>)}
+      </select>
+    </label>
+  );
+
   return (
-    <div className={`discover [&_.row_h1]:ml-0 [&_.row_h1]:mr-auto [&_.row_h1]:my-0 [&>.segmented]:mt-2.5 ${swiping ? SWIPING : ''}`}>
-      <div className="row">
+    <div className={`discover [&_.row_h1]:ml-0 [&_.row_h1]:mr-auto [&_.row_h1]:my-0 [&>.segmented]:mt-2.5 ${swiping ? SWIPING : ''} ${PHONE}`}>
+      <div className={`row ${PAGE_TITLE}`}>
         <h1>Discover</h1>
-        {!swiping && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
+        {!swiping && !phone && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
       </div>
-      <input ref={searchRef} type="search" className={swiping ? 'order-1 flex-[1_1_220px] max-[700px]:basis-full w-auto min-w-0 m-0 px-4 py-[7px] text-[length:inherit]' : 'w-full px-[18px] py-3 text-[1.05rem]'} value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Search any anime… (/)" aria-label="Search anime" maxLength={64} />
+      <input ref={searchRef} type="search" className={swiping ? 'order-1 max-tab:order-0 flex-[1_1_220px] max-tab:flex-none w-auto min-w-0 m-0 px-4 py-[7px] text-[length:inherit]' : 'w-full px-[18px] max-tab:px-4 py-3 max-tab:py-[7px] text-[1.05rem] max-tab:text-[1rem]'} value={text} onChange={(e) => set({ text: e.target.value })} placeholder={phone ? 'Search any anime…' : 'Search any anime… (/)'} aria-label="Search anime" maxLength={64} />
       {!swiping && !text && recent.length > 0 && (
         <div className="row recent" aria-label="Recent searches">
           <span className="muted">Recent</span>
@@ -187,27 +202,23 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
             {[['swipe', <><Icon name="cards" /> Swipe</>], ['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
           </span>
           {tab === 'rankings' ? (
-            <div className="row" role="group" aria-label="Ranking">
+            <TabRow label="Ranking" value={ranking} className="row">
               {Object.entries(RANKINGS).map(([key, label]) => (
                 <button key={key} aria-pressed={ranking === key} className={ranking === key ? 'primary' : ''} onClick={() => set({ ranking: key, from: 0 })}>{label}</button>
               ))}
-            </div>
+            </TabRow>
           ) : null}
-          {tab === 'swipe' ? null : tab === 'rankings' ? (
+          {tab === 'swipe' || (tab === 'rankings' && phone) ? null : tab === 'rankings' ? (
             <div className="row">
-              <label>Start at{' '}
-                <select value={from} onChange={(e) => set({ from: Number(e.target.value) })} aria-label="Start at rank">
-                  {[1, 100, 250, 500, 1000, 2000, 5000, 10000].map((n) => <option key={n} value={n === 1 ? 0 : n - 1}>#{n}</option>)}
-                </select>
-              </label>
+              {startAt}
               <span className="muted">Keep scrolling to see every ranked show.</span>
             </div>
           ) : (
-            <div className="row">
+            <div className="row max-tab:grid max-tab:grid-cols-3 max-tab:[&_select]:min-w-0 max-tab:[&_select]:px-2.5 max-tab:[&_select]:text-[.85rem]">
               {select('Genre', genre, GENRES.map((g) => [g, g]), (v) => set({ genre: v }))}
               {select('Year', year, YEARS.map((y) => [String(y), String(y)]), (v) => set({ year: v }))}
               {select('Format', format, Object.entries(FORMATS), (v) => set({ format: v }))}
-              <span className="muted">Most popular first</span>
+              <span className="muted max-tab:hidden">Most popular first</span>
             </div>
           )}
         </>
@@ -215,7 +226,9 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
 
       {swiping && <Swipe ws={ws} list={list} malIds={malIds} act={act} synced={!!onEdit} onAdd={onAdd} onLater={onLater} onDetails={onDetails} notify={notify} />}
       {!swiping && (<>
-      <div className="row panel gap-2.5 [&_.segmented]:ml-auto">
+      {(!phone || sheet) && (
+      <Options title="Sort and filter" done={`Show ${shown.length} shows`} onClose={() => setSheet(false)} className="tab:gap-2.5 tab:[&_.segmented]:ml-auto max-tab:[&_.segmented]:col-span-full max-tab:[&_.segmented]:grid max-tab:[&_.segmented]:grid-cols-2">
+        {phone && mode === 'rankings' && startAt}
         {select('Type', filters.type, [['TV', 'TV series'], ['MOVIE', 'Movies'], ['OVA', 'OVAs'], ['story', KINDS.story], ['side', KINDS.side]], (type) => setFilters((f) => ({ ...f, type })))}
         {select('Score', filters.score, [7, 7.5, 8, 8.5, 9].map((n) => [String(n), `${n}+`]), (score) => setFilters((f) => ({ ...f, score })))}
         {select('Airing', filters.airing, [['FINISHED', 'Finished'], ['RELEASING', 'Airing now'], ['NOT_YET_RELEASED', 'Upcoming']], (airing) => setFilters((f) => ({ ...f, airing })))}
@@ -225,12 +238,15 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
         <span className="segmented" role="group" aria-label="Layout">
           {[['rows', 'Rows'], ['grid', 'Posters']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('discover-view', v); }}>{t}</button>)}
         </span>
-      </div>
+        {phone && <button className="col-span-full" disabled={!shown.length} onClick={() => { setSheet(false); surprise(); }}><Icon name="foryou" /> Surprise me</button>}
+      </Options>
+      )}
 
       <div className="row">
         <h2>{searching ? `Results for “${query}”` : tab === 'rankings' ? RANKINGS[ranking] : [genre || 'All genres', year, FORMATS[format]].filter(Boolean).join(' · ')} <span className="muted">({shown.length})</span></h2>
+        {phone && <button aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="filters" /> Filters{active ? ' (on)' : ''}</button>}
         {result.shows.length > 0 && (
-          <span className="muted inline-flex items-center gap-2 ml-auto text-[.85rem] [&_progress]:w-[120px]">You have {seenCount} of these {result.shows.length}<progress value={seenCount} max={result.shows.length} aria-label="Share of these you have" /></span>
+          <span className="muted inline-flex items-center gap-2 ml-auto max-tab:ml-0 max-tab:w-full max-tab:justify-between text-[.85rem] [&_progress]:w-[120px]">You have {seenCount} of these {result.shows.length}<progress value={seenCount} max={result.shows.length} aria-label="Share of these you have" /></span>
         )}
       </div>
 

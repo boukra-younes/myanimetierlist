@@ -9,7 +9,9 @@ import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
 import ShowCard from './ShowCard.jsx';
 import Icon from './Icon.jsx';
-import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_GRID, STORY, STORY_TONE } from '../lib/ui.js';
+import Options from './Options.jsx';
+import { usePhone } from '../lib/usePhone.js';
+import { ICON_BUTTON, MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_GRID, STORY, STORY_TONE, TAB_ROW } from '../lib/ui.js';
 
 const SORTS = {
   popularity: ['Popularity', (a, b) => (b.alPopularity ?? 0) - (a.alPopularity ?? 0)],
@@ -115,6 +117,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   );
   const props = (show) => ({ show, mine: list.items[show.id], saved: !!ws.watchlist[show.id], onDetails, onAdd: (s, status) => onAdd(toItem(s), status), onLater });
   const watchlist = Object.values(ws.watchlist).sort((a, b) => b.at - a.at);
+  const phone = usePhone();
   const now = currentSeason();
   const narrowed = fresh || onlyMine || Object.values(filters).some(Boolean);
   const filtered = q || fresh || onlyMine || Object.values(filters).some(Boolean);
@@ -126,29 +129,34 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
     ['listed or saved', all.filter(has).length],
   ];
 
+  const sorter = <label>Sort{' '}<select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).filter(([v]) => v !== 'match' || taste.size).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+  const away = at.season !== now.season || at.year !== now.year;
+
   return (
     <div className="season [&_label.check]:inline-flex [&_label.check]:items-center [&_label.check]:gap-1.5 [&_h3.rec-title]:m-0" style={{ '--tone': TONE[at.season] ?? '#4d8df6' }}>
-      <header className="grid grid-cols-[minmax(0,1fr)_auto] max-[700px]:grid-cols-1 gap-x-6 gap-y-3.5 items-end p-5 max-[700px]:p-3.5 mb-3.5 border border-line rounded-3xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--tone)_34%,var(--surface)),var(--surface)_70%)] shadow-[0_4px_16px_rgb(0_0_0/.08)] [&_h1]:m-0 [&_h1]:text-[.85rem] [&_h1]:tracking-[.14em] [&_h1]:uppercase [&_h1]:opacity-75">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] max-[700px]:grid-cols-1 gap-x-6 gap-y-3.5 items-end p-5 max-[700px]:p-3.5 max-tab:gap-y-2.5 mb-3.5 max-tab:mb-2.5 border border-line rounded-3xl bg-[linear-gradient(135deg,color-mix(in_srgb,var(--tone)_34%,var(--surface)),var(--surface)_70%)] shadow-[0_4px_16px_rgb(0_0_0/.08)] [&_h1]:m-0 [&_h1]:text-[.85rem] [&_h1]:tracking-[.14em] [&_h1]:uppercase [&_h1]:opacity-75">
         <div>
-          <h1>Seasonal</h1>
-          <p className="mt-0.5 mb-0 text-[clamp(1.9rem,6vw,3rem)] font-extrabold leading-[1.1] flex flex-wrap items-center gap-3 [&_.pill]:text-[.75rem]">{words(at.season)} {at.year}{at.season === now.season && at.year === now.year && <span className="pill">On now</span>}</p>
+          <h1 className={PAGE_TITLE}>Seasonal</h1>
+          <p className="mt-0.5 max-tab:mt-0 mb-0 text-[clamp(1.6rem,6vw,3rem)] font-extrabold leading-[1.1] flex flex-wrap items-center gap-3 [&_.pill]:text-[.75rem]">{words(at.season)} {at.year}{!away && <span className="pill">On now</span>}</p>
+          {phone && result.status === 'ok' && <p className="m-0 mt-1 text-[.82rem] text-muted">{stats.filter(([label, n]) => n || label === 'shows').map(([label, n]) => `${n}${label === 'shows' && result.more ? '+' : ''} ${label}`).join(' · ')}</p>}
         </div>
-        {result.status === 'ok' && (
-          <dl className="flex flex-wrap gap-2 m-0 max-tab:grid max-tab:grid-cols-4 max-tab:gap-1.5 max-tab:[&>div]:p-2 max-tab:[&_dd]:text-[1.2rem] max-tab:[&_dt]:text-[.65rem] [&>div]:flex [&>div]:flex-col [&>div]:min-w-[92px] [&>div]:px-3.5 [&>div]:py-2 [&>div]:rounded-[14px] [&>div]:bg-surface [&>div]:border [&>div]:border-line [&_dd]:m-0 [&_dd]:text-[1.35rem] [&_dd]:font-extrabold [&_dt]:text-[.72rem] [&_dt]:text-muted">{stats.map(([label, n]) => <div key={label}><dd>{n}{label === 'shows' && result.more ? '+' : ''}</dd><dt>{label}</dt></div>)}</dl>
+        {!phone && result.status === 'ok' && (
+          <dl className="flex flex-wrap gap-2 m-0 [&>div]:flex [&>div]:flex-col [&>div]:min-w-[92px] [&>div]:px-3.5 [&>div]:py-2 [&>div]:rounded-[14px] [&>div]:bg-surface [&>div]:border [&>div]:border-line [&_dd]:m-0 [&_dd]:text-[1.35rem] [&_dd]:font-extrabold [&_dt]:text-[.72rem] [&_dt]:text-muted">{stats.map(([label, n]) => <div key={label}><dd>{n}{label === 'shows' && result.more ? '+' : ''}</dd><dt>{label}</dt></div>)}</dl>
         )}
-        <div className="row col-span-full m-0">
-          <button onClick={() => go(shiftSeason(at, -1))}><Icon name="left" /> Previous</button>
+        <div className="row col-span-full m-0 max-tab:flex-nowrap max-tab:[&_select]:flex-1 max-tab:[&_select]:min-w-0 max-tab:[&_select]:pl-3 max-tab:[&_select]:pr-1.5">
+          <button className={phone ? ICON_BUTTON : ''} aria-label={phone ? 'Previous season' : undefined} onClick={() => go(shiftSeason(at, -1))}><Icon name="left" />{!phone && ' Previous'}</button>
           <select value={at.season} onChange={(e) => go({ ...at, season: e.target.value })} aria-label="Season">{SEASONS.map((s) => <option key={s} value={s}>{words(s)}</option>)}</select>
           <select value={at.year} onChange={(e) => go({ ...at, year: Number(e.target.value) })} aria-label="Year">
             {Array.from({ length: Math.max(now.year + 2, at.year) - Math.min(1960, at.year) + 1 }, (_, i) => Math.max(now.year + 2, at.year) - i).map((y) => <option key={y}>{y}</option>)}
           </select>
-          <button onClick={() => go(shiftSeason(at, 1))}>Next <Icon name="right" /></button>
-          <button onClick={() => go(now)}>Current season</button>
-          <button onClick={() => setRefresh((r) => r + 1)}>Refresh</button>
+          <button className={phone ? ICON_BUTTON : ''} aria-label={phone ? 'Next season' : undefined} onClick={() => go(shiftSeason(at, 1))}>{!phone && 'Next '}<Icon name="right" /></button>
+          {!phone && <button onClick={() => go(now)}>Current season</button>}
+          {!phone && <button onClick={() => setRefresh((r) => r + 1)}>Refresh</button>}
         </div>
+        {phone && away && <button onClick={() => go(now)}>Back to the current season</button>}
       </header>
 
-      <div className="row">
+      <div className={`row ${TAB_ROW} max-tab:[&_.segmented_button]:px-2.5 max-tab:[&_.segmented_button]:text-[.85rem]`}>
         <span className="segmented" role="group" aria-label="View">
           <button aria-pressed={tab === 'season'} onClick={() => setTab('season')}>Season</button>
           <button aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watch later ({watchlist.length})</button>
@@ -167,12 +175,13 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
         </>
       ) : (
         <>
-          <div className="row">
-            <input type="search" className="grow" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find in this season" aria-label="Find in this season" />
-            <label>Sort{' '}<select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).filter(([v]) => v !== 'match' || taste.size).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</select></label>
-            <button aria-expanded={showFilters || narrowed} onClick={() => setShowFilters((v) => !v)}>Filters{narrowed ? ' (on)' : ''}</button>
+          <div className="row max-tab:flex-nowrap max-tab:[&>button]:flex-none max-tab:[&>button]:whitespace-nowrap">
+            <input type="search" className="grow max-tab:min-w-0" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find in this season" aria-label="Find in this season" />
+            {!phone && sorter}
+            <button aria-expanded={showFilters || (narrowed && !phone)} onClick={() => setShowFilters((v) => !v)}>{phone && <><Icon name="filters" />{' '}</>}Filters{narrowed ? ' (on)' : ''}</button>
           </div>
-          {(showFilters || narrowed) && <div className="row panel filter-panel">
+          {(showFilters || (narrowed && !phone)) && <Options title="Sort and filter" done={`Show ${shown.length} shows`} onClose={() => setShowFilters(false)} className="filter-panel">
+            {phone && sorter}
             {select('airing', 'Status', AIRING)}
             {select('format', 'Format', options(all.map((s) => s.format)).map((f) => [f, words(f)]))}
             {select('genre', 'Genre', options(all.flatMap((s) => s.genres)).map((g) => [g, g]))}
@@ -180,7 +189,8 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
             <label className="check"><input type="checkbox" checked={fresh} onChange={(e) => { setFresh(e.target.checked); setOnlyMine(false); }} /> New to me</label>
             <label className="check"><input type="checkbox" checked={onlyMine} onChange={(e) => { setOnlyMine(e.target.checked); setFresh(false); }} /> Only my shows</label>
             {filtered && <button className="link" onClick={() => { setFilters(NONE); setQuery(''); setFresh(false); setOnlyMine(false); }}>Clear filters</button>}
-          </div>}
+            {phone && <button className="col-span-full" onClick={() => { setShowFilters(false); setRefresh((r) => r + 1); }}><Icon name="refresh" /> Reload this season</button>}
+          </Options>}
           {result.status === 'loading' && <p role="status">Loading the season…</p>}
           {result.status === 'error' && <p role="alert" className="warning">{result.error} <button onClick={() => setRefresh((r) => r + 1)}>Try again</button></p>}
           {result.status === 'ok' && !shown.length && <p className="panel">No shows match.</p>}

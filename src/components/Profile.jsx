@@ -13,6 +13,8 @@ import { Cover } from './AnimeCard.jsx';
 import { Face } from './Avatar.jsx';
 import { Bars, Heatmap, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
+import TabRow from './TabRow.jsx';
+import { usePhone } from '../lib/usePhone.js';
 import Compare from './Compare.jsx';
 import YourData from './YourData.jsx';
 import Logins, { linkSite, useAniLogin } from './Logins.jsx';
@@ -33,7 +35,7 @@ const BADGES = 'list-none m-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,
 
 function Section({ id, title, note, children }) {
   return (
-    <section id={id} className="p-section scroll-mt-[84px] [&_h3]:text-[1rem] [&_h3]:mt-4 [&_h3]:mb-2 [&_h3_.muted]:font-normal [&_h3_.muted]:text-[.82rem]" aria-labelledby={`${id}-h`}>
+    <section id={id} className="p-section scroll-mt-[84px] max-tab:pointer-coarse:scroll-mt-[calc(env(safe-area-inset-top)+122px)] [&_h3]:text-[1rem] [&_h3]:mt-4 [&_h3]:mb-2 [&_h3_.muted]:font-normal [&_h3_.muted]:text-[.82rem]" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>{title} {note && <span className="muted">{note}</span>}</h2>
       {children}
     </section>
@@ -158,6 +160,20 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
   const unscored = items.filter((i) => i.status === 'completed' && !i.score).length;
   const year = new Date().getFullYear();
   const goalsSet = !!parseGoals(pref.get('goals'), year);
+  const phone = usePhone();
+  const [reading, setReading] = useState(SECTIONS[0][0]);
+  useEffect(() => {
+    // The last section whose heading has reached the line of names is the one being read.
+    let frame = 0;
+    const look = () => {
+      frame = 0;
+      const at = SECTIONS.findLast(([id]) => (document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) < 180);
+      setReading((at ?? SECTIONS[0])[0]);
+    };
+    const onScroll = () => { frame ||= requestAnimationFrame(look); };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
+  }, []);
   const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   const todo = [
     !items.length && ['Your list is empty', 'Bring in the shows you have watched.', 'Open the editor', () => onGo('editor')],
@@ -182,7 +198,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
 
   return (
     <div className={`profile flex flex-col gap-[22px] ${BAR_ROWS} [&_section_h2_.muted]:font-normal [&_section_h2_.muted]:text-[.85rem] [&_.tool-grid]:items-start [&_.tool-grid]:mt-0 [&_.tiles_li>button]:flex [&_.tiles_li>button]:flex-col [&_.tiles_li>button]:items-[inherit] [&_.tiles_li>button]:w-full [&_.tiles_li>button]:p-0 [&_.tiles_li>button]:border-0 [&_.tiles_li>button]:bg-transparent [&_.tiles_li>button]:[text-align:inherit] [&_.tiles_li>button]:gap-0.5`}>
-      <header className="panel profile-head flex flex-wrap gap-[18px] items-center [&_.face]:size-24 [&_.face]:text-[2.4rem] [&>div:nth-of-type(1)]:mr-auto [&_p]:my-0.5">
+      <header className="panel profile-head flex flex-wrap gap-[18px] items-center [&_.face]:size-24 [&_.face]:text-[2.4rem] [&>div:nth-of-type(1)]:mr-auto [&_p]:my-0.5 max-tab:grid max-tab:grid-cols-[64px_minmax(0,1fr)] max-tab:gap-3 max-tab:p-3.5 max-tab:mt-0 max-tab:[&_.face]:size-16 max-tab:[&_.face]:text-[1.6rem] max-tab:[&_h1]:text-[1.3rem] max-tab:[&_h1]:m-0 max-tab:[&_h1]:truncate max-tab:[&>.row]:col-span-full max-tab:[&>.row]:m-0 max-tab:[&>.row>*]:flex-auto max-tab:[&>.row>*]:text-center max-tab:[&>.row>*]:text-[.85rem]">
         <Face user={user} />
         <div>
           <h1>{user?.name ?? 'Guest'}</h1>
@@ -211,13 +227,16 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
           {user && !user.ani && aniOk && <button className="primary bg-[#02a9ff] text-white border-transparent" onClick={() => linkSite('ani')}>Link AniList</button>}
           {onSync && <button onClick={onSync}><Icon name="refresh" /> Sync now</button>}
           <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my summary</button>
-          <button onClick={onShortcuts}>Keyboard shortcuts</button>
+          {!phone && <button onClick={onShortcuts}>Keyboard shortcuts</button>}
           {user ? <button onClick={onLogout}>Log out</button> : <button className="primary" onClick={onSignIn}>Log in</button>}
         </div>
       </header>
 
-      <div className="flex flex-wrap gap-2 overflow-visible pb-1 -my-1 [scrollbar-width:thin]" role="group" aria-label="Jump to a section">
-        {SECTIONS.map(([id, label]) => <button key={id} className="chip whitespace-nowrap flex-none rounded-full px-3.5 py-[5px] text-[.85rem]" onClick={() => go(id)}>{label}</button>)}
+      {/* On a touch phone this line stays under the top bar and follows the section being read. */}
+      <div className="-my-1 max-tab:pointer-coarse:sticky max-tab:pointer-coarse:top-[calc(env(safe-area-inset-top)+50px)] max-tab:pointer-coarse:z-2 max-tab:pointer-coarse:-mx-(--edge) max-tab:pointer-coarse:px-(--edge) max-tab:pointer-coarse:-my-3 max-tab:pointer-coarse:py-2 max-tab:pointer-coarse:bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] max-tab:pointer-coarse:backdrop-blur-[18px]">
+        <TabRow label="Jump to a section" value={reading} className="flex flex-wrap gap-2 pb-1 max-tab:pointer-coarse:pb-0">
+          {SECTIONS.map(([id, label]) => <button key={id} aria-current={reading === id ? 'true' : undefined} className="chip whitespace-nowrap flex-none rounded-full px-3.5 py-[5px] text-[.85rem] max-tab:pointer-coarse:aria-[current=true]:bg-brand max-tab:pointer-coarse:aria-[current=true]:text-on-brand" onClick={() => go(id)}>{label}</button>)}
+        </TabRow>
       </div>
 
       <Section id="p-overview" title="At a glance">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BAR_ROWS } from '../lib/ui.js';
+import { BAR_ROWS, ICON_BUTTON, PAGE_TITLE } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { useCards } from '../lib/useCards.js';
 import { MIN_RANKED, MIN_TIERS, collection, insights } from '../lib/stats.js';
@@ -9,6 +9,8 @@ import {
 } from '../lib/watchStats.js';
 import { Bars, Columns, Donut, FoldedBars, Heatmap, Histogram, Scatter, Stacked, percent } from './charts.jsx';
 import Icon from './Icon.jsx';
+import TabRow from './TabRow.jsx';
+import { usePhone } from '../lib/usePhone.js';
 import { Cover } from './AnimeCard.jsx';
 import { KEYS, SORTS, dated, episodeCounts, headline, rankRows } from '../lib/aniStats.js';
 import { loadCredits } from '../lib/credits.js';
@@ -478,6 +480,7 @@ function YearReview({ items, list, user, notify, onDetails }) {
 }
 
 export default function Stats({ list, watchlist = [], planned = [], user, notify = () => {}, onDrill, onDetails }) {
+  const phone = usePhone();
   const [tab, setTab] = useState('overview');
   const [scope, setScope] = useState('all');
   // Plan to Watch from the Watch later list and from MyAnimeList, each show once.
@@ -516,19 +519,30 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
 
   return (
     <div className={`ss ${BAR_ROWS} [&_.segmented]:max-w-full [&_.segmented_button]:px-3 [&_.segmented_button]:py-[5px] [&_.segmented_button]:text-[.85rem] max-[600px]:[&_.segmented_button]:px-[9px] max-[600px]:[&_.segmented_button]:text-[.8rem] [&_.tiles_li]:gap-0.5 [&_.tiles_li]:px-4 [&_.tiles_li]:py-3.5 [&_.tiles_small]:text-[.78rem] [&_.tiles_small]:leading-[1.3] [&_.stat.wide]:col-span-full [&_.stat_h3]:text-[.95rem] [&_.stat_h3]:mt-3 [&_.stat_h3]:mb-1 [&_.stat>.muted]:mt-0 [&_.stat>.muted]:text-[.85rem]`}>
-      <header className="flex flex-wrap gap-3 items-start justify-between [&_h1]:mb-0 max-[600px]:[&_button]:w-full">
+      {!phone && <header className="flex flex-wrap gap-3 items-start justify-between [&_h1]:mb-0">
         <div>
           <h1>Statistics</h1>
           <p className="muted">Click a bar, tier, genre or status to see those shows in the Library.</p>
         </div>
         <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my numbers</button>
-      </header>
+      </header>}
 
+      {phone && <h1 className={PAGE_TITLE}>Statistics</h1>}
       {!all.length ? <p className="panel">Nothing to count yet. Import anime in the Editor.</p> : (
         <>
-          <div className="flex flex-wrap gap-2.5 items-center justify-between my-3">
-            <Segmented label="Section" options={TABS} value={tab} onChange={setTab} className="max-w-full" />
-            {tab !== 'activity' && tab !== 'year' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
+          <div className="flex flex-wrap gap-2.5 items-center justify-between my-3 max-tab:mt-0 max-tab:gap-2">
+            <TabRow label="Section" value={tab} className="segmented">
+              {TABS.map(([key, text]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{text}</button>)}
+            </TabRow>
+            {phone && tab !== 'activity' && tab !== 'year' && (
+              <div className="flex items-center gap-2 w-full">
+                <select className="flex-1 min-w-0" aria-label="Which shows" value={scope} onChange={(e) => setScope(e.target.value)}>
+                  {SCOPES.map(([key, text]) => <option key={key} value={key}>Shows: {text}</option>)}
+                </select>
+                <button className={ICON_BUTTON} disabled={!items.length} aria-label="Copy my numbers" onClick={share}><Icon name="copy" /></button>
+              </div>
+            )}
+            {!phone && tab !== 'activity' && tab !== 'year' && <Segmented label="Which shows" options={SCOPES} value={scope} onChange={setScope} />}
           </div>
           {loading && <p className="muted" role="status">Loading details for your shows: {loaded.done} of {loaded.total}. Time and genres fill in as they arrive.</p>}
           {!loading && loaded.failed > 0 && <p className="muted" role="status">Details for {loaded.failed} shows could not be loaded, so they are missing from time and genre figures.</p>}

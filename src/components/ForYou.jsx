@@ -6,13 +6,16 @@ import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
-import { MATCH, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_HEAD, SHELF_ROW, STORY, STORY_TONE } from '../lib/ui.js';
+import Options from './Options.jsx';
+import TabRow from './TabRow.jsx';
+import { usePhone } from '../lib/usePhone.js';
+import { MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_HEAD, SHELF_ROW, STORY, STORY_TONE } from '../lib/ui.js';
 
 const facts = (s) => [s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.anilistScore && `${s.anilistScore}% score`].filter(Boolean);
 
 function Actions({ show, saved, onLater, onAdd, onDetails, onHide, onSimilar }) {
   return (
-    <div className="actions">
+    <div className="actions max-tab:w-full max-tab:grid max-tab:grid-cols-[1fr_1fr_44px] max-tab:[&>*]:w-full max-tab:[&>*]:min-w-0 max-tab:[&>*]:px-2 max-tab:[&>:nth-child(n+3)]:order-1 max-tab:[&>:nth-child(4)]:col-span-2 max-tab:[&>:nth-child(5)]:order-0!">
       <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(show)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
       <SeenIt onPick={(status) => onAdd(toItem(show), status)} />
       <button onClick={() => onDetails(show.id)}>Details</button>
@@ -74,6 +77,8 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
   const [hidden, setHidden] = useState(() => new Set());
   const [filters, setFilters] = useState(NO_PICK_FILTERS);
   const [spot, setSpot] = useState(0);
+  const phone = usePhone();
+  const [sheet, setSheet] = useState(false); // phones: the filters
   const [similar, setSimilar] = useState(null);
 
   useEffect(() => {
@@ -101,6 +106,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
   const seenOtherVersion = (show) => show.versionOf?.some((id) => watched.has(id));
   const picks = result.status === 'ok' || result.links.length ? recommend(frozen, result.links, excluded, 200, result.extra).filter((p) => !seenOtherVersion(p.show)) : [];
   const best = picks[0]?.score ?? 0;
+  const extras = Object.entries(filters).filter(([k, v]) => v && k !== 'mood').length; // filters besides the mood
   const filtering = Object.values(filters).some(Boolean);
   // Side material comes last, and is never the spotlight unless asked for.
   const shown = (filtering ? filterPicks(picks, filters) : picks).toSorted((a, b) => (kind(a.show) === 'side') - (kind(b.show) === 'side'));
@@ -136,15 +142,28 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
     </select>
   );
 
+  const choices = (
+    <>
+      {select('kind', 'Type', Object.entries(KINDS))}
+      {select('length', 'Length', Object.entries(LENGTHS))}
+      {select('genre', 'Genre', allGenres.map((g) => [g, g]))}
+      {select('score', 'AniList score', [70, 75, 80, 85].map((n) => [String(n), `${n}%+`]))}
+      {select('era', 'Era', [['2020', '2020s'], ['2010', '2010s'], ['2000', '2000s'], ['older', 'Before 2000']])}
+      <label className="check"><input type="checkbox" checked={filters.fresh} onChange={(e) => { setFilters((f) => ({ ...f, fresh: e.target.checked })); setSpot(0); }} /> Only new stories (no sequels)</label>
+      {filtering && <button className="link" onClick={() => { setFilters(NO_PICK_FILTERS); setSpot(0); }}>Clear filters</button>}
+    </>
+  );
+
   return (
     <div className="foryou">
-      <div className="flex flex-wrap gap-2 items-center [&>div]:mr-auto [&_h1]:mb-1">
-        <div>
+      <div className="flex flex-wrap gap-2 items-center [&>div]:mr-auto [&_h1]:mb-1 max-tab:flex-nowrap max-tab:[&>button]:flex-auto max-tab:[&>button]:min-w-0 max-tab:[&>button]:px-1.5 max-tab:[&>button]:text-[.85rem] max-tab:[&>button]:whitespace-nowrap">
+        <div className={PAGE_TITLE}>
           <h1>For you</h1>
           <p className="muted">Built from your tiers, scores and finished shows in “{list.title}”. Every pick says why.</p>
         </div>
         <button disabled={!shown.length} onClick={() => setSpot(Math.floor(Math.random() * Math.min(spotlight.length, 40)))}><Icon name="foryou" /> Surprise me</button>
         <button disabled={result.status === 'loading'} onClick={() => { setFrozen(seeds); setHidden(new Set()); setSpot(0); setSimilar(null); setAttempt((a) => a + 1); }}><Icon name="refresh" /> Refresh</button>
+        {phone && picks.length > 0 && <button aria-haspopup="dialog" onClick={() => setSheet(true)}><Icon name="filters" /> Filters{extras ? ` (${extras})` : ''}</button>}
       </div>
 
       {!frozen.length && <p className="panel">Rank or score some shows you like, then press Refresh.</p>}
@@ -152,17 +171,18 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
       {result.status === 'error' && <p role="alert" className="warning">{result.error} <button onClick={() => setAttempt((a) => a + 1)}>Try again</button></p>}
 
       {hero && (
-        <article className="relative overflow-hidden isolate flex gap-6 p-7 mt-3 mb-[18px] rounded-[28px] border border-line bg-[linear-gradient(120deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface)_70%)] shadow-card max-tab:flex-col max-tab:items-center max-tab:p-[18px] [&_h2]:text-[clamp(1.5rem,3vw,2.3rem)] [&_h2]:m-0 [&_p]:m-0 [&_p]:max-w-[70ch]" aria-label="Spotlight">
+        <article className="relative overflow-hidden isolate flex gap-6 p-7 mt-3 mb-[18px] rounded-[28px] border border-line bg-[linear-gradient(120deg,color-mix(in_srgb,var(--accent)_22%,var(--surface)),var(--surface)_70%)] shadow-card max-tab:grid max-tab:grid-cols-[112px_minmax(0,1fr)] max-tab:grid-rows-[auto_auto_1fr] max-tab:gap-x-3.5 max-tab:gap-y-2 max-tab:p-3.5 max-tab:rounded-3xl [&_h2]:text-[clamp(1.3rem,3vw,2.3rem)] max-tab:[&_h2]:line-clamp-3 [&_h2]:m-0 [&_p]:m-0 [&_p]:max-w-[70ch]" aria-label="Spotlight">
           {hero.show.banner && <img className="absolute inset-0 size-full object-cover -z-1 opacity-28 [mask-image:linear-gradient(90deg,transparent,#000_60%)]" src={hero.show.banner} alt="" decoding="async" />}
-          <div className="flex-none w-[210px] max-tab:w-[170px] aspect-[225/320] rounded-[18px] overflow-hidden shadow-card [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full"><Cover item={hero.show} /></div>
-          <div className="flex-1 min-w-0 flex flex-col gap-2 items-start">
+          <div className="flex-none w-[210px] max-tab:w-full max-tab:row-span-3 max-tab:self-start max-tab:rounded-xl aspect-[225/320] rounded-[18px] overflow-hidden shadow-card [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full"><Cover item={hero.show} /></div>
+          {/* On phones the match, title and facts sit beside the cover, and the rest runs under both. */}
+          <div className="flex-1 min-w-0 flex flex-col gap-2 items-start max-tab:contents max-tab:[&>:nth-child(-n+3)]:col-start-2 max-tab:[&>:nth-child(-n+3)]:justify-self-start max-tab:[&>:nth-child(n+4)]:col-span-full max-tab:[&_.badges]:content-start max-tab:[&_.badges]:self-start max-tab:[&_.clamp]:line-clamp-3 max-tab:[&_ul]:text-[.82rem]">
             <span className={MATCH}>{matchLabel(hero.score, best)}{hero.show.story && ` · ${KINDS[hero.show.story]}`}</span>
             <h2>{hero.show.title}</h2>
             <p className="badges">{[...facts(hero.show), ...hero.show.genres.slice(0, 3)].map((b) => <span key={b} className="tag">{b}</span>)}</p>
             {hero.show.synopsis && <p className="clamp">{hero.show.synopsis}</p>}
             <ul className="m-0 pl-[18px] text-muted text-[.9rem]">{hero.why.map((w) => <li key={w}>{w}</li>)}</ul>
             <Actions show={hero.show} saved={false} {...actions} />
-            <div className="actions">
+            <div className="actions max-tab:w-full max-tab:flex-nowrap max-tab:[&>*]:flex-1 max-tab:[&>*]:px-2 max-tab:[&>*]:whitespace-nowrap max-tab:[&>*]:text-center max-tab:[&>*]:text-[.85rem]">
               <button onClick={() => setSpot((n) => n + 1)}>Show another <Icon name="right" /></button>
               <button onClick={() => setHidden((h) => new Set([...h, hero.show.id]))}>Hide for now</button>
               {hero.show.trailer && <a href={`https://www.youtube.com/watch?v=${hero.show.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
@@ -173,21 +193,14 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
 
       {picks.length > 0 && (
         <>
-          <div className="row [&_button]:text-[.85rem]" role="group" aria-label="Mood">
+          <TabRow label="Mood" value={filters.mood} className="row [&_button]:text-[.85rem]">
             <span className="muted">I’m in the mood for</span>
             {Object.entries(MOODS).map(([k, [label]]) => (
               <button key={k} aria-pressed={filters.mood === k} className={filters.mood === k ? 'primary' : ''} onClick={() => { setFilters((f) => ({ ...f, mood: f.mood === k ? '' : k })); setSpot(0); }}>{label}</button>
             ))}
-          </div>
-          <div className="row">
-            {select('kind', 'Type', Object.entries(KINDS))}
-            {select('length', 'Length', Object.entries(LENGTHS))}
-            {select('genre', 'Genre', allGenres.map((g) => [g, g]))}
-            {select('score', 'AniList score', [70, 75, 80, 85].map((n) => [String(n), `${n}%+`]))}
-            {select('era', 'Era', [['2020', '2020s'], ['2010', '2010s'], ['2000', '2000s'], ['older', 'Before 2000']])}
-            <label className="check"><input type="checkbox" checked={filters.fresh} onChange={(e) => { setFilters((f) => ({ ...f, fresh: e.target.checked })); setSpot(0); }} /> Only new stories (no sequels)</label>
-            {filtering && <button className="link" onClick={() => { setFilters(NO_PICK_FILTERS); setSpot(0); }}>Clear filters</button>}
-          </div>
+          </TabRow>
+          {!phone && <div className="row">{choices}</div>}
+          {phone && sheet && <Options done={`Show ${shown.length} picks`} onClose={() => setSheet(false)}>{choices}</Options>}
         </>
       )}
 

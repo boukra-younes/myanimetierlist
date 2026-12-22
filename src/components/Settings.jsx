@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DENSITIES, STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { DEFAULT_STATUSES, isSynced } from '../lib/malSync.js';
 import { BACKGROUNDS, RandomPick, Recent, Templates } from './BoardTools.jsx';
@@ -9,6 +9,8 @@ import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
 import { useInstall } from '../lib/install.js';
 import Logins from './Logins.jsx';
+import TabRow from './TabRow.jsx';
+import { usePhone } from '../lib/usePhone.js';
 import { alertsAvailable, scheduleEpisodeAlerts } from '../lib/native.js';
 
 /** Phone notifications when a new episode of a show being watched comes out. Only the phone app can send them. */
@@ -32,10 +34,30 @@ function AlertsSetting({ on, onChange, notify }) {
   );
 }
 
+/** Phones: the names of the sections in one line under the title, to jump to one. */
+function Jump() {
+  const row = useRef(null);
+  const [names, setNames] = useState([]);
+  const headings = () => [...row.current.parentElement.querySelectorAll(':scope > section > h3')];
+  useEffect(() => { setNames(headings().map((h) => h.textContent)); }, []);
+  const go = (i) => headings()[i].parentElement.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  return (
+    <div ref={row} className="sticky top-[calc(env(safe-area-inset-top)+60px)] z-2 -mx-4 px-4 pb-2.5 bg-surface">
+      <TabRow label="Jump to a setting" className="flex flex-wrap gap-2">
+        {names.map((name, i) => <button key={name} className="flex-none whitespace-nowrap px-3.5 text-[.85rem]" onClick={() => go(i)}>{name}</button>)}
+      </TabRow>
+    </div>
+  );
+}
+
+// Phones: the title and the close button stay in place while the settings scroll under them.
+const PHONE = 'max-tab:[&_.dialog-body]:pt-0 max-tab:[&_.dialog-body>header]:sticky max-tab:[&_.dialog-body>header]:top-0 max-tab:[&_.dialog-body>header]:z-3 max-tab:[&_.dialog-body>header]:-mx-4 max-tab:[&_.dialog-body>header]:px-4 max-tab:[&_.dialog-body>header]:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:[&_.dialog-body>header]:pb-2 max-tab:[&_.dialog-body>header]:bg-surface max-tab:[&_section]:scroll-mt-[calc(env(safe-area-inset-top)+114px)] max-tab:[&_input[type=checkbox]]:size-5! max-tab:[&_input[type=checkbox]]:flex-none max-tab:[&_input[type=checkbox]]:accent-accent';
+
 export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const [alternatives, setAlternatives] = useState(false);
   const install = useInstall();
+  const phone = usePhone();
   const { settings } = list;
   const bg = settings.background ?? '';
   const statuses = settings.statuses ?? DEFAULT_STATUSES;
@@ -44,7 +66,8 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
   const toggle = (key, label) => <label><input type="checkbox" checked={settings[key]} onChange={(e) => setting({ [key]: e.target.checked })} /> {label}</label>;
 
   return (
-    <Dialog title="Settings" onClose={onClose} className="full w-[min(680px,calc(100vw-24px))] max-tab:w-full [&_section]:py-3.5 [&_section]:px-0 [&_section]:border-t [&_section]:border-line [&_.panel]:mt-2 [&_.panel]:mx-0 [&_.panel]:mb-0 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1.5 [&_label]:mt-0 [&_label]:mr-2.5 [&_label]:mb-1 [&_label]:ml-0 [&_label_input]:inline-block [&_label:not(.file)_input]:w-auto [&_label_input]:m-0">
+    <Dialog title="Settings" onClose={onClose} className={`${PHONE} full w-[min(680px,calc(100vw-24px))] max-tab:w-full [&_section]:py-3.5 [&_section]:px-0 [&_section]:border-t [&_section]:border-line [&_.panel]:mt-2 [&_.panel]:mx-0 [&_.panel]:mb-0 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1.5 [&_label]:mt-0 [&_label]:mr-2.5 [&_label]:mb-1 [&_label]:ml-0 [&_label_input]:inline-block [&_label:not(.file)_input]:w-auto [&_label_input]:m-0`}>
+      {phone && <Jump />}
       <section>
         <h3>Account</h3>
         <div className="row">

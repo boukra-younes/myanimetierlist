@@ -6,7 +6,7 @@ export default function TabRow({ label, value, className = '', children }) {
   const row = useRef(null);
   useEffect(() => {
     const el = row.current;
-    const on = el?.querySelector("[aria-pressed='true']");
+    const on = el?.querySelector("[aria-pressed='true'], [aria-current='true']");
     if (!on || el.scrollWidth <= el.clientWidth) return;
     const box = el.getBoundingClientRect();
     const spot = on.getBoundingClientRect();

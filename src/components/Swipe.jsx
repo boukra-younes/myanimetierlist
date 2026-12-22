@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDetails, getDiscover, getFollows, getMalFacts, getSeason, getSeedLinks, toItem } from '../lib/anilist.js';
 import { loadMal } from '../lib/ranking.js';
@@ -11,6 +11,10 @@ import { buildDeck, direction } from '../lib/swipeDeck.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from './Details.jsx';
 import Icon from './Icon.jsx';
+import Options from './Options.jsx';
+import TabRow from './TabRow.jsx';
+import { ICON_BUTTON } from '../lib/ui.js';
+import { usePhone } from '../lib/usePhone.js';
 
 const DECKS = { foryou: ['foryou', 'For you'], popular: ['fire', 'Popular'], season: ['seasonal', 'This season'], top: ['trophy', 'Top rated'], movies: ['film', 'Movies'] };
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
@@ -57,6 +61,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
   const [include, setInclude] = useState(false);
   const [later, setLater] = useState(false);
   const [ask, setAsk] = useState(() => pref.get('swipe-ask') !== 'no');
+  const phone = usePhone();
   const [panel, setPanel] = useState(false);
   const [view, setView] = useState('deck');
   const [full, setFull] = useState(false);
@@ -155,7 +160,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     reset();
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => { // in place as soon as a card is drawn, so no key press is lost
     const onKey = (e) => {
       if (view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
@@ -212,20 +217,27 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
 
   return (
     <section className={`sw ${full ? 'full fixed inset-0 z-9 p-3 overflow-y-auto bg-bg' : ''}`} aria-label="Swipe">
-      <div className="flex flex-wrap justify-between items-center gap-2 mt-2.5 mb-4 max-[700px]:mt-1 max-[700px]:mb-2 max-[700px]:justify-center [&_button]:flex-none [&_button]:whitespace-nowrap">
-        <div className={`segmented ${BAR}`} role="group" aria-label="Deck">
+      <div className="flex flex-wrap justify-between items-center gap-2 mt-2.5 mb-4 max-tab:flex-nowrap max-tab:mt-0 max-tab:mb-2 [&_button]:flex-none [&_button]:whitespace-nowrap">
+        <TabRow label="Deck" value={view === 'deck' ? source : ''} className={`segmented ${BAR} max-tab:flex-1 max-tab:min-w-0 max-tab:mr-0! max-tab:w-auto!`}>
           {Object.entries(DECKS).filter(([k]) => k !== 'foryou' || seeds.length).map(([k, [icon, label]]) => (
             <button key={k} aria-pressed={source === k && view === 'deck'} onClick={() => choose(k)}><Icon name={icon} /> {label}</button>
           ))}
-        </div>
-        <div className={BAR}>
-          <button aria-expanded={panel} onClick={() => setPanel((p) => !p)}>Filters{active ? ` (${active})` : ''}</button>
-          <button aria-pressed={view === 'skipped'} onClick={() => setView((v) => (v === 'skipped' ? 'deck' : 'skipped'))}>Skipped ({skippedList.length})</button>
-          <button aria-pressed={full} onClick={() => setFull((f) => !f)}><Icon name={full ? 'shrink' : 'expand'} /> {full ? 'Exit full screen' : 'Full screen'}</button>
-        </div>
+        </TabRow>
+        {phone ? (
+          <>
+            <button className={`${ICON_BUTTON} ${active ? 'border-accent text-accent' : ''}`} aria-haspopup="dialog" aria-label={`Filters${active ? ` (${active})` : ''}`} onClick={() => setPanel(true)}><Icon name="filters" /></button>
+            <button className={ICON_BUTTON} aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={() => setFull((f) => !f)}><Icon name={full ? 'shrink' : 'expand'} /></button>
+          </>
+        ) : (
+          <div className={BAR}>
+            <button aria-expanded={panel} onClick={() => setPanel((p) => !p)}>Filters{active ? ` (${active})` : ''}</button>
+            <button aria-pressed={view === 'skipped'} onClick={() => setView((v) => (v === 'skipped' ? 'deck' : 'skipped'))}>Skipped ({skippedList.length})</button>
+            <button aria-pressed={full} onClick={() => setFull((f) => !f)}><Icon name={full ? 'shrink' : 'expand'} /> {full ? 'Exit full screen' : 'Full screen'}</button>
+          </div>
+        )}
       </div>
       {panel && (
-        <div className="row panel">
+        <Options title="Swipe options" onClose={() => setPanel(false)}>
           {select('genre', 'Genre', GENRES.map((g) => [g, g]))}
           {select('year', 'Year', Array.from({ length: 60 }, (_, i) => new Date().getFullYear() + 1 - i).map((y) => [String(y), String(y)]))}
           {source !== 'movies' && select('format', 'Format', FORMATS.map((f) => [f, words(f)]))}
@@ -233,7 +245,8 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
           <label className="check"><input type="checkbox" checked={later} onChange={(e) => { setLater(e.target.checked); reset(); }} /> Show later seasons</label>
           <label className="check"><input type="checkbox" checked={include} onChange={(e) => { setInclude(e.target.checked); reset(); }} /> Include my collection</label>
           <label className="check"><input type="checkbox" checked={ask} onChange={(e) => { setAsk(e.target.checked); pref.set('swipe-ask', e.target.checked ? 'yes' : 'no'); }} /> Ask about sequels when saving</label>
-        </div>
+          {phone && <button className="col-span-full" onClick={() => { setPanel(false); setView((v) => (v === 'skipped' ? 'deck' : 'skipped')); }}>{view === 'skipped' ? 'Back to the deck' : `See skipped shows (${skippedList.length})`}</button>}
+        </Options>
       )}
 
       {view === 'skipped' ? (
@@ -248,7 +261,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
         </ul>
       ) : (
         <>
-          <div className={`relative max-w-[780px] mx-auto ${full ? 'h-[clamp(380px,calc(100dvh-230px),640px)]' : 'h-[clamp(380px,calc(100dvh-390px),500px)] max-[700px]:h-[clamp(360px,calc(100dvh-386px),560px)]'}`}>
+          <div className={`relative max-w-[780px] mx-auto ${full ? 'h-[clamp(380px,calc(100dvh-230px),640px)]' : 'h-[clamp(380px,calc(100dvh-390px),500px)] max-tab:h-[clamp(240px,calc(100dvh-394px-env(safe-area-inset-bottom)-env(safe-area-inset-top)),580px)]'}`}>
             {deck.slice(1, 3).map((s, i) => <div key={s.id} className={`absolute inset-0 border border-line rounded-3xl bg-surface origin-bottom ${i ? 'translate-y-[18px] scale-95 opacity-60' : 'translate-y-[9px] scale-[.975] z-1'}`} aria-hidden="true" />)}
             <AnimatePresence custom={exit} initial={false}>
             {current && (

@@ -129,4 +129,66 @@ test.describe('phone layouts', () => {
     await expect(sheet).toBeHidden();
     await expect(page.getByText('3 selected')).toBeVisible();
   });
+
+  test('discover: the swipe card and its buttons fit above the tab bar, and the options are in a sheet', async ({ page }) => {
+    await seed(page, workspace(12));
+    await page.goto('/');
+    await nav(page, 'Discover');
+    await page.getByRole('group', { name: 'Deck' }).getByRole('button', { name: 'This season' }).tap();
+    await expect(page.locator('article.sw-card.front')).toBeVisible();
+    const bar = await page.getByRole('navigation').boundingBox();
+    for (const name of ['Skip', 'Seen it', 'Watch later']) {
+      const box = await page.getByRole('button', { name, exact: true }).boundingBox();
+      expect(box.y + box.height, name).toBeLessThanOrEqual(bar.y);
+    }
+    await page.getByRole('button', { name: 'Skip', exact: true }).tap();
+    await page.getByRole('button', { name: 'Filters', exact: true }).tap();
+    await page.getByRole('dialog', { name: 'Swipe options' }).getByRole('button', { name: 'See skipped shows (1)' }).tap();
+    await expect(page.getByRole('button', { name: 'Bring back' })).toBeVisible();
+    await page.getByRole('button', { name: 'Genre & year' }).tap();
+    await page.getByRole('button', { name: /^Filters/ }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Sort and filter' });
+    await sheet.getByLabel('Type').selectOption('MOVIE');
+    await sheet.getByRole('button', { name: 'Show 0 shows' }).tap();
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+  });
+
+  test('seasonal, statistics and profile: the content starts on the first screen, with one line of tabs', async ({ page }) => {
+    await seed(page, workspace(40));
+    await page.goto('/');
+    await nav(page, 'Seasonal');
+    await expect(page.locator('.rec-grid > li').first()).toBeVisible();
+    expect((await page.locator('.rec-grid > li').first().boundingBox()).y).toBeLessThan(380);
+    await page.getByRole('button', { name: 'Previous season' }).tap();
+    await page.getByRole('button', { name: 'Back to the current season' }).tap();
+    await expect(page.getByText('On now')).toBeVisible();
+    await page.getByRole('button', { name: /^Filters/ }).tap();
+    await page.getByRole('dialog', { name: 'Sort and filter' }).getByRole('button', { name: /^Show \d+ shows/ }).tap();
+    await nav(page, 'Statistics');
+    const tabs = page.getByRole('group', { name: 'Section' });
+    expect((await tabs.boundingBox()).height).toBeLessThan(60);
+    await tabs.getByRole('button', { name: 'Taste' }).tap();
+    await expect(tabs.getByRole('button', { name: 'Taste' })).toBeInViewport({ ratio: 1 });
+    await page.getByLabel('Which shows').selectOption({ label: 'Shows: Completed' });
+    await nav(page, 'Profile');
+    const jump = page.getByRole('group', { name: 'Jump to a section' });
+    await jump.getByRole('button', { name: 'Goals' }).tap();
+    await expect(jump.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-current', 'true');
+    await expect(jump).toBeInViewport(); // it stays under the top bar
+    const heading = await page.locator('#p-goals h2').boundingBox();
+    const line = await jump.boundingBox();
+    expect(heading.y).toBeGreaterThanOrEqual(line.y + line.height);
+  });
+
+  test('settings: the title and the section names stay in place, and a section is one tap away', async ({ page }) => {
+    await seed(page, workspace(20));
+    await page.goto('/');
+    await nav(page, 'Settings');
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const jump = settings.getByRole('group', { name: 'Jump to a setting' });
+    await jump.getByRole('button', { name: 'Arrange' }).tap();
+    await expect(settings.getByRole('button', { name: 'Clear list' })).toBeInViewport();
+    await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
+    await expect(jump).toBeInViewport();
+  });
 });

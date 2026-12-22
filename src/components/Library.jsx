@@ -311,7 +311,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       </TabRow>
       <span className="block h-0 scroll-mt-20 max-tab:scroll-mt-[calc(env(safe-area-inset-top)+64px)]" ref={markRef} aria-hidden="true" />
       <div className={`row lib-search sticky top-[72px] z-3 flex-nowrap -mx-2 py-1.5 px-2 border rounded-3xl transition-[background-color,box-shadow,border-color] duration-180 ease-(--ease) motion-reduce:transition-none max-tab:top-[calc(env(safe-area-inset-top)+57px)] max-tab:z-2 max-tab:-mx-1.5 max-tab:py-[5px] max-tab:px-1.5 ${stuck ? 'stuck bg-glass backdrop-blur-[18px] border-line shadow-card' : 'border-transparent'}`}>
-        <input ref={searchRef} type="search" className="flex-1 min-w-[180px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
+        <input ref={searchRef} type="search" className="flex-1 min-w-[180px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={phone ? 'Title or #MAL id' : 'Title or #MAL id (/)'} aria-label="Search library" />
         <button aria-expanded={showFilters} aria-haspopup={phone ? 'dialog' : undefined} onClick={() => {
           // On a wide window filters open below the controls: from far down the list, go back up to them.
           if (!phone && !showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });

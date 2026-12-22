@@ -24,7 +24,7 @@ const LONG = 520; // characters of synopsis shown before "Read more"
 
 function Stat({ label, value, icon, note }) {
   return (
-    <div className="grid gap-0.5 min-w-[92px] px-3.5 py-2.5 rounded-[14px] bg-[color-mix(in_srgb,var(--raised)_75%,transparent)] border border-line max-tab:min-w-0 max-tab:px-2.5 max-tab:py-2">
+    <div className="grid gap-0.5 min-w-[92px] px-3.5 py-2.5 rounded-[14px] bg-[color-mix(in_srgb,var(--raised)_75%,transparent)] border border-line max-tab:min-w-[68px] max-tab:px-2 max-tab:py-2 max-tab:[&>span]:whitespace-nowrap">
       <span className="inline-flex items-center gap-[5px] text-[1.15rem] max-tab:text-[1rem] font-bold tabular-nums [&_svg]:size-[.85em] [&_svg]:text-[#e8a400]">{icon && <Icon name={icon} />}{value}</span>
       <span className="text-[.74rem] text-muted">{label}{note && <span className="muted"> · {note}</span>}</span>
     </div>
@@ -107,6 +107,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const left = binge && !binge.partial && progress > 0 && progress < binge.episodes ? (binge.episodes - progress) * binge.perEpisode : 0;
   const bingeNote = `${binge?.episodes} ${binge?.episodes === 1 ? 'episode' : 'episodes'} × ${binge?.perEpisode} min${binge?.partial ? ', the episodes aired so far' : ''}`;
 
+  const figures = 3 + Number(!!data?.anilistScore) + Number(item?.score > 0); // number tiles under the title
   const lockedHere = !!here && !!list.tiers.find((t) => t.id === here)?.locked;
   return (
     <>
@@ -114,13 +115,14 @@ export default function Details({ list, id: startId, watchlist, collections = []
       <div className="relative overflow-hidden isolate pt-[72px] px-9 pb-7 max-tab:pt-16 max-tab:px-5 max-tab:pb-5 after:content-[''] after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(180deg,transparent_0,color-mix(in_srgb,var(--surface)_55%,transparent)_90px,var(--surface)_220px)]">
         {backdrop && <img className={`absolute inset-0 w-full object-cover -z-2 ${data?.banner ? 'h-[220px]' : 'h-full blur-[28px] saturate-[1.2] scale-[1.2] opacity-55'}`} src={backdrop} alt="" aria-hidden="true" decoding="async" />}
         {trail.length > 1 && <button className="absolute top-3.5 left-3.5 z-3 bg-black/45 text-white border-transparent backdrop-blur-[8px]" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
-        <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-8 items-end max-tab:grid-cols-[112px_minmax(0,1fr)] max-tab:gap-4 max-[520px]:grid-cols-1">
-          <div className="w-[200px] max-tab:w-[112px] max-[520px]:w-[132px] aspect-[225/320] rounded-2xl max-tab:rounded-xl overflow-hidden shadow-[0_18px_40px_rgb(0_0_0/.35)] bg-raised [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full"><Cover item={{ ...show, title }} /></div>
-          <div className="grid gap-2.5 min-w-0 pb-1">
-            {kicker.length > 0 && <p className="m-0 text-[.78rem] font-bold tracking-[.06em] uppercase text-muted">{kicker.join(' · ')}</p>}
-            <p className="m-0 font-display text-[clamp(1.6rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-.01em]" aria-hidden="true">{title}</p>
+        <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-8 items-end max-tab:grid-cols-[112px_minmax(0,1fr)] max-tab:gap-4 max-[520px]:grid-cols-[112px_minmax(0,1fr)] max-[520px]:grid-rows-[auto_auto_1fr] max-[520px]:items-start max-[520px]:gap-y-2.5">
+          <div className="w-[200px] max-tab:w-[112px] max-[520px]:row-span-3 aspect-[225/320] rounded-2xl max-tab:rounded-xl overflow-hidden shadow-[0_18px_40px_rgb(0_0_0/.35)] bg-raised [&_img]:size-full [&_img]:object-cover [&_.nocover]:size-full"><Cover item={{ ...show, title }} /></div>
+          {/* Narrow phones: what it is, its name and the binge time beside the cover; the rest across the full width. */}
+          <div className="grid gap-2.5 min-w-0 pb-1 max-[520px]:contents max-[520px]:[&>*]:col-span-full max-[520px]:[&>.beside]:col-[2/3]">
+            {kicker.length > 0 && <p className="beside m-0 text-[.78rem] max-[520px]:text-[.7rem] font-bold tracking-[.06em] uppercase text-muted">{kicker.join(' · ')}</p>}
+            <p className="beside m-0 font-display text-[clamp(1.35rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-.01em]" aria-hidden="true">{title}</p>
             {binge && (
-              <div className="flex flex-wrap gap-2 mt-1 mb-0.5" role="group" aria-label="Binge time">
+              <div className="beside flex flex-wrap gap-2 mt-1 max-[520px]:mt-0 mb-0.5" role="group" aria-label="Binge time">
                 <span className="binge inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-raised" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
                   <Icon name="sofa" /> {formatBinge(binge.minutes)}{binge.partial && <small> so far</small>}
                 </span>
@@ -134,7 +136,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
               </div>
             )}
             {data?.altTitles?.length > 0 && <p className="m-0 text-muted text-[.92rem]">{data.altTitles.slice(0, 3).join(' · ')}</p>}
-            <div className="flex flex-wrap gap-2.5 mt-1.5 max-tab:gap-2 max-[520px]:grid max-[520px]:grid-cols-3">
+            <div className={`flex flex-wrap gap-2.5 mt-1.5 max-tab:gap-2 max-[520px]:gap-1.5 max-[520px]:mt-0 ${figures === 4 ? 'max-[520px]:[&>*]:flex-[1_1_22%]' : 'max-[520px]:[&>*]:flex-[1_1_30%]'}`}>
               <Stat label="MAL score" icon="star" value={malValue(mal?.mean)} />
               <Stat label="MAL rank" value={malValue(mal?.rank && `#${mal.rank}`)} />
               <Stat label="Members" value={malValue(mal?.members && compact(mal.members))} />

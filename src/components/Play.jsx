@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { PAGE_TITLE } from '../lib/ui.js';
 import { pref } from '../lib/storage.js';
 import Icon from './Icon.jsx';
 import Tournament from './Tournament.jsx';
@@ -24,7 +25,7 @@ export default function Play({ list, act, notify }) {
   if (!game) {
     return (
       <>
-        <h1>Play</h1>
+        <h1 className={PAGE_TITLE}>Play</h1>
         <p className="muted">Optional. Your board only changes when you apply or place something.</p>
         <ul className="plain game-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3 my-4">
           {GAMES.map((g) => (
