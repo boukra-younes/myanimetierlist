@@ -116,7 +116,7 @@ function Line({ seasons, seen, hide, here }) {
 }
 
 /** IMDb ratings of every episode of the series a show belongs to, like a series graph. */
-export default function EpisodeRatings({ id, item }) {
+export default function EpisodeRatings({ id, item, items }) {
   const [state, setState] = useState({ status: 'loading' });
   const [view, setView] = useState(() => pref.get('ep-view') || 'grid');
   const [hide, setHide] = useState(() => pref.get('ep-spoilers') !== 'show');
@@ -142,8 +142,8 @@ export default function EpisodeRatings({ id, item }) {
   if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">IMDb has no episode ratings linked to this show.</p></section>;
 
   const seasons = bySeason(data.episodes);
-  const seen = seenTest(seasons, item, data.season);
-  const here = hereOf(seasons, item, seen);
+  const seen = seenTest(seasons, item, data.season, data.parts, items);
+  const here = hereOf(seasons, item, seenTest(seasons, item, data.season, data.parts));
   const hiddenCount = hide ? seasons.reduce((n, s) => n + s.episodes.filter((e) => !seen(e.season, e.n)).length, 0) : 0;
   const tip = (ev, text) => {
     if (!ev || !text) return setTip(null);

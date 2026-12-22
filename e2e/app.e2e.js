@@ -826,6 +826,34 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await expect(ratings).toContainText('Information courtesy of IMDb');
 });
 
+test('episode ratings: a later part of a season starts at its own episode, and the rest of the list counts', async ({ page }) => {
+  const ws = workspace(3);
+  const list = Object.values(ws.lists)[0];
+  const [one, two, special] = Object.keys(list.items);
+  Object.assign(list.items[one], { title: 'Season One', status: 'completed' });
+  Object.assign(list.items[two], { title: 'Second Part', status: 'watching', progress: 1, episodes: 2 });
+  Object.assign(list.items[special], { title: 'The Special', status: 'completed', format: 'OVA' });
+  let season = 2;
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
+    found: true, imdb: 'tt1', season, title: 'Parts', updatedAt: '2026-12-14T06:00:00Z', parts: [[Number(one), 1, 0, null], [999, 2, 0, 2], [Number(two), 2, 2, null]],
+    episodes: [[1, 1, 8.4, 900, 'A', 'tt1'], [2, 1, 8.1, 900, 'B', 'tt2'], [2, 2, 8.2, 900, 'C', 'tt3'], [2, 3, 8.3, 900, 'D', 'tt4'], [2, 4, 9.9, 900, 'E', 'tt5']],
+  } }));
+  await seed(page, ws);
+  await page.goto('/');
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: 'Details of Second Part' }).first().click();
+  let ratings = page.getByRole('dialog', { name: 'Second Part' }).getByRole('region', { name: 'Episode ratings' });
+  await expect(ratings.getByLabel('Season 2 episode 3, 8.3 from 900 votes')).toHaveText('8.3');
+  await expect(ratings.getByLabel('Season 2 episode 4, hidden')).toHaveText('');
+  await expect(ratings).toContainText('1 episodes you have not watched are hidden.');
+  season = 0;
+  await page.getByRole('dialog', { name: 'Second Part' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Details of The Special' }).first().click();
+  ratings = page.getByRole('dialog', { name: 'The Special' }).getByRole('region', { name: 'Episode ratings' });
+  await expect(ratings.getByLabel('Season 2 episode 3, 8.3 from 900 votes')).toHaveText('8.3'); // seen, from the list
+  await expect(ratings.getByLabel('Season 2 episode 4, hidden')).toHaveText(''); // finishing a special does not reveal it
+});
+
 test('alternative versions: the person decides, the pair shares a tier and stays side by side', async ({ page }) => {
   await seed(page, workspace(12));
   const other = { 1: 2, 2: 1 };

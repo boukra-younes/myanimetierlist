@@ -205,7 +205,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
           </section>
           {item?.status === 'watching' && <div className={SECTION}><Tracker item={item} onEdit={onEdit} onFinished={onFinished} /></div>}
           {item && item.status !== 'plan_to_watch' && <div className={SECTION}><Timeline item={item} /></div>}
-          {!['MOVIE', 'MUSIC'].includes(show.format) && <div className={SECTION}><EpisodeRatings key={id} id={id} item={item} /></div>}
+          {!['MOVIE', 'MUSIC'].includes(show.format) && <div className={SECTION}><EpisodeRatings key={id} id={id} item={item} items={list.items} /></div>}
           <Cast credits={credits} />
         </div>
 

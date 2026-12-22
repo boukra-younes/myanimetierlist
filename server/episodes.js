@@ -1,6 +1,8 @@
 // IMDb episode ratings for one MyAnimeList show. GET /api/episodes?id=MAL_ID
 // The data is copied from IMDb's datasets once a day (scripts/imdb-sync.mjs); it is public, so no login is needed.
 import { json } from './http.js';
+import { malFacts } from './malFacts.js';
+import { locate, placeEntries } from './seasons.js';
 
 const JIKAN = 'https://api.jikan.moe/v4';
 
@@ -98,24 +100,47 @@ export async function kitsuStep(malId, state, fetchImpl, until, pages = 4) {
   return { titles, state: next };
 }
 
-/** Episode counts of MyAnimeList entries from AniList (an airing show counts what has aired): Map of MAL id -> count. */
-export async function episodeCounts(malIds, fetchImpl) {
+/**
+ * Episode counts of MyAnimeList entries from AniList (an airing show counts what has aired): Map of MAL id -> count.
+ * `kinds` (a Map) is told what each is: 'MOVIE', or AniList's status.
+ */
+export async function episodeCounts(malIds, fetchImpl, kinds = new Map()) {
   const out = new Map();
   for (let i = 0; i < malIds.length; i += 50) {
     try {
       const res = await fetchImpl('https://graphql.anilist.co', {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format episodes nextAiringEpisode{episode}}}}', variables: { ids: malIds.slice(i, i + 50) } }),
+        body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format status episodes nextAiringEpisode{episode}}}}', variables: { ids: malIds.slice(i, i + 50) } }),
         signal: AbortSignal.timeout(4000),
       });
       if (!res.ok) continue;
       for (const m of (await res.json())?.data?.Page?.media ?? []) {
         const n = m.nextAiringEpisode?.episode ? m.nextAiringEpisode.episode - 1 : m.episodes;
+        if (m.idMal) kinds.set(m.idMal, m.format === 'MOVIE' ? 'MOVIE' : m.nextAiringEpisode ? 'RELEASING' : m.status ?? null);
         if (m.idMal && m.format !== 'MOVIE' && Number.isInteger(n) && n > 0) out.set(m.idMal, n);
       }
     } catch { /* fewer counts: those seasons show what IMDb has */ }
   }
   return out;
+}
+
+/** The counts to use: MyAnimeList's own for finished shows, as the two sites count some differently. Never throws. */
+async function countEntries(malIds, { env, fetchImpl, get, until }) {
+  const kinds = new Map();
+  const cards = get(`anime_cards?mal_id=in.(${malIds.join(',')})&select=mal_id,card`).catch(() => []);
+  const counts = await episodeCounts(malIds, fetchImpl, kinds);
+  const known = new Set();
+  for (const { mal_id, card } of await cards) {
+    if (!card?.whole || card.format === 'MOVIE' || !(card.episodes > 0)) continue;
+    counts.set(mal_id, card.episodes);
+    known.add(mal_id);
+  }
+  const ask = env.MAL_CLIENT_ID ? malIds.filter((id) => kinds.get(id) === 'FINISHED' && !known.has(id)).slice(0, 12) : [];
+  await Promise.all(ask.map(async (id) => {
+    const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(2500, until - Date.now()))).catch(() => ({}));
+    if (facts?.episodes) counts.set(id, facts.episodes);
+  }));
+  return { counts, kinds };
 }
 
 /**
@@ -160,16 +185,17 @@ export async function episodes(request, env, fetchImpl = fetch) {
     const until = Date.now() + 6500;
     const entries = [{ mal_id: Number(id), season: link.season ?? (rows.some((r) => r.season === 1) ? 1 : null) }];
     try {
-      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=not.is.null&select=mal_id,season&order=season.asc&limit=40`);
+      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&season=gt.0&select=mal_id,season&order=season.asc&limit=40`);
       entries.push(...others);
     } catch { /* the asked show alone is enough */ }
-    const seasoned = entries.filter((e) => e.season != null).sort((a, b) => a.season - b.season || a.mal_id - b.mal_id);
+    const seasoned = entries.filter((e) => e.season > 0).sort((a, b) => a.season - b.season || a.mal_id - b.mal_id);
     const raw = new Map(seasoned.map((e) => [e.mal_id, new Map()])); // MAL id -> episode number -> English title
     const put = (entry, n, title) => raw.get(entry.mal_id).set(n, title);
 
     // Kitsu's English names are kept in the database as they are read, so a long series fills in over a few visits.
     const ids = seasoned.map((e) => e.mal_id);
     const inList = `in.(${ids.join(',')})`;
+    const counting = countEntries(ids, { env, fetchImpl, get, until });
     const states = new Map();
     try {
       for (const row of await get(`episode_title_state?mal_id=${inList}&select=mal_id,kitsu_id,total,next_offset,done`)) states.set(row.mal_id, row);
@@ -222,14 +248,16 @@ export async function episodes(request, env, fetchImpl = fetch) {
       }
     }
     // Parts of one IMDb season (Season 3 Part 2) number their episodes from 1 again: they follow the earlier parts.
+    const { counts, kinds } = await counting;
+    const lengths = new Map(ids.map((m) => {
+      const names = raw.get(m);
+      return [m, kinds.get(m) === 'MOVIE' ? 0 : counts.get(m) ?? states.get(m)?.total ?? (names.size ? Math.max(...names.keys()) : 0)];
+    }));
+    const placed = placeEntries(seasoned, lengths, rows, new Set(ids.filter((m) => kinds.get(m) === 'RELEASING')));
     const named = new Map(); // "season:episode" -> English title
-    const offsets = new Map();
-    for (const entry of seasoned) {
-      const at = offsets.get(entry.season) ?? 0;
-      const names = raw.get(entry.mal_id);
-      for (const [n, title] of names) named.set(`${entry.season}:${n + at}`, title);
-      const count = states.get(entry.mal_id)?.total ?? (names.size ? Math.max(...names.keys()) : 0);
-      offsets.set(entry.season, at + count);
+    for (const e of placed) {
+      const eps = e.through > e.season ? rows.filter((r) => r.episode > 0) : rows;
+      for (const [n, title] of raw.get(e.mal_id)) { const at = locate(e, n, eps); if (at) named.set(at.join(':'), title); }
     }
     // A borrowed name that turns up in more than one season is a repeat (a list of the first season given for a later one):
     // those episodes keep IMDb's own name.
@@ -237,12 +265,17 @@ export async function episodes(request, env, fetchImpl = fetch) {
     for (const [k, title] of named) { const season = k.split(':')[0]; if (!seasonsOf.has(title)) seasonsOf.set(title, new Set()); seasonsOf.get(title).add(season); }
     const nameOf = (r) => { const t = named.get(`${r.season}:${r.episode}`); return t && seasonsOf.get(t).size === 1 ? t : r.title; };
     // Every season as long as MyAnimeList says it is, and the seasons IMDb does not have.
-    const counts = await episodeCounts(seasoned.map((e) => e.mal_id), fetchImpl);
-    const full = fillSeasons(rows, seasoned, counts);
+    // An entry that is the whole series says nothing about the length of season 1, unless that is all IMDb has.
+    const whole = (e) => link.season === null && e.mal_id === Number(id) && rows.some((r) => r.season > 1);
+    const full = fillSeasons(rows, placed.filter((e) => e.through === e.season && !whole(e)), counts);
+    const mine = placed.find((e) => e.mal_id === Number(id));
     return json({
-      found: true, imdb: link.imdb, season: link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
+      found: true, imdb: link.imdb, season: link.season === null ? null : mine?.season ?? link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
       // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
       episodes: full.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, nameOf(r), r.imdb]),
+      // Where each MyAnimeList entry sits: [id, season, episodes before it, its last episode or null for the
+      // rest of the season, the last season it runs on into].
+      parts: placed.map((e) => [e.mal_id, e.mal_id === Number(id) && link.season === null ? null : e.season, e.from, e.to, e.through]),
       // More English names are still being read: ask again soon.
       ...(partial && { partial: true }),
     }, 200, partial ? {} : cache);

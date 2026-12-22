@@ -374,7 +374,7 @@ export function EpisodeDuel({ list }) {
     let eps = [];
     if (data?.found) {
       const seasons = bySeason(data.episodes);
-      const seen = seenTest(seasons, item, data.season);
+      const seen = seenTest(seasons, item, data.season, data.parts);
       eps = seasons.flatMap((s) => s.episodes).filter((e) => e.rating && seen(e.season, e.n));
     }
     shelf.current.set(item.id, eps);

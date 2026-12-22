@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
+import { locate, placeEntries } from '../server/seasons.js';
 import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
 import { anilistTitles, episodes, jikanTitles, kitsuStep } from '../server/episodes.js';
@@ -53,6 +54,70 @@ describe('spoilers', () => {
     expect(seenTest(seasons, { status: 'completed' }, 1)(2, 1)).toBe(false);
     expect(seenTest(seasons, { status: 'completed' }, 1)(1, 2)).toBe(true);
     expect(seenTest(seasons, null, 1)(1, 1)).toBe(false);
+  });
+});
+
+describe('seasons in parts', () => {
+  // Attack on Titan: seasons 3 and 4 are several entries on MyAnimeList.
+  const rows = [[1, 25], [2, 12], [3, 22], [4, 30]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [s, i + 1, 9, 10, null, `t${s}.${i + 1}`]));
+  const seasons = bySeason(rows);
+  const parts = [[16498, 1, 0, null], [25777, 2, 0, null], [35760, 3, 0, 12], [38524, 3, 12, null], [40028, 4, 0, 16], [48583, 4, 16, 28], [51535, 4, 28, null]];
+  const test = (item, season, items) => seenTest(seasons, item, season, parts, items);
+  it('counts a later part from its own first episode', () => {
+    const item = { id: '51535', status: 'watching', progress: 1 };
+    const seen = test(item, 4);
+    expect([seen(4, 28), seen(4, 29), seen(4, 30)]).toEqual([true, true, false]);
+    expect(hereOf(seasons, item, seen)).toMatchObject({ season: 4, n: 29 });
+  });
+  it('a finished part does not give away the next one', () => {
+    const seen = test({ id: '35760', status: 'completed' }, 3);
+    expect([seen(3, 12), seen(3, 13), seen(4, 1)]).toEqual([true, false, false]);
+    expect(test({ id: '38524', status: 'completed' }, 3)(3, 22)).toBe(true);
+  });
+  it('counts the other entries on the list, planned ones aside', () => {
+    const items = { 38524: { id: '38524', status: 'completed' }, 40028: { id: '40028', status: 'watching', progress: 2 }, 48583: { id: '48583', status: 'plan_to_watch' } };
+    const seen = test({ id: '16498', status: 'completed' }, 1, items);
+    expect([seen(3, 22), seen(4, 2), seen(4, 3), seen(4, 17)]).toEqual([true, true, false, false]);
+    expect(test(undefined, 4, items)(3, 22)).toBe(true); // looking at one not on the list
+  });
+  it('a special or film shows nothing of the series by itself', () => {
+    const special = { id: '18397', status: 'completed' };
+    expect(test(special, 0)(1, 1)).toBe(false);
+    expect(test(special, 0, { 16498: { id: '16498', status: 'completed' } })(1, 25)).toBe(true);
+  });
+});
+
+describe('where entries sit in IMDb seasons', () => {
+  const size = (...n) => n.flatMap((count, i) => Array.from({ length: count }, (_, k) => ({ season: i + 1, episode: k + 1 })));
+  const place = (entries, rows, open) => placeEntries(entries.map(([mal_id, season]) => ({ mal_id, season })), new Map(entries.map(([id, , n]) => [id, n])), rows, open).map((e) => [e.mal_id, e.season, e.from, e.to]);
+  it('follows on in a season that is in parts', () => {
+    expect(place([[3, 3, 12], [4, 3, 10], [1, 1, 25], [2, 2, 12]], size(25, 12, 22))).toEqual([[1, 1, 0, null], [2, 2, 0, null], [3, 3, 0, 12], [4, 3, 12, null]]);
+  });
+  it('gives a part its own season where IMDb has one', () => {
+    expect(place([[1, 1, 13], [2, 1, 12]], size(13, 12))).toEqual([[1, 1, 0, null], [2, 2, 0, null]]); // Fate/Zero
+    expect(place([[1, 1, 12], [2, 1, 12], [3, 2, 12], [4, 3, 13], [5, 3, 11]], size(12, 12, 12, 13, 11)).map((e) => e[1])).toEqual([1, 2, 3, 4, 5]); // Bungo Stray Dogs
+    expect(place([[1, 1, 14], [2, 1, 12], [3, 1, 10], [4, 1, 24]], size(15, 12, 10, 24)).map((e) => e[1])).toEqual([1, 2, 3, 4]); // Ascendance of a Bookworm
+    expect(place([[1, 3, 12], [2, 3, 0]], [...size(24, 23, 12), { season: 4, episode: 1 }]).map((e) => e[1])).toEqual([3, 4]); // announced
+  });
+  it('leaves out something else that is linked to the same season', () => {
+    expect(place([[93, 1, 50], [94, 1, 50]], size(50)).map((e) => e[1])).toEqual([1, 0]); // Gundam SEED and SEED Destiny
+    expect(place([[1, 1, 6], [2, 1, 26]], size(26)).map((e) => e[1])).toEqual([0, 1]);
+  });
+  it('runs a long entry on over the seasons IMDb has it in', () => {
+    const rows = size(20, 21, 22);
+    const [bleach] = placeEntries([{ mal_id: 269, season: 1 }], new Map([[269, 63]]), rows);
+    expect(bleach).toEqual({ mal_id: 269, season: 1, from: 0, to: null, through: 3 });
+    expect([locate(bleach, 20, rows), locate(bleach, 21, rows), locate(bleach, 63, rows), locate(bleach, 64, rows)]).toEqual([[1, 20], [2, 1], [3, 22], null]);
+    const seasons = bySeason(rows.map((r) => [r.season, r.episode, 8, 1, null, null]));
+    const seen = seenTest(seasons, { id: '269', status: 'watching', progress: 25 }, 1, [[269, 1, 0, null, 3]]);
+    expect([seen(1, 20), seen(2, 5), seen(2, 6)]).toEqual([true, true, false]);
+    expect(seenTest(seasons, { id: '269', status: 'completed' }, 1, [[269, 1, 0, null, 3]])(3, 22)).toBe(true);
+    // The next season is another entry's: IMDb only misses episodes.
+    expect(place([[1, 1, 25], [2, 2, 12]], size(5, 12))).toEqual([[1, 1, 0, null], [2, 2, 0, null]]);
+  });
+  it('keeps to the list when IMDb misses episodes, or a part is still airing', () => {
+    expect(place([[1, 1, 25], [2, 2, 12], [3, 3, 12], [4, 3, 10], [5, 4, 28]], size(25, 1, 5, 28)).map((e) => e[1])).toEqual([1, 2, 3, 3, 4]);
+    expect(place([[1, 1, 12], [2, 1, 3]], size(24, 1), new Set([2]))).toEqual([[1, 1, 0, 12], [2, 1, 12, null]]);
   });
 });
 
@@ -235,6 +300,27 @@ describe('names across seasons and parts', () => {
     };
     const body = await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json();
     expect(body.episodes.map((e) => e[4])).toEqual(['S1 One', 'S1 Two', 'S2 One', 'IMDb 2.2', 'S3 One', 'S3 Two', 'S3P2 One']);
+    expect(body.parts).toEqual([[1, 1, 0, null, 1], [2, 2, 0, null, 2], [3, 3, 0, 2, 3], [4, 3, 2, null, 3]]);
+  });
+});
+
+describe('one entry for a whole series', () => {
+  it('does not stretch season 1 to the length of all of it', async () => {
+    const fake = async (url, opts) => {
+      if (url.includes('anilist')) return Response.json({ data: { Page: { media: [{ idMal: 21, format: 'TV', status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 900 } }] } } });
+      if (url.includes('kitsu.io') || url.includes('jikan')) return new Response('{}', { status: 503 });
+      if (opts?.method === 'POST') return new Response('', { status: 201 });
+      const table = new URL(url).pathname.split('/').pop();
+      const tables = {
+        mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: null }],
+        imdb_series: [{ title: 'Long' }],
+        imdb_episodes: [[1, 1], [1, 2], [2, 1]].map(([season, episode]) => ({ season, episode, imdb: `${season}${episode}`, title: 'x', rating: 8, votes: 1 })),
+      };
+      return Response.json(tables[table] ?? []);
+    };
+    const body = await (await episodes(new Request('https://x/api/episodes?id=21'), { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' }, fake)).json();
+    expect(body.episodes.map((e) => [e[0], e[1]])).toEqual([[1, 1], [1, 2], [2, 1]]);
+    expect(body.season).toBe(null);
   });
 });
 
