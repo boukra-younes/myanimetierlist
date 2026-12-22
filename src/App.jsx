@@ -16,7 +16,6 @@ import { planAlerts } from './lib/alerts.js';
 import { scheduleEpisodeAlerts } from './lib/native.js';
 import { readCollections } from './lib/collections.js';
 import Importer from './components/Importer.jsx';
-import Queue from './components/Queue.jsx';
 import InstallApp from './components/Install.jsx';
 import { promptInstall, useInstall } from './lib/install.js';
 import Watching from './components/Watching.jsx';
@@ -34,7 +33,7 @@ import { focusNeighbour } from './lib/keyboard.js';
 import { syncTargets } from './lib/malSync.js';
 import { fetchCovers, fetchMalList, fetchTitles } from './lib/mal.js';
 import { recoverable, saveSnapshot, snapshotDue } from './lib/snapshots.js';
-import { dequeue, enqueue, readQueue, shift as shiftQueue, tidyQueue } from './lib/queue.js';
+import { dequeue, enqueue, readQueue, tidyQueue } from './lib/queue.js';
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
@@ -49,6 +48,7 @@ import { useAiringOf } from './lib/ongoing.js';
 // Everything but the tier list itself is downloaded after it, in this order (see preloadPages).
 const WAIT = <p className="muted" role="status">Loading…</p>;
 const Details = lazyPage(() => import('./components/Details.jsx'));
+const Queue = lazyPage(() => import('./components/Queue.jsx'));
 const Library = lazyPage(() => import('./components/Library.jsx'), WAIT);
 const Settings = lazyPage(() => import('./components/Settings.jsx'));
 const Related = lazyPage(() => import('./components/Related.jsx'));
@@ -761,7 +761,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         ) : view === 'play' ? (
           <Play key={list.id} list={list} act={act} notify={notify} />
         ) : view === 'library' ? (
-          <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+          <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue list={list} queue={upNext} watchlist={ws.watchlist} onChange={setQueue} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
             onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
         ) : (
           <div ref={boardRef} className="editor">

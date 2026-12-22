@@ -238,6 +238,20 @@ export async function databaseGraph(ids) {
   return out;
 }
 
+/** What each show is directly linked to (Map of id -> { f, e }), from the browser's store and this app's database only. */
+export async function getLinks(ids) {
+  const wanted = [...new Set(ids.map(String))];
+  const unknown = wanted.filter((id) => !seriesMemo.has(id));
+  for (const [key, value] of Object.entries(await readMany(unknown.map((id) => `series1:${id}`), SERIES_TTL))) seriesMemo.set(key.slice(8), value);
+  const ask = unknown.filter((id) => !seriesMemo.has(id));
+  for (let i = 0; i < ask.length; i += 50) {
+    const answered = await databaseGraph(ask.slice(i, i + 50));
+    for (const [id, rec] of answered) seriesMemo.set(id, rec);
+    await writeMany([...answered].map(([id, rec]) => [`series1:${id}`, rec]));
+  }
+  return new Map(wanted.filter((id) => seriesMemo.has(id)).map((id) => [id, seriesMemo.get(id)]));
+}
+
 const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));
 
 /** The database's answer in the shape getRelations returns, for the shows it could answer. */

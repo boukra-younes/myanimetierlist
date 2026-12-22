@@ -1,9 +1,9 @@
 // Icons from lucide-react, looked up by the short names the app already uses.
 // Decorative: visible text or an aria-label names the control.
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bookmark, CalendarDays, ChartColumn, Check, ChevronLeft, ChevronRight, Copy,
-  Download, Ellipsis, ExternalLink, Film, Flame, GalleryHorizontalEnd, Heart, Image, Info, Keyboard, Layers, LayoutGrid, Link, Maximize2,
-  Minimize2, Play, Redo2, RefreshCw, Rows3, Search, Settings, SlidersHorizontal, Sofa, Sparkles, Star, Trophy, Undo2, User, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, ArrowUpToLine, Bookmark, CalendarDays, ChartColumn, Check, ChevronLeft, ChevronRight, Clock, Copy,
+  Download, Ellipsis, ExternalLink, Film, Flame, GalleryHorizontalEnd, GripVertical, Heart, Image, Info, Keyboard, Layers, LayoutGrid, Link, Maximize2,
+  Minimize2, Play, Plus, Redo2, RefreshCw, Rows3, Search, Settings, Shuffle, SlidersHorizontal, Sofa, Sparkles, Star, Trophy, Undo2, User, X,
 } from 'lucide-react';
 
 const ICONS = {
@@ -12,6 +12,7 @@ const ICONS = {
   chevronRight: ChevronRight, sort: ArrowUpDown, similar: GalleryHorizontalEnd, external: ExternalLink, copy: Copy, user: User, cards: Layers,
   link: Link, fire: Flame, film: Film, trophy: Trophy, editor: Rows3, library: LayoutGrid, stats: ChartColumn, foryou: Sparkles,
   seasonal: CalendarDays, play: Play, lists: Bookmark, discover: Search, sofa: Sofa, image: Image, download: Download, more: Ellipsis, keys: Keyboard,
+  plus: Plus, grip: GripVertical, shuffle: Shuffle, clock: Clock, top: ArrowUpToLine,
 };
 // Filled shapes, like the old solid icons, where an outline would read as "off".
 const FILLED = new Set(['star', 'heart', 'play']);

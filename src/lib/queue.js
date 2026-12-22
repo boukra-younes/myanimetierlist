@@ -25,3 +25,21 @@ export function shift(queue, id, by) {
   [next[i], next[j]] = [next[j], next[i]];
   return next;
 }
+
+/** Puts a queued show at `index`. */
+export function moveTo(queue, id, index) {
+  if (!queue.includes(id)) return queue;
+  const rest = dequeue(queue, id);
+  rest.splice(Math.max(0, index), 0, id);
+  return rest;
+}
+
+/** Puts `ids`, in their order, right before the queued show `id`; ones already in front of it stay where they are. */
+export function putBefore(queue, ids, id) {
+  const at = queue.indexOf(id);
+  if (at < 0) return queue;
+  const wanted = ids.filter((x) => { const i = queue.indexOf(x); return i < 0 || i > at; });
+  const rest = queue.filter((x) => !wanted.includes(x));
+  rest.splice(rest.indexOf(id), 0, ...wanted);
+  return rest.length > MAX_QUEUE ? queue : rest;
+}
