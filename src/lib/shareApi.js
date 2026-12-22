@@ -1,6 +1,8 @@
 // Public links to a tier list.
+import { accountFetch } from './session.js';
+
 async function call(url, options) {
-  const res = await fetch(url, options);
+  const res = await accountFetch(url, options);
   const body = await res.json().catch(() => null);
   return { status: res.status, body };
 }

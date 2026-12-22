@@ -3,6 +3,8 @@
 // replacing the app, Android's back button closes what is open before leaving the app, and MyAnimeList login runs in
 // the browser sheet, where Google sign-in works, then comes back to the app (see server/auth.js).
 
+import { forget } from './session.js';
+
 const APP_SCHEME = 'com.myanimetierlist.app';
 const LOGIN_KEY = 'atl:app-login';
 const LOGIN_FROM_BUILD = 2; // app builds before this cannot receive the link back, so they log in in place
@@ -26,6 +28,7 @@ export async function finishAppLogin(win, url, closeBrowser) {
   const verifier = win.localStorage.getItem(LOGIN_KEY);
   if (!verifier) return; // not a login this app started, or one already finished
   win.localStorage.removeItem(LOGIN_KEY);
+  forget(); // the logins may have changed
   await closeBrowser();
   const code = link.searchParams.get('code');
   const done = code && await win.fetch('/api/callback', {

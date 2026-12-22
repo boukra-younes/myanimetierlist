@@ -6,7 +6,7 @@ import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap, toCSV }
 import { fetchDetails } from '../lib/mal.js';
 import { pref } from '../lib/storage.js';
 import { collect, seriesScore } from '../lib/series.js';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import { AddToList, ManageLists } from './Lists.jsx';

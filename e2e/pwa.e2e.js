@@ -87,3 +87,29 @@ test.describe('with the service worker', () => {
     await context.setOffline(false);
   });
 });
+
+test('a logged-in list opens at once: before the server answers, and without a connection', async ({ page }) => {
+  await page.route('**/api/me', (r) => r.fulfill({ json: { id: 7, name: 'tester' } }));
+  await page.route('**/api/mal?**', (r) => r.fulfill({ json: { items: [], next: null } }));
+  await seed(page, workspace(6), 7);
+  await page.goto('/');
+  await expect(page.getByText('6 anime')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('atl:me'))).toContain('tester');
+
+  const asked = [];
+  page.on('request', (r) => { if (/\/api\/(tierlist|mal)/.test(r.url())) asked.push(r.url()); });
+  let answer;
+  await page.route('**/api/me', async (r) => { await new Promise((done) => { answer = done; }); await r.abort(); });
+  await page.reload();
+  await expect(page.getByText('6 anime')).toBeVisible();
+  expect(asked).toEqual([]); // nothing is asked for the account before the login is confirmed
+  answer();
+  await expect(page.getByText(/^Offline/)).toBeVisible();
+  await expect(page.getByText('6 anime')).toBeVisible();
+
+  await page.route('**/api/me', (r) => r.fulfill({ status: 401, json: { error: 'not logged in' } })); // the login ran out
+  await page.evaluate(() => localStorage.removeItem('atl:guest'));
+  await page.addInitScript(() => localStorage.removeItem('atl:guest'));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
+});

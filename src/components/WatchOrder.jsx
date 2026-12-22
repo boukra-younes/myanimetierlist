@@ -3,7 +3,7 @@ import { CARD, LABEL, SUB } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getRelations } from '../lib/anilist.js';
 import { franchise } from '../lib/franchise.js';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Icon from './Icon.jsx';
 
 const FORMATS = { TV: 'TV series', TV_SHORT: 'Short', MOVIE: 'Movie', ONA: 'ONA', OVA: 'OVA', SPECIAL: 'Special' };

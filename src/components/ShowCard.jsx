@@ -1,5 +1,5 @@
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 

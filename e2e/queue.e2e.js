@@ -26,7 +26,7 @@ test('up next: line up shows from Plan to Watch, reorder, start one, and it is k
   await expect(panel.getByRole('button', { name: 'Move Queued 3 up' })).toBeDisabled();
   await page.reload();
   await page.getByRole('navigation').getByRole('button', { name: 'Library' }).click();
-  expect(await names()).toEqual(['Queued 3', 'Queued 1']); // saved with the preferences
+  await expect.poll(names).toEqual(['Queued 3', 'Queued 1']); // saved with the preferences
   expect(await page.evaluate(() => localStorage.getItem('atl:queue'))).toBe('["903","901"]');
   await panel.getByRole('button', { name: 'Take Queued 1 off Up next' }).click();
   expect(await names()).toEqual(['Queued 3']);

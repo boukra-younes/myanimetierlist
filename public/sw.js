@@ -8,7 +8,9 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.registration.navigationPreload?.enable()) // the page is asked for while this worker still wakes up
+    .then(() => self.clients.claim()));
 });
 
 async function trim(cache) {
@@ -24,7 +26,7 @@ self.addEventListener('fetch', (event) => {
 
   // Pages: always the newest from the network; the last copy only when offline.
   if (request.mode === 'navigate') {
-    event.respondWith(fetch(request).then((response) => {
+    event.respondWith(Promise.resolve(event.preloadResponse).then((early) => early ?? fetch(request)).then((response) => {
       if (response.ok && !response.redirected && url.pathname === '/') {
         const copy = response.clone();
         caches.open(CACHE).then((c) => c.put('/', copy));

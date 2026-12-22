@@ -1,20 +1,12 @@
 // Login, save and backup API calls.
+import { accountFetch } from './session.js';
+
 async function call(url, options) {
-  const res = await fetch(url, options);
+  const res = await accountFetch(url, options);
   const body = await res.json().catch(() => null);
   return { status: res.status, body };
 }
 
-/** {user} | {user: null} | {unavailable: true} */
-export async function whoAmI() {
-  try {
-    const { status, body } = await call('/api/me');
-    // A server from before AniList logins names only the MyAnimeList account.
-    if (status === 200 && body?.id) return { user: 'mal' in body ? body : { ...body, mal: { id: body.id, name: body.name }, ani: null, main: 'mal' } };
-    if (status === 401 && body) return { user: null };
-    return { unavailable: true };
-  } catch { return { offline: true }; }
-}
 export const logout = () => call('/api/logout', { method: 'POST' });
 export const loadRemote = () => call('/api/tierlist');
 export async function saveRemote(baseRev, workspace) {

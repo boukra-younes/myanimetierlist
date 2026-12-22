@@ -4,6 +4,7 @@ import { STATUS_LABELS } from '../../shared/schema.js';
 import { readCollections, totalIn } from '../lib/collections.js';
 import { currentStreak } from '../lib/games.js';
 import { pref } from '../lib/storage.js';
+import { accountFetch } from '../lib/session.js';
 import { useCards } from '../lib/useCards.js';
 import {
   GOALS, achievements, continueWatching, gameRecords, goalProgress, level, nextUp, parseGoals, recentActivity, staleWatching, tasteFacts,
@@ -108,7 +109,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
   useEffect(() => {
     if (!user?.mal) return undefined;
     let live = true;
-    fetch('/api/me?profile=1').then(async (res) => {
+    accountFetch('/api/me?profile=1').then(async (res) => {
       const body = await res.json().catch(() => null);
       if (live) setMal(res.ok && body?.name ? body : { error: body?.error ?? 'MyAnimeList details are unavailable' });
     }, () => live && setMal({ error: 'You are offline' }));

@@ -35,7 +35,9 @@ export const pref = {
     if (follow && isSyncedPref(k)) follow(k, String(v));
   },
   /** Start (or, with null, stop) telling `fn(key, value)` about every change to an account preference. */
-  follow(fn) { follow = fn; },
+  follow(fn) { follow = fn; return fn; },
+  /** Stops telling `fn`, unless another one took over: the next account's page starts before the last one is gone. */
+  unfollow(fn) { if (follow === fn) follow = null; },
   /** The account's values into this browser. True when something here changed. */
   hydrate(prefs) {
     let changed = false;

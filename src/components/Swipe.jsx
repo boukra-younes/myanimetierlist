@@ -9,7 +9,7 @@ import { pref } from '../lib/storage.js';
 import { AnimatePresence, motion, useIsPresent, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
 import { buildDeck, direction } from '../lib/swipeDeck.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Icon from './Icon.jsx';
 import Options from './Options.jsx';
 import TabRow from './TabRow.jsx';
@@ -134,7 +134,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     if (kind === 'skip') saveSkipped({ ...skipped, [show.id]: { id: show.id, title: show.title, img: show.img } });
     if (kind === 'seen') {
       added = !list.items[show.id];
-      if (added) onAdd(toItem(show), status);
+      if (added) onAdd(toItem(show), status, 'quiet'); // the next card is not covered unless there is something to ask
       if (tier) {
         act({ type: 'move', ids: [show.id], to: tier.id });
         notify(`Ranked “${show.title}” in ${tier.name}`);

@@ -1,6 +1,7 @@
 // Loading lists: username, MAL export file, example, AniList covers.
 import { STATUSES } from '../../shared/schema.js';
 import { anilist, englishName } from './anilist.js';
+import { accountFetch } from './session.js';
 
 const XML_STATUS = { Watching: 'watching', Completed: 'completed', 'On-Hold': 'on_hold', Dropped: 'dropped', 'Plan to Watch': 'plan_to_watch' };
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -37,7 +38,7 @@ export async function fetchMalList(username, onProgress) {
   const items = [];
   let offset = 0;
   while (offset !== null) {
-    const res = await fetch(`/api/mal?${new URLSearchParams(username ? { username, offset } : { me: 1, offset })}`);
+    const res = await accountFetch(`/api/mal?${new URLSearchParams(username ? { username, offset } : { me: 1, offset })}`);
     const body = await res.json().catch(() => null);
     if (!res.ok || !body?.items) throw new Error(body?.error ?? 'Username import needs the deployed site (the server function is not available here)');
     items.push(...body.items);

@@ -10,14 +10,16 @@ import Dialog, { Confirm } from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
-import EpisodeRatings from './EpisodeRatings.jsx';
+import { words } from '../lib/words.js';
+import { lazyPage } from '../lib/lazyPage.jsx';
 import { Timeline, Tracker } from './Watching.jsx';
 import { SameToggle } from './Alternatives.jsx';
 import { ListsCard } from './Lists.jsx';
 import WatchOrder from './WatchOrder.jsx';
 import { Cast, Staff, useShowCredits } from './Credits.jsx';
 
-export const words = (s) => (['TV', 'OVA', 'ONA'].includes(s) ? s : s?.toLowerCase().replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).replace(/^Tv\b/, 'TV'));
+const EpisodeRatings = lazyPage(() => import('./EpisodeRatings.jsx')); // brings the chart library along
+
 
 const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
 const LONG = 520; // characters of synopsis shown before "Read more"

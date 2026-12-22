@@ -3,7 +3,7 @@ import { getDiscover, getSeedLinks, toItem } from '../lib/anilist.js';
 import { pickSeeds, recommend } from '../lib/recommend.js';
 import { KINDS, LENGTHS, MOODS, NO_PICK_FILTERS, filterPicks, kind, matchLabel, shelves, taste } from '../lib/shelves.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 import Options from './Options.jsx';

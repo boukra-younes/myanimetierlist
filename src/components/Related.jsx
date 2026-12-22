@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../../shared/schema.js';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Dialog from './Dialog.jsx';
 
 const about = (s) => [words(s.format), s.year ?? (s.airing === 'NOT_YET_RELEASED' && 'Not aired yet')].filter(Boolean).join(' · ');

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getRelations } from '../lib/anilist.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as api from '../lib/account.js';
+import { forget } from '../lib/session.js';
 import { startAnilistLogin } from '../lib/anilistSync.js';
 import { anilistLoginAvailable, startAppLogin } from '../lib/native.js';
 import { Confirm } from './Dialog.jsx';
@@ -27,7 +28,7 @@ export default function Logins({ user, notify }) {
   const link = linkSite;
   const unlink = async (kind) => {
     const res = await api.unlinkLogin(kind).catch(() => null);
-    if (res?.status === 200) location.reload();
+    if (res?.status === 200) { forget(); location.reload(); }
     else notify(res?.body?.error ?? 'Could not unlink. Try again.', true);
   };
   return (

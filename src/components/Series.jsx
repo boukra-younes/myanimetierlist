@@ -4,7 +4,7 @@ import { getRelations } from '../lib/anilist.js';
 import { franchise } from '../lib/franchise.js';
 import { seriesScore } from '../lib/series.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 

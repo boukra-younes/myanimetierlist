@@ -1,27 +1,19 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { emptyWorkspace, mergeWorkspaces, rankedCount, migrateAny, newId, STATUS_LABELS } from '../shared/schema.js';
-import Details from './components/Details.jsx';
 import Login from './components/Login.jsx';
 import AvatarMenu from './components/Avatar.jsx';
 import Dialog from './components/Dialog.jsx';
 import { SheetGroup } from './components/Options.jsx';
 import { ICON_BUTTON } from './lib/ui.js';
 import { usePhone } from './lib/usePhone.js';
-import Related, { RemoveRelated } from './components/Related.jsx';
 import { getAiring, getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
 import { Toaster, toast } from 'sonner';
-import ShareImage from './components/ShareImage.jsx';
-import ShareLink from './components/ShareLink.jsx';
 import { planAlerts } from './lib/alerts.js';
 import { scheduleEpisodeAlerts } from './lib/native.js';
 import { readCollections } from './lib/collections.js';
 import Importer from './components/Importer.jsx';
-import Settings from './components/Settings.jsx';
-import Library from './components/Library.jsx';
-import Series from './components/Series.jsx';
-import SequelReview from './components/SequelReview.jsx';
 import Queue from './components/Queue.jsx';
 import InstallApp from './components/Install.jsx';
 import { promptInstall, useInstall } from './lib/install.js';
@@ -46,17 +38,30 @@ import { dequeue, enqueue, readQueue, shift as shiftQueue, tidyQueue } from './l
 import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
+import { forget, startSession } from './lib/session.js';
+import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
 import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
 import { locationOf } from './lib/tierState.js';
 import { useAiringOf } from './lib/ongoing.js';
 
-const Stats = lazy(() => import('./components/Stats.jsx'));
-const ForYou = lazy(() => import('./components/ForYou.jsx'));
-const Seasonal = lazy(() => import('./components/Seasonal.jsx'));
-const Discover = lazy(() => import('./components/Discover.jsx'));
-const Profile = lazy(() => import('./components/Profile.jsx'));
-const Play = lazy(() => import('./components/Play.jsx'));
+// Everything but the tier list itself is downloaded after it, in this order (see preloadPages).
+const WAIT = <p className="muted" role="status">Loading…</p>;
+const Details = lazyPage(() => import('./components/Details.jsx'));
+const Library = lazyPage(() => import('./components/Library.jsx'), WAIT);
+const Settings = lazyPage(() => import('./components/Settings.jsx'));
+const Related = lazyPage(() => import('./components/Related.jsx'));
+const RemoveRelated = lazyPage(() => import('./components/Related.jsx').then((m) => ({ default: m.RemoveRelated })));
+const Discover = lazyPage(() => import('./components/Discover.jsx'), WAIT);
+const ForYou = lazyPage(() => import('./components/ForYou.jsx'), WAIT);
+const Seasonal = lazyPage(() => import('./components/Seasonal.jsx'), WAIT);
+const Series = lazyPage(() => import('./components/Series.jsx'));
+const SequelReview = lazyPage(() => import('./components/SequelReview.jsx'));
+const ShareImage = lazyPage(() => import('./components/ShareImage.jsx'));
+const ShareLink = lazyPage(() => import('./components/ShareLink.jsx'));
+const Stats = lazyPage(() => import('./components/Stats.jsx'), WAIT);
+const Profile = lazyPage(() => import('./components/Profile.jsx'), WAIT);
+const Play = lazyPage(() => import('./components/Play.jsx'), WAIT);
 
 const BADGE = {
   local: 'Saved on this device', dirty: 'Unsaved changes…', saving: 'Saving…', saved: 'Saved to your account',
@@ -101,15 +106,19 @@ const POOL_ROW_TALL = 'max-tab:[&_input[type=search]]:flex-[1_1_55%] max-tab:[&_
 const PLACING = 'mt-0 mb-2 pb-2 border-b border-line max-tab:flex-wrap max-tab:gap-2 max-tab:[&>*]:flex-none max-tab:[&_strong]:flex-auto max-tab:[&_strong]:min-w-0 max-tab:[&_strong]:overflow-hidden max-tab:[&_strong]:text-ellipsis max-tab:[&_strong]:whitespace-nowrap max-tab:[&_button]:min-h-[42px] max-tab:[&_button]:min-w-[42px] max-tab:[&_button]:py-0 max-tab:[&_button]:px-3.5 max-tab:[&_button]:rounded-[13px] max-tab:[&_button]:font-extrabold max-tab:[&_button:last-child]:-order-1 max-tab:[&_button]:text-[.8rem]';
 
 export default function App() {
-  const [auth, setAuth] = useState(null);
+  // The account from last time, or the guest list, is shown at once; the server's answer replaces it only when it differs.
+  const [auth, setAuth] = useState(() => {
+    const user = startSession((next) => setAuth((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next)));
+    return user || pref.get('guest') === '1' ? { user } : null;
+  });
   const [guest, setGuest] = useState(() => pref.get('guest') === '1');
-  useEffect(() => { api.whoAmI().then(setAuth); }, []);
+  useEffect(() => preloadPages(), []);
   if (!auth) return <p className="loading" role="status">Loading…</p>;
   if (!auth.user && !guest) return <Login auth={auth} onGuest={() => { pref.set('guest', '1'); setGuest(true); }} />;
   // Each account has its own local workspace, so the editor is remounted per owner.
-  return <Editor key={auth.user?.id ?? 'anon'} auth={auth} onSignIn={() => { pref.set('guest', ''); setGuest(false); }} onLogout={async () => {
+  return <Editor key={auth.user ? [auth.user.id, auth.user.mal?.id, auth.user.ani?.id].join() : 'anon'} auth={auth} onSignIn={() => { pref.set('guest', ''); setGuest(false); }} onLogout={async () => {
     const res = await api.logout().catch(() => null);
-    if (res?.status === 200) { pref.set('guest', ''); setGuest(false); setAuth({ user: null }); }
+    if (res?.status === 200) { forget(); pref.set('guest', ''); setGuest(false); setAuth({ user: null }); }
   }} />;
 }
 
@@ -126,15 +135,15 @@ const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', f
 const EXTRA = ['stats', 'seasonal', 'play', 'profile']; // reached through the phone's More tab
 
 function Editor({ auth, onLogout, onSignIn }) {
-  const user = auth.user;
+  const user = auth.user ?? null;
   const [first] = useState(() => boot(user));
   useState(() => { if (user) pref.hydrate(first.ws.prefs); }); // the account's preferences, before anything reads them
   const [lost, setLost] = useState(first.lost);
   const [state, rawDispatch] = useReducer((s, a) => storeReducer(s, a), first.ws, initState);
   const { ws } = state;
   // While logged in, the preferences the account keeps are stored in the workspace as they change.
-  useState(() => { pref.follow(user ? (key, value) => rawDispatch({ type: 'pref', key, value }) : null); });
-  useEffect(() => () => pref.follow(null), []);
+  const [following] = useState(() => pref.follow(user ? (key, value) => rawDispatch({ type: 'pref', key, value }) : null));
+  useEffect(() => () => pref.unfollow(following), [following]);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   const [view, setView] = useState('editor');
   const phone = usePhone();
@@ -419,11 +428,11 @@ function Editor({ auth, onLogout, onSignIn }) {
   }, [user, malWriter, dispatch]);
 
   // Add to the board: only shows that were actually started.
-  const addShow = (item, status = 'completed', back = false) => {
+  const addShow = (item, status = 'completed', after = '') => { // after: 'back' to its details, or 'quiet' while swiping
     if (list.items[item.id]) return notify('Already in this list');
     addToBoard(list.id, [item], status, item.id);
     notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
-    offerRelatives(item, list.id, status, false, back);
+    offerRelatives(item, list.id, status, after === 'quiet', after === 'back');
   };
 
   const watchLater = useCallback((show, ask = true) => {
@@ -726,35 +735,23 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
 
         {view === 'discover' ? (
-          <Suspense fallback={<p role="status">Loading…</p>}>
-            <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
-          </Suspense>
+          <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
         ) : view === 'profile' ? (
-          <Suspense fallback={<p role="status">Loading…</p>}>
-            <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} dispatch={dispatch} notify={notify}
-              onGo={(next) => { setView(next); window.scrollTo(0, 0); }}
-              onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }}
-              onSync={user ? loadMal : undefined} />
-          </Suspense>
+          <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} dispatch={dispatch} notify={notify}
+            onGo={(next) => { setView(next); window.scrollTo(0, 0); }}
+            onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }}
+            onSync={user ? loadMal : undefined} />
         ) : view === 'stats' ? (
-          <Suspense fallback={<p role="status">Loading…</p>}>
-            <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
-          </Suspense>
-        ) : view === 'foryou' || view === 'seasonal' ? (
-          <Suspense fallback={<p role="status">Loading…</p>}>
-            {view === 'foryou'
-              ? <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
-              : <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />}
-          </Suspense>
+          <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={(filters) => { setSelected(null); setPreset(filters); setView('library'); window.scrollTo(0, 0); }} />
+        ) : view === 'foryou' ? (
+          <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
+        ) : view === 'seasonal' ? (
+          <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
         ) : view === 'play' ? (
-          <Suspense fallback={<p role="status">Loading…</p>}>
-            <Play key={list.id} list={list} act={act} notify={notify} />
-          </Suspense>
+          <Play key={list.id} list={list} act={act} notify={notify} />
         ) : view === 'library' ? (
-          <>
-            <Library key={list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
-              onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
-          </>
+          <Library key={list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue queue={upNext} watchlist={ws.watchlist} onMove={(id, by) => setQueue(shiftQueue(upNext, id, by))} onRemove={(id) => setQueue(dequeue(upNext, id))} onAdd={queueShows} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+            onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
         ) : (
           <div ref={boardRef} className="editor">
             {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
@@ -836,7 +833,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} collections={collections} onCollections={saveCollections} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, true)} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} collections={collections} onCollections={saveCollections} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, 'back')} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on MyAnimeList? You can score it next.</p>

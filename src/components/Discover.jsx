@@ -6,7 +6,7 @@ import { mergeResults } from '../lib/searchRank.js';
 import { KINDS, kind } from '../lib/shelves.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Swipe from './Swipe.jsx';

@@ -3,7 +3,7 @@ import { getSeriesRecords } from '../lib/anilist.js';
 import { twinsOf } from '../lib/same.js';
 import { locationOf } from '../lib/tierState.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 

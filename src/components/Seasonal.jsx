@@ -5,7 +5,7 @@ import { SEASONS, airingDays, currentSeason, genreTaste, shiftSeason, tasteMatch
 import { KINDS } from '../lib/shelves.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
-import { words } from './Details.jsx';
+import { words } from '../lib/words.js';
 import SeenIt from './SeenIt.jsx';
 import ShowCard from './ShowCard.jsx';
 import Icon from './Icon.jsx';
