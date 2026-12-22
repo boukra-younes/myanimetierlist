@@ -33,3 +33,21 @@ export function toCard(m) {
   set('studio', m.studios?.nodes?.[0]?.name?.slice(0, 80));
   return card;
 }
+
+/**
+ * AniList sometimes has one MyAnimeList entry in parts: "The Final Chapters" is 2 episodes on MyAnimeList, and
+ * "Special 1" and "Special 2" on AniList, where only the first is linked. A finished show whose sequel has no
+ * MyAnimeList id may be such a first part; MyAnimeList's episode count tells.
+ */
+export const maybeSplit = (m) => !!m?.idMal && m.status === 'FINISHED'
+  && (m.relations?.edges ?? []).some((e) => e.relationType === 'SEQUEL' && e.node?.type === 'ANIME' && !e.node.idMal);
+
+/** The show as MyAnimeList has it (`facts`: { title, episodes, duration }), when AniList's entry is only a part of it. */
+export function mendSplit(show, facts) {
+  if (!show || !(facts?.episodes > (show.episodes ?? Infinity))) return show;
+  const title = facts.title || show.title;
+  return {
+    ...show, title, episodes: facts.episodes, ...(facts.duration && { duration: facts.duration }),
+    altTitles: [...new Set([show.title, ...(show.altTitles ?? [])])].filter((t) => t !== title).slice(0, 10),
+  };
+}

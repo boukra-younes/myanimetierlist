@@ -87,9 +87,10 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const title = item?.title ?? data?.title ?? watchlist[id]?.title ?? trailTitle ?? `#${id}`;
   const here = item && locationOf(list, id);
   const malValue = (v) => (mal?.unavailable ? '–' : mal ? v ?? '–' : '…');
-  const kicker = [words(show.format), [words(data?.season), show.year].filter(Boolean).join(' '), data?.episodes && `${data.episodes} episodes`, show.studio].filter(Boolean);
+  const episodes = item?.episodes || mal?.episodes || data?.episodes; // MyAnimeList's count first: it is what is counted on the list
+  const kicker = [words(show.format), [words(data?.season), show.year].filter(Boolean).join(' '), episodes && `${episodes} ${episodes === 1 ? 'episode' : 'episodes'}`, show.studio].filter(Boolean);
   const facts = [
-    ['Format', words(show.format)], ['Episodes', data?.episodes], ['Status', words(data?.airing)],
+    ['Format', words(show.format)], ['Episodes', episodes], ['Status', words(data?.airing)],
     ['Season', [words(data?.season), show.year].filter(Boolean).join(' ')], ['Studio', show.studio],
     ['Source', words(data?.source)], ['Length', data?.duration && `${data.duration} min per episode`],
   ].filter(([, v]) => v);
@@ -100,9 +101,8 @@ export default function Details({ list, id: startId, watchlist, collections = []
 
   // Binge time: the episodes of this show, and with the side material saved in Plan to Watch. MyAnimeList's length stands in
   // when AniList has none.
-  const bingeEpisodes = data?.episodes ?? item?.episodes ?? mal?.episodes;
   const bingeLength = data?.duration ?? mal?.duration;
-  const binge = bingeOf({ episodes: bingeEpisodes, duration: bingeLength, aired });
+  const binge = bingeOf({ episodes, duration: bingeLength, aired });
   const onPlan = (sid) => list.items[sid]?.status === 'plan_to_watch' || !!watchlist[sid];
   const optional = binge && near ? optionalContent(near, onPlan) : null;
   const progress = item?.status === 'watching' ? item.progress ?? 0 : 0;

@@ -8,6 +8,7 @@ import { SheetGroup } from './components/Options.jsx';
 import { ICON_BUTTON } from './lib/ui.js';
 import { usePhone } from './lib/usePhone.js';
 import { getAiring, getRelations, toItem } from './lib/anilist.js';
+import { loadCards } from './lib/cards.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
 import { Toaster, toast } from 'sonner';
@@ -40,7 +41,7 @@ import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
 import { useRoute } from './lib/route.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
-import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken } from './lib/anilistSync.js';
+import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken, wholeShows } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
 import { locationOf } from './lib/tierState.js';
 import { useAiringOf } from './lib/ongoing.js';
@@ -483,14 +484,22 @@ function Editor({ auth, onLogout, onSignIn }) {
     loading.current = true;
     setMal((m) => ({ syncing: m.syncing, busy: hasMal || !user ? 'Loading your MyAnimeList…' : 'Loading your AniList…' }));
     try {
-      const [malItems, aniList] = await Promise.all([
+      const [malItems, aniRaw] = await Promise.all([
         hasMal || !user ? fetchMalList(username, (busy) => setMal((m) => ({ ...m, busy }))) : null,
         withAni ? fetchAniList(user.ani.id, getToken()) : null,
       ]);
+      // MyAnimeList's episode counts (its list, else our own cards) show which entries are only a part on AniList.
+      let aniList = null;
+      if (aniRaw) {
+        const totals = new Map((malItems ?? []).map((i) => [i.id, i]));
+        const { cards } = await loadCards(aniRaw.items.map((i) => i.id).filter((id) => !totals.has(id)));
+        aniList = await wholeShows(aniRaw, new Map([...cards, ...totals]), getToken());
+      }
       let items = malItems ?? aniList.items;
       if (malItems && aniList) {
-        const plan = planSync(malItems, aniList.items, readPaired(user.id));
-        items = plan.merged;
+        const sure = (i) => !aniList.unsure.has(i.id);
+        const plan = planSync(malItems.filter(sure), aniList.items.filter(sure), readPaired(user.id));
+        items = [...plan.merged, ...malItems.filter((i) => !sure(i))];
         if (plan.toAni.length + plan.toMal.length + plan.delAni.length + plan.delMal.length) syncLists(plan, aniList.unmatched);
         else savePaired(user.id, new Set(plan.both));
       }
@@ -521,6 +530,23 @@ function Editor({ auth, onLogout, onSignIn }) {
     if (!watching.length) { scheduleEpisodeAlerts([]).catch(() => {}); return; }
     getAiring(watching.map((i) => i.id)).then((airing) => scheduleEpisodeAlerts(planAlerts(watching, airing))).catch(() => {});
   }, [alerts, accountReady, watchingIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A show just started has no episode count yet: it gets the one its MyAnimeList entry has, and that entry's name
+  // when AniList's stands for a part of it only ("… Special 1").
+  const uncounted = Object.values(list.items).filter((i) => i.status === 'watching' && !i.episodes).map((i) => i.id).sort().join();
+  useEffect(() => {
+    if (!accountReady || mal.busy || !uncounted) return undefined;
+    let live = true;
+    loadCards(uncounted.split(',')).then(({ cards }) => {
+      const metaById = {};
+      for (const [id, card] of cards) {
+        const item = wsRef.current.lists[list.id]?.items[id];
+        if (!item || !card.episodes) continue;
+        metaById[id] = { episodes: card.episodes, ...(item.title !== card.title && { title: card.title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].slice(0, 10) }) };
+      }
+      if (live && Object.keys(metaById).length) dispatch({ type: 'meta', listId: list.id, metaById });
+    });
+    return () => { live = false; };
+  }, [accountReady, mal.busy, uncounted, list.id, dispatch]);
   // Shows saved under Japanese names get their English ones, a batch at a time.
   const titling = useRef(false);
   useEffect(() => {

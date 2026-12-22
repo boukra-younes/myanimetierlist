@@ -1,7 +1,7 @@
 // All AniList requests share one queue, at most 30 a minute.
 import { followsOf } from './swipeDeck.js';
 import { cached, readMany, writeMany } from './cache.js';
-import { englishName } from '../../shared/animeCard.js';
+import { englishName, maybeSplit, mendSplit } from '../../shared/animeCard.js';
 
 const GAP = 2000;
 const waiting = [];
@@ -132,34 +132,40 @@ export function streamingLinks(links) {
     .filter((l) => !seen.has(l.site) && seen.add(l.site)).map((l) => ({ site: l.site, url: l.url })).slice(0, 12);
 }
 
-export const getDetails = (id) => cached(`details2:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
+export const getDetails = (id) => cached(`details3:${id}`, (v) => (v?.airing === 'RELEASING' ? DAY / 2 : 7 * DAY), async () => {
   const data = await anilist(`query($id:Int){Media(idMal:$id,type:ANIME){${CARD} source duration description(asHtml:false) externalLinks{site url type} relations{edges{relationType node{type idMal title{romaji english} synonyms}}}}}`, { id: Number(id) });
   return {
-    ...toShow(data.Media),
+    ...(await mended(data.Media)),
     watch: streamingLinks(data.Media.externalLinks),
     relations: data.Media.relations.edges.filter((e) => e.node.type === 'ANIME' && e.node.idMal)
       .map((e) => ({ type: e.relationType, id: String(e.node.idMal), title: englishName(e.node) || e.node.title.romaji })),
   };
 });
 
-export const getMalFacts = (id) => cached(`mal:${id}`, DAY, async () => {
-  const res = await fetch(`/api/anime?id=${id}`);
+export const getMalFacts = (id) => cached(`mal2:${id}`, DAY, async () => {
+  const res = await fetch(`/api/anime?id=${id}&v=2`);
   const body = await res.json();
   if (!res.ok) throw new Error(body.error);
   return body;
 });
 
+/** An AniList show in the app's shape; one that is only a part of a MyAnimeList entry gets MyAnimeList's name and episodes. */
+async function mended(m) {
+  const show = toShow(m);
+  return maybeSplit(m) ? mendSplit(show, await getMalFacts(show.id).catch(() => null)) : show;
+}
+
 /** A season's shows, with the next episode and which show each one follows. */
-export const getSeason = (season, year, page, force, urgent) => cached(`season2:${year}:${season}:${page}`, DAY / 4, async () => {
+export const getSeason = (season, year, page, force, urgent) => cached(`season3:${year}:${season}:${page}`, DAY / 4, async () => {
   const data = await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(season:$s,seasonYear:$y,type:ANIME,sort:POPULARITY_DESC,isAdult:false){${CARD} source description(asHtml:false) nextAiringEpisode{airingAt episode} ${LINKS}}}}`, { s: season, y: year, p: page }, urgent);
-  const shows = data.Page.media.map((m) => {
-    const show = toShow(m);
+  const shows = (await Promise.all(data.Page.media.map(async (m) => {
+    const show = await mended(m);
     if (!show) return null;
     const next = m.nextAiringEpisode;
     if (next) show.next = { at: next.airingAt * 1000, episode: next.episode };
     show.follows = (m.relations?.edges ?? []).filter((e) => e.relationType === 'PREQUEL' && e.node?.idMal).map((e) => String(e.node.idMal));
     return show;
-  }).filter(Boolean);
+  }))).filter(Boolean);
   return { shows, more: data.Page.pageInfo.hasNextPage };
 }, force);
 

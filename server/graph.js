@@ -10,7 +10,8 @@
 // `missing`: not answered this time (limits, or the sources were down); the browser then asks AniList itself.
 import { json, shared } from './http.js';
 import { kitsuLinks } from './links.js';
-import { CARD_FIELDS, toCard } from '../shared/animeCard.js';
+import { malFacts } from './malFacts.js';
+import { CARD_FIELDS, maybeSplit, mendSplit, toCard } from '../shared/animeCard.js';
 
 const ANILIST = 'https://graphql.anilist.co';
 const DAY = 24 * 3600 * 1000;
@@ -27,7 +28,11 @@ export const cardTtl = (row) => (row.st === 'FINISHED' ? 60 * DAY : 2 * DAY);
 const isFresh = (row, ttl, now) => now - Date.parse(row.fetched_at) < ttl(row);
 
 const NEAR = `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD_FIELDS} relations{edges{relationType node{type ${CARD_FIELDS} relations{edges{relationType node{type idMal format}}}}}}}}}`;
-const CARDS = `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD_FIELDS}}}}`;
+const CARDS = `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD_FIELDS} relations{edges{relationType node{type idMal}}}}}}`;
+
+// A card kept before parts were looked at ("… Special 1" for a two-episode show): read once more.
+const maybePart = (card) => !card.whole && /\b1$/.test(card.title);
+const cardEntry = (m, card) => ({ st: m.status ?? null, card: maybePart(card) ? { ...card, whole: true } : card, split: maybeSplit(m) });
 
 const edgesOf = (m) => (m.relations?.edges ?? [])
   .filter((e) => e.node?.type === 'ANIME' && e.node.idMal && !SKIP_TYPES.has(e.relationType) && typeof e.relationType === 'string')
@@ -38,7 +43,7 @@ export function readAniList(media, asked) {
   const rows = new Map();
   const cards = new Map();
   const answered = new Set();
-  const card = (m) => { const c = toCard(m); if (c && !cards.has(c.id)) cards.set(c.id, { st: m.status ?? null, card: c }); return c; };
+  const card = (m) => { const c = toCard(m); if (c && !cards.has(c.id)) cards.set(c.id, cardEntry(m, c)); return c; };
   for (const m of media) {
     const c = card(m);
     if (!c || !asked.has(c.id)) continue;
@@ -184,6 +189,16 @@ export async function graphFor(ids, ctx) {
   return { records: out, missing: ids.filter((id) => !out.has(id)), writes };
 }
 
+/** Cards of shows AniList has in parts get MyAnimeList's name and episode count. */
+async function mendCards({ cards, env, fetchImpl, until }) {
+  const parts = [...cards].filter(([, c]) => c.split).slice(0, 10);
+  if (!env?.MAL_CLIENT_ID) return;
+  await Promise.all(parts.map(async ([id, c]) => {
+    const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(3000, until - Date.now()))).catch(() => ({}));
+    if (facts) { c.card = mendSplit(c.card, facts); c.split = false; }
+  }));
+}
+
 /** Cards for `ids` (Map id -> card): fresh from the database, the rest from AniList and then saved. */
 export async function cardsFor(ids, ctx) {
   const { db, fetchImpl, until, who, cards } = ctx;
@@ -198,7 +213,7 @@ export async function cardsFor(ids, ctx) {
   if (db && unknown.length) {
     try {
       for (const row of await db.read('anime_cards', unknown, 'mal_id,st,card,fetched_at')) {
-        if (isFresh(row, cardTtl, now) && 'duration' in row.card) out.set(String(row.mal_id), row.card); else stale.set(String(row.mal_id), row.card);
+        if (isFresh(row, cardTtl, now) && 'duration' in row.card && !maybePart(row.card)) out.set(String(row.mal_id), row.card); else stale.set(String(row.mal_id), row.card);
       }
     } catch { /* straight to AniList */ }
   }
@@ -209,10 +224,12 @@ export async function cardsFor(ids, ctx) {
     try {
       for (const m of await askAniList(CARDS, batch, fetchImpl, until)) {
         const card = toCard(m);
-        if (card) { out.set(card.id, card); cards.set(card.id, { st: m.status ?? null, card }); }
+        if (card) { out.set(card.id, card); cards.set(card.id, cardEntry(m, card)); }
       }
     } catch { break; }
   }
+  await mendCards(ctx);
+  for (const id of out.keys()) if (cards.has(id)) out.set(id, cards.get(id).card);
   for (const id of fetchIds) if (!out.has(id) && stale.has(id)) out.set(id, stale.get(id));
   return out; // what was read from AniList is in `cards` and saved by the caller
 }
@@ -225,7 +242,9 @@ const parse = (params, name, max) => {
 /** Cards read from AniList during this request (centres, neighbours and looked-up ones) are kept. */
 async function saveCards(ctx) {
   if (!ctx.db) return;
-  const rows = [...ctx.cards].map(([id, c]) => ({ mal_id: Number(id), st: c.st, card: c.card, fetched_at: new Date().toISOString() }));
+  await mendCards(ctx);
+  // One still unchecked (MyAnimeList did not answer) is not kept: it is asked for again.
+  const rows = [...ctx.cards].filter(([, c]) => !c.split || !ctx.env.MAL_CLIENT_ID).map(([id, c]) => ({ mal_id: Number(id), st: c.st, card: c.card, fetched_at: new Date().toISOString() }));
   await ctx.db.write('anime_cards', rows);
 }
 
@@ -236,7 +255,7 @@ export async function graph(request, env, fetchImpl = fetch) {
   const ids = parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
   if (!ids) return json({ error: 'bad ids' }, 400);
   const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
-  const ctx = { db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map() };
+  const ctx = { env, db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map() };
   try {
     if (wantCards) {
       const found = await cardsFor(ids, ctx);

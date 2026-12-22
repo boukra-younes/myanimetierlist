@@ -21,7 +21,7 @@ export function cleanCard(c, id) {
 export async function loadCards(ids, onProgress = () => {}, fetchImpl = fetch) {
   const wanted = [...new Set(ids.map(String).filter((id) => MAL_ID.test(id)))];
   const out = new Map();
-  const stored = await readMany(wanted.map((id) => `card1:${id}`), TTL);
+  const stored = await readMany(wanted.map((id) => `card2:${id}`), TTL);
   for (const [key, card] of Object.entries(stored)) out.set(key.slice(6), card);
   noteAiring(out);
   const need = wanted.filter((id) => !out.has(id));
@@ -36,7 +36,7 @@ export async function loadCards(ids, onProgress = () => {}, fetchImpl = fetch) {
       if (res.ok) {
         for (const [id, raw] of Object.entries((await res.json()).c ?? {})) {
           const card = chunk.includes(id) ? cleanCard(raw, id) : null;
-          if (card) { out.set(id, card); fresh.push([`card1:${id}`, card]); }
+          if (card) { out.set(id, card); fresh.push([`card2:${id}`, card]); }
         }
       } else failed += chunk.length;
     } catch { failed += chunk.length; }

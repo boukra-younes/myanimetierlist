@@ -1,7 +1,9 @@
 // The person's own AniList list: reading it, saving changes to it, and keeping it the same as MyAnimeList.
 // Login is AniList's browser (implicit) flow: only the public client id is needed. The server checks the token and
 // keeps it with the account, so every device logged in to the account can use it (see server/accounts.js).
-import { anilist } from './anilist.js';
+import { anilist, getMalFacts } from './anilist.js';
+import { joinParts, spreadParts } from './aniParts.js';
+import { readMany, writeMany } from './cache.js';
 import { englishName } from '../../shared/animeCard.js';
 
 export const ANILIST_CLIENT_ID = '60445';
@@ -69,10 +71,65 @@ export function fromAniEntry(e) {
 
 const ENTRY = 'id status score(format:POINT_100) progress repeat updatedAt startedAt{year month day} completedAt{year month day} media{id idMal episodes title{english romaji} synonyms coverImage{large}}';
 const ids = new Map(); // MAL id -> AniList id
+const split = new Map(); // MAL id -> its parts on AniList (aniParts.js), or null when it is one entry there too
+const mine = new Map(); // AniList id -> { status, progress }: the person's entries, as last read or saved
+const DAY = 24 * 3600 * 1000;
+
+const LINKED = 'id idMal episodes relations{edges{relationType node{id idMal type episodes}}}';
+const nextPart = (m) => (m?.relations?.edges ?? []).find((e) => e.relationType === 'SEQUEL' && e.node?.type === 'ANIME' && !e.node.idMal && e.node.episodes > 0)?.node;
+
+/** The parts of an AniList entry that is only the start of a MyAnimeList show of `total` episodes, or null. */
+async function followParts(media, total, token) {
+  const parts = [{ aniId: media.id, episodes: media.episodes }];
+  let count = media.episodes;
+  for (let next = nextPart(media); next && count < total && parts.length < 6;) {
+    parts.push({ aniId: next.id, episodes: next.episodes });
+    count += next.episodes;
+    if (count >= total) break;
+    next = nextPart((await anilist(`query($ids:[Int]){Page(perPage:1){media(id_in:$ids,type:ANIME){${LINKED}}}}`, { ids: [next.id] }, false, token)).Page?.media?.[0]);
+  }
+  return count === total && parts.length > 1 ? parts : null; // only when it adds up exactly
+}
+
+/** Looks shows up on AniList: their ids there, and their parts. `totals`: Map MAL id -> episodes, where known. */
+async function lookUp(malIds, token, totals = new Map()) {
+  for (let i = 0; i < malIds.length; i += 50) {
+    const batch = malIds.slice(i, i + 50);
+    const data = await anilist(`query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${LINKED}}}}`, { ids: batch.map(Number) }, false, token);
+    const found = [];
+    for (const m of data.Page?.media ?? []) {
+      const id = String(m.idMal);
+      let parts = null;
+      if (nextPart(m) && m.episodes > 0) {
+        const total = totals.get(id) ?? await getMalFacts(id).then((f) => f.episodes ?? 0, () => null);
+        if (total === null) continue; // not known now: asked again next time rather than guessed
+        if (total > m.episodes) parts = await followParts(m, total, token);
+      }
+      if (!ids.has(id)) ids.set(id, m.id);
+      split.set(id, parts);
+      found.push([`parts1:${id}`, { aniId: m.id, parts }]);
+    }
+    await writeMany(found);
+  }
+}
+
+/** Makes sure it is known whether these shows are in parts on AniList: from this visit, this browser, else AniList. */
+async function knowParts(malIds, token, totals) {
+  const need = malIds.filter((id) => !split.has(id));
+  if (!need.length) return;
+  for (const [key, { aniId, parts }] of Object.entries(await readMany(need.map((id) => `parts1:${id}`), 14 * DAY))) {
+    const id = key.slice(7);
+    if (!ids.has(id)) ids.set(id, aniId);
+    split.set(id, parts);
+  }
+  await lookUp(need.filter((id) => !split.has(id)), token, totals);
+}
 
 /** The whole AniList anime list of `userId`. `unmatched`: entries for shows MyAnimeList does not have. */
 export async function fetchAniList(userId, token, onProgress = () => {}) {
+  mine.clear();
   const items = [];
+  const loose = new Map(); // entries MyAnimeList has no id for: some are later parts of a show it does have
   let unmatched = 0;
   for (let chunk = 1; chunk < 40; chunk++) {
     const data = await anilist(`query($u:Int,$c:Int){MediaListCollection(userId:$u,type:ANIME,chunk:$c,perChunk:500){hasNextChunk lists{isCustomList entries{${ENTRY}}}}}`, { u: userId, c: chunk }, true, token);
@@ -81,7 +138,8 @@ export async function fetchAniList(userId, token, onProgress = () => {}) {
       if (list.isCustomList) continue; // the same entries again
       for (const e of list.entries) {
         const item = fromAniEntry(e);
-        if (!item) { unmatched += 1; continue; }
+        if (e.media?.id) mine.set(e.media.id, { status: FROM_ANI[e.status], progress: e.progress ?? 0 });
+        if (!item) { unmatched += 1; if (e.media?.id) loose.set(e.media.id, fromAniEntry({ ...e, media: { ...e.media, idMal: -1 } })); continue; }
         ids.set(item.id, item.aniId);
         items.push(item);
       }
@@ -89,16 +147,39 @@ export async function fetchAniList(userId, token, onProgress = () => {}) {
     onProgress(`Loaded ${items.length} anime from AniList…`);
     if (!col?.hasNextChunk) break;
   }
-  return { items, unmatched };
+  return { items, unmatched, loose };
+}
+
+/**
+ * The AniList list in MyAnimeList's entries: shows AniList has in parts are put together. `totals`: Map MAL id ->
+ * { episodes, title } as MyAnimeList has it. `unsure`: ids whose parts could not be looked up now, best left alone.
+ */
+export async function wholeShows({ items, loose, unmatched }, totals, token) {
+  const short = [];
+  for (const i of items) {
+    const total = totals.get(i.id)?.episodes;
+    if (!total) continue;
+    if (i.episodes && total > i.episodes) short.push(i.id); else if (!split.get(i.id)) split.set(i.id, null);
+  }
+  const unsure = new Set();
+  try { await knowParts(short, token, new Map(short.map((id) => [id, totals.get(id).episodes]))); } catch (error) {
+    if (error.expired) throw error;
+    for (const id of short) if (!split.has(id)) unsure.add(id);
+  }
+  let joined = 0;
+  const whole = items.map((i) => {
+    const parts = split.get(i.id);
+    if (!parts) return i;
+    joined += parts.filter((p) => loose.has(p.aniId)).length;
+    const title = totals.get(i.id)?.title;
+    return { ...joinParts(i.id, parts, new Map([[i.aniId, i], ...loose])), ...(title && { title }) };
+  });
+  return { items: whole, unmatched: unmatched - joined, unsure };
 }
 
 /** AniList ids of MAL shows, 50 at a time; shows AniList does not have are left out. */
 export async function aniIds(malIds, token) {
-  const need = [...new Set(malIds)].filter((id) => !ids.has(id));
-  for (let i = 0; i < need.length; i += 50) {
-    const data = await anilist('query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){id idMal}}}', { ids: need.slice(i, i + 50).map(Number) }, false, token);
-    for (const m of data.Page?.media ?? []) ids.set(String(m.idMal), m.id);
-  }
+  await lookUp([...new Set(malIds)].filter((id) => !ids.has(id)), token);
   return new Map(malIds.filter((id) => ids.has(id)).map((id) => [id, ids.get(id)]));
 }
 
@@ -127,14 +208,26 @@ async function aniIdOf(malId, token) {
   return id;
 }
 
+/** The changes to make on AniList for changes to MyAnimeList shows: one each, or one per part. */
+function toParts(entry) {
+  const { id, aniId, ...patch } = entry;
+  const parts = split.get(String(id));
+  return parts ? spreadParts(parts, patch, mine) : [entry];
+}
+const noteSaved = (e) => mine.set(e.aniId, { ...mine.get(e.aniId), ...(e.status && { status: e.status }), ...(Number.isFinite(e.progress) && { progress: e.progress }) });
+
 /** Saves one change. `onlyIfMissing` never overwrites an entry already there, and returns it instead. */
 export async function aniWrite(malId, patch, { onlyIfMissing = false, token = getToken() } = {}) {
   const aniId = await aniIdOf(malId, token);
+  await knowParts([String(malId)], token).catch(() => {}); // looked up with its id, or when the list was read
   if (onlyIfMissing) {
     const e = (await anilist('query($id:Int){Media(id:$id){mediaListEntry{status score(format:POINT_100) progress}}}', { id: aniId }, true, token)).Media?.mediaListEntry;
     if (e) return { existing: true, status: FROM_ANI[e.status], score: Math.round((e.score ?? 0) / 10), progress: e.progress ?? 0 };
   }
-  await anilist(`mutation{SaveMediaListEntry(${saveArgs(aniId, patch)}){id}}`, {}, true, token);
+  const changes = toParts({ ...patch, id: malId, aniId });
+  if (changes.length === 1) await anilist(`mutation{SaveMediaListEntry(${saveArgs(changes[0].aniId, changes[0])}){id}}`, {}, true, token);
+  else if (changes.length) await aniSaveBatch(changes, token);
+  changes.forEach(noteSaved);
   return { status: patch.status, score: patch.score, progress: patch.progress };
 }
 
@@ -145,6 +238,13 @@ export async function aniRemove(malId, { everything = false, token = getToken() 
   if (!e) return { removed: true };
   if (e.status !== 'PLANNING' && !everything) return { kept: FROM_ANI[e.status] };
   await anilist(`mutation{DeleteMediaListEntry(id:${Number(e.id)}){deleted}}`, {}, true, token);
+  mine.delete(aniId);
+  for (const p of (everything && split.get(String(malId))) || []) { // its other parts on AniList go too
+    if (p.aniId === aniId || !mine.has(p.aniId)) continue;
+    const part = (await anilist('query($id:Int){Media(id:$id){mediaListEntry{id}}}', { id: p.aniId }, true, token)).Media?.mediaListEntry;
+    if (part) await anilist(`mutation{DeleteMediaListEntry(id:${Number(part.id)}){deleted}}`, {}, true, token);
+    mine.delete(p.aniId);
+  }
   return { removed: true };
 }
 
@@ -156,7 +256,11 @@ export async function mirrorToAnilist(malId, patch, { token = getToken() } = {})
 }
 
 // ---- many changes at once (keeping the two lists the same): one request per batch ----
-export const aniSaveBatch = (entries, token) =>
-  anilist(`mutation{${entries.map((e, k) => `s${k}:SaveMediaListEntry(${saveArgs(e.aniId, e)}){id}`).join(' ')}}`, {}, false, token);
+export async function aniSaveBatch(changes, token) {
+  const entries = changes.flatMap(toParts);
+  if (!entries.length) return;
+  await anilist(`mutation{${entries.map((e, k) => `s${k}:SaveMediaListEntry(${saveArgs(e.aniId, e)}){id}`).join(' ')}}`, {}, false, token);
+  entries.forEach(noteSaved);
+}
 export const aniDeleteBatch = (entryIds, token) =>
   anilist(`mutation{${entryIds.map((id, k) => `d${k}:DeleteMediaListEntry(id:${Number(id)}){deleted}`).join(' ')}}`, {}, false, token);

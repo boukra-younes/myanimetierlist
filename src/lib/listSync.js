@@ -12,6 +12,13 @@ export function differs(x, want) {
 
 const pick = (e) => ({ status: e.status, score: e.score ?? 0, progress: e.progress ?? 0 });
 
+// A show in parts on AniList (`parts`, see aniParts.js): the side that is further along wins, so a part finished on
+// AniList is never taken back because MyAnimeList was changed later. Otherwise the side changed last wins.
+function winner(m, a) {
+  if (a.parts && (a.progress ?? 0) !== (m.progress ?? 0)) return (a.progress ?? 0) > (m.progress ?? 0) ? [a, m] : [m, a];
+  return (a.updated ?? 0) > (m.updated ?? 0) ? [a, m] : [m, a];
+}
+
 /**
  * mal, ani: entries {id (MAL id), status, score 0-10, progress, started?, finished?, updated (ms)}; ani entries also
  * carry aniId and entryId. Returns {merged, toMal, toAni, delMal, delAni, both}.
@@ -34,8 +41,8 @@ export function planSync(mal, ani, paired = new Set()) {
       continue;
     }
     both.push(id);
-    const [w, l] = (a.updated ?? 0) > (m.updated ?? 0) ? [a, m] : [m, a];
-    const want = { ...pick(w), ...dates(w, l) };
+    const [w, l] = winner(m, a);
+    const want = { ...pick(w), ...(a.parts && { score: w.score || l.score || 0 }), ...dates(w, l) };
     if (differs(m, want)) toMal.push({ id, ...want });
     // REPEATING on AniList reads as Completed; it is not turned into Completed.
     if (differs(a, want)) toAni.push({ id, aniId: a.aniId, ...want });
@@ -110,7 +117,7 @@ export async function applySync(plan, { ani, writeMal, onProgress = () => {}, on
       i += part.length;
       step(part.length);
     }
-    const gone = plan.delAni.map((a) => a.entryId).filter(Boolean);
+    const gone = plan.delAni.flatMap((a) => a.entryIds ?? a.entryId).filter(Boolean);
     for (let i = 0; i < gone.length;) {
       const part = await patient(async () => { const p = gone.slice(i, i + size); await ani.remove(p); return p; });
       result.removed += part.length;

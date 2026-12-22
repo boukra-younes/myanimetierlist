@@ -157,7 +157,7 @@ test('back from linking AniList: the page says so, cleans the address, and syncs
   await page.route('https://graphql.anilist.co/**', (r) => {
     const { query } = r.request().postDataJSON();
     if (query.includes('MediaListCollection')) return r.fulfill({ json: { data: { MediaListCollection: { hasNextChunk: false, lists: [] } } } });
-    if (query.includes('{id idMal}')) return r.fulfill({ json: { data: { Page: { media: [{ id: 101, idMal: 1 }] } } } });
+    if (query.includes('{id idMal ')) return r.fulfill({ json: { data: { Page: { media: [{ id: 101, idMal: 1 }] } } } });
     if (query.startsWith('mutation')) return r.fulfill({ json: { data: { s0: { id: 1 } } } });
     return r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [] } } } });
   });

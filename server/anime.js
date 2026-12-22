@@ -1,6 +1,7 @@
 import { json, shared } from './http.js';
 import { graph } from './graph.js';
 import { links } from './links.js';
+import { malFacts } from './malFacts.js';
 
 const RANKINGS = ['all', 'airing', 'upcoming', 'tv', 'movie', 'ova', 'special', 'bypopularity', 'favorite'];
 const FIELDS = 'alternative_titles,mean,rank,popularity,num_list_users,media_type,num_episodes,start_season,start_date,genres,studios,synopsis,status,nsfw';
@@ -53,17 +54,8 @@ export async function anime(request, env, fetchImpl = fetch) {
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'invalid id' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
   try {
-    const res = await fetchImpl(`https://api.myanimelist.net/v2/anime/${id}?fields=mean,rank,num_list_users,average_episode_duration,num_episodes`, {
-      headers: { 'x-mal-client-id': env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return json({ error: `MyAnimeList error ${res.status}` }, res.status === 404 ? 404 : 502);
-    const d = await res.json();
-    // Length of an episode in minutes (MyAnimeList keeps seconds) and the episode count, when it knows them.
-    const minutes = Number.isFinite(d.average_episode_duration) && d.average_episode_duration > 0 ? Math.round(d.average_episode_duration / 60) : 0;
-    return shared({
-      mean: d.mean, rank: d.rank, members: d.num_list_users,
-      ...(minutes > 0 && { duration: minutes }), ...(d.num_episodes > 0 && { episodes: d.num_episodes }),
-    }, 3600);
+    const { status, facts } = await malFacts(id, env, fetchImpl);
+    return facts ? shared(facts, 3600) : json({ error: `MyAnimeList error ${status}` }, status === 404 ? 404 : 502);
   } catch {
     return json({ error: 'could not reach MyAnimeList' }, 502);
   }
