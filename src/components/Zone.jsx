@@ -1,10 +1,23 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ringOf } from '../lib/same.js';
 import AnimeCard from './AnimeCard.jsx';
-import { Slot, useDropMark, useZoneDrop } from './BoardDnd.jsx';
+import { useDragged, useDropMark, useZoneDrop } from './BoardDnd.jsx';
+
+const SLOT = 'slot block relative w-(--card) [contain-intrinsic-size:var(--card)_calc(var(--card)*1.42)]';
+const MARKED = " [content-visibility:visible] before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-1 before:bg-accent before:rounded-xs";
+
+/** One show in a row. Drawn again only when something about this show changes. */
+const Slot = memo(function Slot({ item, marked, prev, next, dragged, selected, showTitle, showScore }) {
+  return (
+    <span data-id={item.id} className={`${SLOT}${marked ? MARKED : ' [content-visibility:auto]'}${prev ? ' [&_.card]:rounded-l-[3px]' : ''}${next ? ' -mr-1 [&_.card]:rounded-r-[3px]' : ''}${dragged ? ' opacity-40' : ''}`}>
+      <AnimeCard item={item} selected={selected} twin={prev || next} showTitle={showTitle} showScore={showScore} />
+    </span>
+  );
+});
 
 function Zone({ id, ids, items, same, selected, settings, locked, label, empty, center, onMove, onSelect }) {
-  const { before: mark } = useDropMark(id); // undefined = not hovered
+  const mark = useDropMark(id); // undefined = not hovered
+  const dragged = useDragged(ids);
   const dropRef = useZoneDrop(id, locked);
   const ref = useRef(null);
   const [oneLine, setOneLine] = useState(false);
@@ -40,10 +53,8 @@ function Zone({ id, ids, items, same, selected, settings, locked, label, empty, 
         const prev = !!mates && mates.includes(ids[i - 1]);
         const next = !!mates && mates.includes(ids[i + 1]);
         return (
-          <Slot key={itemId} zone={id} itemId={itemId} next={ids[i + 1] ?? null} locked={locked}
-            className={`slot block relative w-(--card) [contain-intrinsic-size:var(--card)_calc(var(--card)*1.42)]${mark === itemId ? " [content-visibility:visible] before:content-[''] before:absolute before:-left-[5px] before:inset-y-0 before:w-1 before:bg-accent before:rounded-xs" : ' [content-visibility:auto]'}${prev ? ' [&_.card]:rounded-l-[3px]' : ''}${next ? ' -mr-1 [&_.card]:rounded-r-[3px]' : ''}`}>
-            <AnimeCard item={items[itemId]} selected={selected === itemId} twin={prev || next} showTitle={settings.titles} showScore={settings.scores} />
-          </Slot>
+          <Slot key={itemId} item={items[itemId]} marked={mark === itemId} prev={prev} next={next} dragged={dragged === itemId}
+            selected={selected === itemId} showTitle={settings.titles} showScore={settings.scores} />
         );
       })}
       {!ids.length && <span className="hint">{empty}</span>}

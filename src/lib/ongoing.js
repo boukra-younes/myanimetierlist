@@ -5,12 +5,11 @@ import { loadCards } from './cards.js';
 
 const airing = new Set();
 const listeners = new Set();
-let version = 0;
 let timer = null;
 
 function changed() {
   if (timer) return;
-  timer = setTimeout(() => { timer = null; version += 1; listeners.forEach((l) => l()); }, 0);
+  timer = setTimeout(() => { timer = null; listeners.forEach((l) => l()); }, 0);
 }
 
 /** `cards`: Map or array of { id, airing } (airing: AniList's RELEASING, FINISHED, NOT_YET_RELEASED). */
@@ -28,12 +27,11 @@ export function noteAiring(cards) {
 export const isOngoing = (item) => (typeof item?.airing === 'string' ? item.airing === 'RELEASING' : airing.has(String(item?.id)));
 
 const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };
-const snapshot = () => version;
 
-/** True when the show is still airing; re-renders when that becomes known. */
+/** True when the show is still airing; re-renders when that becomes known, and only for this show. */
 export function useOngoing(item) {
-  useSyncExternalStore(subscribe, snapshot, snapshot);
-  return isOngoing(item);
+  const read = () => isOngoing(item);
+  return useSyncExternalStore(subscribe, read, read);
 }
 
 /** Looks up how the shows air, a moment after the page is ready (cards are kept in the browser for days). */
