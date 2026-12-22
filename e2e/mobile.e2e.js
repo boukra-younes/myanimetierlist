@@ -93,3 +93,40 @@ test('desktop: a long unranked list starts at the left edge', async ({ page }) =
   const left = await page.getByRole('group', { name: 'Unranked', exact: true }).evaluate((z) => Math.round(z.querySelector('.slot').getBoundingClientRect().left - z.getBoundingClientRect().left));
   expect(left).toBeLessThan(15);
 });
+
+test.describe('phone layouts', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('tier list: the board starts high on the screen and the other tools are one tap away', async ({ page }) => {
+    const ws = workspace(40);
+    Object.values(ws.lists)[0].items['1'].status = 'watching';
+    await seed(page, ws);
+    await page.goto('/');
+    await expect(page.getByRole('region', { name: 'Currently watching' })).toBeVisible();
+    expect((await page.getByRole('group', { name: 'Tier S', exact: true }).boundingBox()).y).toBeLessThan(330);
+    await page.getByRole('button', { name: 'Tools' }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Tier list tools' });
+    for (const name of ['Save image', 'Share link', 'Full screen', 'Settings', 'One per series']) await expect(sheet.getByRole('button', { name })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Share link' }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('library: posters start high, and sorting, filters and actions share one sheet', async ({ page }) => {
+    await seed(page, workspace(40));
+    await page.goto('/');
+    await nav(page, 'Library');
+    expect((await page.getByRole('button', { name: 'Details of Show 1', exact: true }).boundingBox()).y).toBeLessThan(270);
+    await page.getByRole('button', { name: /^Filters/ }).tap();
+    const sheet = page.getByRole('dialog', { name: 'Sort and filter' });
+    await sheet.getByLabel('Score', { exact: true }).selectOption('10');
+    await sheet.getByLabel('Sort', { exact: true }).selectOption({ index: 1 });
+    await sheet.getByRole('button', { name: 'Show 3 anime' }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Filters (1)' })).toBeVisible();
+    await page.getByRole('button', { name: /^Filters/ }).tap();
+    await sheet.getByRole('button', { name: 'Select all' }).tap();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText('3 selected')).toBeVisible();
+  });
+});

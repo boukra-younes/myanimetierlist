@@ -4,6 +4,9 @@ import Details from './components/Details.jsx';
 import Login from './components/Login.jsx';
 import AvatarMenu from './components/Avatar.jsx';
 import Dialog from './components/Dialog.jsx';
+import { SheetGroup } from './components/Options.jsx';
+import { ICON_BUTTON } from './lib/ui.js';
+import { usePhone } from './lib/usePhone.js';
 import Related, { RemoveRelated } from './components/Related.jsx';
 import { getAiring, getRelations, toItem } from './lib/anilist.js';
 import { franchise } from './lib/franchise.js';
@@ -85,8 +88,8 @@ function Tab({ on, icon, extra, more, children, ...rest }) {
   return <button className={TAB + where} aria-current={on ? 'page' : undefined} {...rest}><Icon name={icon} />{children}</button>;
 }
 
-// Editor toolbar: counts on the left, actions on the right; on phones the actions scroll sideways in one line.
-const TOOL_ACTIONS = 'row tool-actions flex-wrap gap-1.5 m-0 ml-auto justify-end [&>button]:py-1.5 [&>button]:px-3 [&>button]:text-[.85rem] [&>button]:min-h-[34px] [&_.segmented_button]:py-1.5 [&_.segmented_button]:px-3 [&_.segmented_button]:text-[.85rem] [&_.segmented_button]:min-h-[34px] max-tab:flex-nowrap max-tab:overflow-x-auto max-tab:-mx-3 max-tab:px-3 max-tab:pt-0.5 max-tab:pb-1 max-tab:[scrollbar-width:none] max-tab:[&::-webkit-scrollbar]:hidden max-tab:justify-start max-tab:w-[calc(100%+24px)] max-tab:[&>*]:flex-none max-tab:[&_.segmented]:order-0 max-tab:[&_.segmented]:inline-flex max-tab:[&_.segmented_button]:flex-none max-tab:pointer-fine:flex-wrap max-tab:pointer-fine:overflow-visible max-tab:pointer-fine:w-auto max-tab:pointer-fine:mx-0 max-tab:pointer-fine:px-0';
+// Editor toolbar: counts on the left, actions on the right. Phones show undo, redo and one Tools button that opens the rest in a sheet.
+const TOOL_ACTIONS = 'row tool-actions flex-wrap gap-1.5 m-0 ml-auto justify-end [&>button]:py-1.5 [&>button]:px-3 [&>button]:text-[.85rem] [&>button]:min-h-[34px] [&_.segmented_button]:py-1.5 [&_.segmented_button]:px-3 [&_.segmented_button]:text-[.85rem] [&_.segmented_button]:min-h-[34px]';
 // The unranked tray: docked at the bottom; on phones a drawer above the tab bar.
 const POOL = "sticky bottom-2 z-2 mb-0 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] shadow-card [&_.zone]:overflow-y-auto tab:[&_.zone.one-line]:justify-center max-tab:bottom-(--tabbar) max-tab:-mx-(--edge) max-tab:pt-2 max-tab:px-(--edge) max-tab:pb-2.5 max-tab:border-0 max-tab:border-t max-tab:border-line max-tab:rounded-t-[22px] max-tab:rounded-b-none max-tab:bg-surface max-tab:shadow-[0_-8px_24px_rgb(0_0_0/.12)] max-tab:[&_.zone]:p-0.5";
 const POOL_SHORT = 'max-tab:[--card:64px] [&_.zone]:max-h-[calc(var(--card)*1.42+20px)] max-tab:[&_.zone]:flex-nowrap max-tab:[&_.zone]:overflow-x-auto max-tab:[&_.zone]:overflow-y-hidden max-tab:[&_.zone]:max-h-[calc(var(--card)*1.42+12px)] max-tab:[&_.zone]:min-h-0 max-tab:[&_.zone]:pt-0.5 max-tab:[&_.zone]:px-0 max-tab:[&_.zone]:pb-1 max-tab:[&_.zone]:[scrollbar-width:none] max-tab:[&_.zone]:overscroll-x-contain max-tab:[&_.zone::-webkit-scrollbar]:hidden max-tab:[&_.slot]:flex-none max-tab:[&_.zone>.hint]:my-2.5 max-tab:pointer-fine:[&_.zone]:flex-wrap max-tab:pointer-fine:[&_.zone]:overflow-x-hidden max-tab:pointer-fine:[&_.zone]:overflow-y-auto max-tab:pointer-fine:[&_.zone]:[scrollbar-width:thin]';
@@ -134,6 +137,14 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => () => pref.follow(null), []);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   const [view, setView] = useState('editor');
+  const phone = usePhone();
+  const [tools, setTools] = useState(false); // the editor's tools, a sheet on phones
+  const [full, setFull] = useState(false); // the tier list fills the screen
+  useEffect(() => {
+    const changed = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
+  }, []);
   const [more, setMore] = useState(false); // the sheet behind the phone's last tab
   const install = useInstall();
   const [installHelp, setInstallHelp] = useState(false);
@@ -609,11 +620,21 @@ function Editor({ auth, onLogout, onSignIn }) {
   const history = state.history[list.id];
   const badge = sync.status === 'error' ? `Couldn’t save (${sync.detail}) — kept on this device and retried` : BADGE[sync.status];
 
-  const undoRedo = (
-    <>
-      <button disabled={!history?.past.length} onClick={() => dispatch({ type: 'undo', listId: list.id })}>Undo</button>
-      <button disabled={!history?.future.length} onClick={() => dispatch({ type: 'redo', listId: list.id })}>Redo</button>
-    </>
+  const undoRedo = [['undo', 'Undo', history?.past], ['redo', 'Redo', history?.future]].map(([type, label, steps]) => (
+    <button key={type} className={phone ? ICON_BUTTON : ''} disabled={!steps?.length} aria-label={label} onClick={() => dispatch({ type, listId: list.id })}>{phone ? <Icon name={type} /> : label}</button>
+  ));
+  const toggleFull = () => {
+    const el = boardRef.current;
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (el.requestFullscreen) el.requestFullscreen().catch(() => setFull(el.classList.toggle('overlay')));
+    else setFull(el.classList.toggle('overlay'));
+  };
+  const seasons = (
+    <span className="segmented max-tab:grid max-tab:grid-cols-2" role="group" aria-label="Seasons">
+      {[[false, 'Every season'], [true, 'One per series']].map(([v, label]) => (
+        <button key={label} aria-pressed={grouped === v} onClick={() => setting({ series: v })}>{label}</button>
+      ))}
+    </span>
   );
   const jump = (id) => {
     setSearch('');
@@ -663,6 +684,23 @@ function Editor({ auth, onLogout, onSignIn }) {
               <button className={MORE_TILE} onClick={() => { setMore(false); if (install === 'prompt') promptInstall(); else setInstallHelp(true); }}><Icon name="download" />Install app</button>
             )}
           </div>
+        </Dialog>
+      )}
+
+      {tools && (
+        <Dialog title="Tier list tools" className="sheet" onClose={() => setTools(false)}>
+          <div className="my-3 grid grid-cols-3 gap-2.5">
+            {[
+              ['image', 'Save image', () => setSharing(true), !total],
+              ['link', 'Share link', () => setLinking(true), !total],
+              ['expand', 'Full screen', toggleFull],
+              ...(user || pref.get('username') ? [['refresh', 'Refresh', loadMal, !!mal.busy]] : []),
+              ['gear', 'Settings', () => setOptions(true)],
+            ].map(([icon, label, run, off]) => (
+              <button key={label} className={MORE_TILE} disabled={off} onClick={() => { setTools(false); run(); }}><Icon name={icon} />{label}</button>
+            ))}
+          </div>
+          <SheetGroup title="Seasons of a series">{seasons}</SheetGroup>
         </Dialog>
       )}
 
@@ -730,31 +768,29 @@ function Editor({ auth, onLogout, onSignIn }) {
               </section>
             )}
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:gap-1.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:mt-0 max-tab:mb-2 max-tab:gap-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                <span className="text-muted text-[.85rem] m-0 max-tab:w-full">{total} anime · {ranked} ranked · {total - ranked} unranked</span>
+                <span className="text-muted text-[.85rem] m-0">{phone ? `${ranked} of ${total} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked} unranked`}</span>
                 <progress className="w-[90px] h-2 max-tab:hidden" value={ranked} max={total || 1} aria-label="Share of anime ranked" />
                 {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
                 {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
                 {mal.error && <span className="text-danger text-[.85rem]" role="alert">{mal.error}</span>}
               </div>
               <div className={TOOL_ACTIONS}>
-              {undoRedo}
-              {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
-              <button onClick={() => {
-                const el = boardRef.current;
-                if (document.fullscreenElement) document.exitFullscreen();
-                else if (el.requestFullscreen) el.requestFullscreen().catch(() => el.classList.toggle('overlay'));
-                else el.classList.toggle('overlay');
-              }}><Icon name="expand" /> Fullscreen</button>
-              <span className="segmented" role="group" aria-label="Seasons">
-                {[[false, 'Every season'], [true, 'One per series']].map(([v, label]) => (
-                  <button key={label} aria-pressed={grouped === v} onClick={() => setting({ series: v })}>{label}</button>
-                ))}
-              </span>
-              <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
-              <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
-              <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
+                {undoRedo}
+                {phone ? (
+                  full ? <button onClick={toggleFull}><Icon name="shrink" /> Exit full screen</button>
+                    : <button aria-haspopup="dialog" onClick={() => setTools(true)}><Icon name="filters" /> Tools</button>
+                ) : (
+                  <>
+                    {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
+                    <button onClick={toggleFull}><Icon name="expand" /> Fullscreen</button>
+                    {seasons}
+                    <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
+                    <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
+                    <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
+                  </>
+                )}
               </div>
             </div>
             <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>

@@ -10,6 +10,10 @@ import { words } from './Details.jsx';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import { AddToList, ManageLists } from './Lists.jsx';
+import { SheetDone, SheetFields, SheetGroup } from './Options.jsx';
+import TabRow from './TabRow.jsx';
+import { PAGE_TITLE } from '../lib/ui.js';
+import { usePhone } from '../lib/usePhone.js';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
@@ -29,7 +33,6 @@ function useColumns(probe, view) {
   return cols;
 }
 // A show in the Library: a poster card, or a row. The list (LIB) says which, with data-view.
-const SCROLL = "max-tab:flex-nowrap max-tab:overflow-x-auto max-tab:-mx-3 max-tab:px-3 max-tab:pt-0.5 max-tab:pb-1 max-tab:[scrollbar-width:none] max-tab:[&::-webkit-scrollbar]:hidden max-tab:justify-start max-tab:w-[calc(100%+24px)] max-tab:[&>*]:flex-none max-tab:pointer-fine:flex-wrap max-tab:pointer-fine:overflow-visible max-tab:pointer-fine:w-auto max-tab:pointer-fine:mx-0 max-tab:pointer-fine:px-0";
 const LIB = "group/lib list-none p-0 grid data-[view=grid]:grid-cols-[repeat(auto-fill,minmax(140px,1fr))] data-[view=grid]:gap-3 data-[view=grid]:max-tab:grid-cols-3 data-[view=grid]:max-tab:gap-2 data-[view=rows]:grid-cols-[repeat(auto-fill,minmax(min(100%,420px),1fr))] data-[view=rows]:gap-2";
 const ENTRY = "entry relative m-0 p-0 overflow-hidden min-w-0 [content-visibility:visible] @container flex flex-col bg-surface border border-line rounded-[18px] max-tab:rounded-xl shadow-[0_4px_16px_rgb(0_0_0/.08)] [transition:transform_var(--fast),box-shadow_var(--fast)] group-data-[view=grid]/lib:hover:[transform:translateY(-3px)] group-data-[view=grid]/lib:hover:shadow-card group-data-[view=rows]/lib:grid group-data-[view=rows]/lib:grid-cols-[84px_minmax(0,1fr)]";
 const SELECTED = "outline-3 outline-accent outline-offset-0";
@@ -261,47 +264,69 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       </select>
     </label>
   );
+  const phone = usePhone();
+  const sorting = (
+    <>
+      <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
+      <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" />{phone && ' Reverse'}</button>
+      <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
+      <button aria-pressed={bySeries} onClick={() => onBySeries(!bySeries)} title="Put the seasons, parts and movies of an anime together"><Icon name="cards" /> One per series</button>
+      <span className="segmented max-tab:col-span-full max-tab:grid max-tab:grid-cols-2" role="group" aria-label="Layout">
+        {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
+      </span>
+    </>
+  );
+  const fields = (
+    <>
+      {select('score', 'Score', [...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])])}
+      {select('genre', 'Genre', genres.map((g) => [g, g]))}
+      {select('year', 'Year', years.map((y) => [String(y), String(y)]))}
+      {select('format', 'Format', formats.map((f) => [f, words(f)]))}
+      {select('studio', 'Studio', studios.map((s) => [s, s]))}
+      {select('tier', 'Tier', tiers.map((t) => [t.id, t.name]))}
+      {select('ranked', 'Ranked', [['yes', 'Ranked'], ['no', 'Not ranked']])}
+      {onCollections && select('collection', 'List', collections.map((c) => [c.id, `${c.name} (${c.ids.length})`]))}
+      {onCollections && <button className="max-tab:col-span-full" onClick={() => setManaging(true)}><Icon name="lists" /> Manage lists</button>}
+    </>
+  );
+  // On phones these sit in the same sheet as the filters, which closes once one is used.
+  const use = (run) => () => { if (phone) setShowFilters(false); run(); };
+  const actions = (
+    <>
+      <button disabled={!shown.length} onClick={use(() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)])))}>Select all</button>
+      <button disabled={!shown.length} onClick={use(() => onDetails(shown[Math.floor(Math.random() * shown.length)].id))}>Surprise me</button>
+      <button disabled={!shown.length} onClick={use(() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown)))}>Export CSV</button>
+    </>
+  );
   const statusCount = (s) => all.filter((i) => i.status === s).length;
 
   return (
     <>
-      <h1>Library</h1>
+      <h1 className={PAGE_TITLE}>Library</h1>
       {top}
-      <div className={`row status-tabs ${SCROLL} [&_.n]:opacity-65 [&_.n]:font-medium`} role="group" aria-label="Status">
+      <TabRow label="Status" value={filters.status} className="row status-tabs max-tab:mt-0 [&_.n]:opacity-65 [&_.n]:font-medium">
         {[['', 'All', all.length], ...STATUSES.map((s) => [s, STATUS_LABELS[s], statusCount(s)])].filter(([s, , n]) => !s || n).map(([s, label, n]) => (
           <button key={s} aria-pressed={filters.status === s} className={filters.status === s ? 'primary' : ''} onClick={() => setFilters((f) => ({ ...f, status: s }))}>{label} <span className="n">{n}</span></button>
         ))}
-      </div>
+      </TabRow>
       <span className="block h-0 scroll-mt-20 max-tab:scroll-mt-[calc(env(safe-area-inset-top)+64px)]" ref={markRef} aria-hidden="true" />
       <div className={`row lib-search sticky top-[72px] z-3 flex-nowrap -mx-2 py-1.5 px-2 border rounded-3xl transition-[background-color,box-shadow,border-color] duration-180 ease-(--ease) motion-reduce:transition-none max-tab:top-[calc(env(safe-area-inset-top)+57px)] max-tab:z-2 max-tab:-mx-1.5 max-tab:py-[5px] max-tab:px-1.5 ${stuck ? 'stuck bg-glass backdrop-blur-[18px] border-line shadow-card' : 'border-transparent'}`}>
         <input ref={searchRef} type="search" className="flex-1 min-w-[180px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title or #MAL id (/)" aria-label="Search library" />
-        <button aria-expanded={showFilters} onClick={() => {
-          // Filters open below the controls: from far down the list, go back up to them.
-          if (!showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        <button aria-expanded={showFilters} aria-haspopup={phone ? 'dialog' : undefined} onClick={() => {
+          // On a wide window filters open below the controls: from far down the list, go back up to them.
+          if (!phone && !showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           setShowFilters((v) => !v);
-        }}>Filters{active.length ? ` (${active.length})` : ''}</button>
+        }}>{phone && <><Icon name="filters" />{' '}</>}Filters{active.length ? ` (${active.length})` : ''}</button>
       </div>
-      <div className={`row lib-controls mt-0 ${SCROLL} max-tab:[&_select]:max-w-[170px]`}>
-        <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
-        <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" /></button>
-        <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
-        <button aria-pressed={bySeries} onClick={() => onBySeries(!bySeries)} title="Put the seasons, parts and movies of an anime together"><Icon name="cards" /> One per series</button>
-        <span className="segmented" role="group" aria-label="Layout">
-          {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
-        </span>
-      </div>
-      {showFilters && (
-        <div className="row panel filter-panel gap-3">
-          {select('score', 'Score', [...[10, 9, 8, 7, 6, 5].map((n) => [String(n), `${n}+`]), ['none', 'Unscored'], ...(filters.score.startsWith('=') ? [[filters.score, `Exactly ${filters.score.slice(1)}`]] : [])])}
-          {select('genre', 'Genre', genres.map((g) => [g, g]))}
-          {select('year', 'Year', years.map((y) => [String(y), String(y)]))}
-          {select('format', 'Format', formats.map((f) => [f, words(f)]))}
-          {select('studio', 'Studio', studios.map((s) => [s, s]))}
-          {select('tier', 'Tier', tiers.map((t) => [t.id, t.name]))}
-          {select('ranked', 'Ranked', [['yes', 'Ranked'], ['no', 'Not ranked']])}
-          {onCollections && select('collection', 'List', collections.map((c) => [c.id, `${c.name} (${c.ids.length})`]))}
-          {onCollections && <button onClick={() => setManaging(true)}><Icon name="lists" /> Manage lists</button>}
-        </div>
+      {!phone && <div className="row lib-controls mt-0">{sorting}</div>}
+      {showFilters && !phone && <div className="row panel filter-panel gap-3">{fields}</div>}
+      {showFilters && phone && (
+        <Dialog title="Sort and filter" className="sheet" onClose={() => setShowFilters(false)}>
+          <SheetGroup title="Sort and layout"><SheetFields>{sorting}</SheetFields></SheetGroup>
+          <SheetGroup title="Filter by"><SheetFields className="filter-panel">{fields}</SheetFields></SheetGroup>
+          <SheetGroup title="These shows"><div className="grid grid-cols-3 gap-2 [&_button]:px-1.5 [&_button]:text-[.82rem]">{actions}</div></SheetGroup>
+          <SheetDone onClick={() => setShowFilters(false)}>Show {shown.length} anime</SheetDone>
+        </Dialog>
       )}
       {active.length > 0 && (
         <div className="row">
@@ -310,12 +335,10 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
         </div>
       )}
 
-      <div className="row [&_button]:py-[5px] [&_button]:px-3 [&_button]:text-[.82rem] [&_button]:min-h-8">
-        <span className="muted" role="status">{shown.length} of {all.length} anime match{scored.length > 0 && ` · mean score ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
-        {progress ? <span className="muted" role="status">{progress}</span> : missing.length > 0 && <button onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
-        <button disabled={!shown.length} onClick={() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)]))}>Select all</button>
-        <button disabled={!shown.length} onClick={() => onDetails(shown[Math.floor(Math.random() * shown.length)].id)}>Surprise me</button>
-        <button disabled={!shown.length} onClick={() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown))}>Export CSV</button>
+      <div className="row tab:[&_button]:py-[5px] tab:[&_button]:px-3 [&_button]:text-[.82rem] [&_button]:min-h-8 max-tab:my-1 max-tab:flex-nowrap">
+        <span className="muted max-tab:mr-auto max-tab:text-[.85rem]" role="status">{phone ? `${shown.length === all.length ? '' : `${shown.length} of `}${all.length} anime` : `${shown.length} of ${all.length} anime match`}{scored.length > 0 && ` · mean${phone ? '' : ' score'} ${(scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1)}`}</span>
+        {progress ? <span className="muted max-tab:hidden" role="status">{progress}</span> : missing.length > 0 && <button className="max-tab:min-w-0 max-tab:truncate" onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
+        {!phone && actions}
         {tools}
       </div>
       {bySeries && seriesBusy && <p className="muted" role="status">{seriesBusy}</p>}

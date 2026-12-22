@@ -22,10 +22,11 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole('button', { name: 'Details of Show 42' })).toBeVisible();
     await search.fill('');
 
-    // Filters open back up where they live.
+    // Filters open back up where they live; on a phone, in a sheet over the list.
     await page.mouse.wheel(0, 2000);
     await page.getByRole('button', { name: /^Filters/ }).click();
     await expect(page.locator('.filter-panel')).toBeInViewport();
+    if (width < 861) await page.getByRole('dialog', { name: 'Sort and filter' }).getByRole('button', { name: /^Show \d+ anime/ }).click();
 
     await page.evaluate(() => scrollTo(0, 0));
     await expect(bar).not.toHaveClass(/stuck/);

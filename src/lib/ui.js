@@ -1,5 +1,14 @@
 // Tailwind class sets shared by several screens.
 
+/** The page's own heading. On phones the top bar already shows it, so there it is only for screen readers. */
+export const PAGE_TITLE = 'max-tab:sr-only';
+
+/** A row of choices: wraps on a wide window or with a mouse; on a touch phone one line to swipe, fading at the edge. */
+export const TAB_ROW = 'tab-row max-tab:pointer-coarse:flex-nowrap max-tab:pointer-coarse:justify-start max-tab:pointer-coarse:overflow-x-auto max-tab:pointer-coarse:overscroll-x-contain max-tab:pointer-coarse:[scrollbar-width:none] max-tab:pointer-coarse:[&::-webkit-scrollbar]:hidden max-tab:pointer-coarse:-mx-3 max-tab:pointer-coarse:w-[calc(100%+24px)] max-tab:pointer-coarse:max-w-none max-tab:pointer-coarse:pl-3 max-tab:pointer-coarse:pr-7 max-tab:pointer-coarse:[&>*]:flex-none max-tab:pointer-coarse:[mask-image:linear-gradient(90deg,#000_calc(100%-28px),transparent)] max-tab:pointer-coarse:[&.segmented]:rounded-none max-tab:pointer-coarse:[&.segmented]:border-transparent max-tab:pointer-coarse:[&.segmented]:bg-transparent';
+
+/** Small round buttons holding only an icon, for phone toolbars. */
+export const ICON_BUTTON = 'grid place-items-center size-11 min-w-0 p-0 rounded-full flex-none';
+
 /** A small cover beside a title in a list. */
 export const MINI = 'block flex-none w-9 aspect-[225/320] rounded-md overflow-hidden bg-raised [&_img]:size-full [&_img]:object-cover [&_img]:block';
 

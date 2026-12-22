@@ -3,11 +3,11 @@
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Bookmark, CalendarDays, ChartColumn, Check, ChevronLeft, ChevronRight, Copy,
   Download, Ellipsis, ExternalLink, Film, Flame, GalleryHorizontalEnd, Heart, Image, Info, Keyboard, Layers, LayoutGrid, Link, Maximize2,
-  Minimize2, Play, RefreshCw, Rows3, Search, Settings, Sofa, Sparkles, Star, Trophy, Undo2, User, X,
+  Minimize2, Play, Redo2, RefreshCw, Rows3, Search, Settings, SlidersHorizontal, Sofa, Sparkles, Star, Trophy, Undo2, User, X,
 } from 'lucide-react';
 
 const ICONS = {
-  check: Check, x: X, heart: Heart, undo: Undo2, info: Info, expand: Maximize2, shrink: Minimize2, gear: Settings, refresh: RefreshCw,
+  check: Check, x: X, heart: Heart, undo: Undo2, redo: Redo2, filters: SlidersHorizontal, info: Info, expand: Maximize2, shrink: Minimize2, gear: Settings, refresh: RefreshCw,
   star: Star, starOutline: Star, left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown, chevronLeft: ChevronLeft,
   chevronRight: ChevronRight, sort: ArrowUpDown, similar: GalleryHorizontalEnd, external: ExternalLink, copy: Copy, user: User, cards: Layers,
   link: Link, fire: Flame, film: Film, trophy: Trophy, editor: Rows3, library: LayoutGrid, stats: ChartColumn, foryou: Sparkles,

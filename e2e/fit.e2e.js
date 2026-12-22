@@ -1,5 +1,5 @@
 // Every page fits the window, whatever its width, with a mouse or a touch screen: no page wider than the window, and
-// nothing that scrolls sideways except the For you shelves (which have arrows) and, on touch screens, strips to swipe.
+// nothing that scrolls sideways except the For you shelves (which have arrows) and, on touch screens, strips and rows of tabs to swipe.
 import { emptyWorkspace, newList } from '../shared/schema.js';
 import { expect, media, nav, seed, test } from './helpers.js';
 
@@ -70,7 +70,7 @@ for (const [kind, width] of [['mouse', 320], ['mouse', 600], ['mouse', 861], ['m
       await page.setViewportSize({ width, height: 820 });
       await setup(page);
       await page.goto('/');
-      const allowed = kind === 'touch' ? '.shelf > ul, .watch-strip, .strip, .pool .zone, .tool-actions, .lib-controls, .status-tabs' : '.shelf > ul';
+      const allowed = kind === 'touch' ? '.shelf > ul, .watch-strip, .strip, .pool .zone, .tab-row' : '.shelf > ul';
       for (const [name, step] of STEPS) {
         await step(page);
         await page.waitForTimeout(300);
