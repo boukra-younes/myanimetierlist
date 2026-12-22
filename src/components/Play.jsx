@@ -27,7 +27,7 @@ export default function Play({ list, act, notify }) {
       <>
         <h1 className={PAGE_TITLE}>Play</h1>
         <p className="muted">Optional. Your board only changes when you apply or place something.</p>
-        <ul className="plain game-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3 my-4">
+        <ul className="plain game-grid grid grid-cols-[repeat(auto-fill,minmax(min(100%,270px),1fr))] gap-3 my-4">
           {GAMES.map((g) => (
             <li key={g.key}>
               <button className="size-full grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 content-start text-left p-4 rounded-card bg-surface enabled:hover:border-accent [&_strong]:text-[1.05rem] [&_.muted]:text-[.85rem] [&_.muted]:leading-[1.4]" onClick={() => open(g.key)}>

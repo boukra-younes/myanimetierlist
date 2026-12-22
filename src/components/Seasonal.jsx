@@ -130,6 +130,13 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
   ];
 
   const sorter = <label>Sort{' '}<select value={sort} onChange={(e) => setSort(e.target.value)}>{Object.entries(SORTS).filter(([v]) => v !== 'match' || taste.size).map(([v, [t]]) => <option key={v} value={v}>{t}</option>)}</select></label>;
+  const finder = (
+    <>
+      <input type="search" className="grow min-w-[180px] max-tab:min-w-0" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find in this season" aria-label="Find in this season" />
+      {!phone && sorter}
+      <button aria-expanded={showFilters || (narrowed && !phone)} onClick={() => setShowFilters((v) => !v)}>{phone && <><Icon name="filters" />{' '}</>}Filters{narrowed ? ' (on)' : ''}</button>
+    </>
+  );
   const away = at.season !== now.season || at.year !== now.year;
 
   return (
@@ -166,6 +173,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
             {Object.entries(VIEWS).map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('season-view', v); }}>{t}</button>)}
           </span>
         )}
+        {tab === 'season' && !phone && finder}
       </div>
 
       {tab === 'watch' ? (
@@ -175,11 +183,7 @@ export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
         </>
       ) : (
         <>
-          <div className="row max-tab:flex-nowrap max-tab:[&>button]:flex-none max-tab:[&>button]:whitespace-nowrap">
-            <input type="search" className="grow max-tab:min-w-0" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find in this season" aria-label="Find in this season" />
-            {!phone && sorter}
-            <button aria-expanded={showFilters || (narrowed && !phone)} onClick={() => setShowFilters((v) => !v)}>{phone && <><Icon name="filters" />{' '}</>}Filters{narrowed ? ' (on)' : ''}</button>
-          </div>
+          {phone && <div className="row flex-nowrap [&>button]:flex-none [&>button]:whitespace-nowrap">{finder}</div>}
           {(showFilters || (narrowed && !phone)) && <Options title="Sort and filter" done={`Show ${shown.length} shows`} onClose={() => setShowFilters(false)} className="filter-panel">
             {phone && sorter}
             {select('airing', 'Status', AIRING)}

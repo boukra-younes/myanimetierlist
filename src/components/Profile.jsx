@@ -36,7 +36,7 @@ const BADGES = 'list-none m-0 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,
 
 function Section({ id, title, note, children }) {
   return (
-    <section id={id} className="p-section scroll-mt-[84px] max-tab:pointer-coarse:scroll-mt-[calc(env(safe-area-inset-top)+122px)] [&_h3]:text-[1rem] [&_h3]:mt-4 [&_h3]:mb-2 [&_h3_.muted]:font-normal [&_h3_.muted]:text-[.82rem]" aria-labelledby={`${id}-h`}>
+    <section id={id} className="p-section scroll-mt-[134px] max-tab:scroll-mt-[84px] max-tab:pointer-coarse:scroll-mt-[calc(env(safe-area-inset-top)+122px)] [&_h3]:text-[1rem] [&_h3]:mt-4 [&_h3]:mb-2 [&_h3_.muted]:font-normal [&_h3_.muted]:text-[.82rem]" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>{title} {note && <span className="muted">{note}</span>}</h2>
       {children}
     </section>
@@ -233,10 +233,10 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, disp
         </div>
       </header>
 
-      {/* On a touch phone this line stays under the top bar and follows the section being read. */}
-      <div className="-my-1 max-tab:pointer-coarse:sticky max-tab:pointer-coarse:top-[calc(env(safe-area-inset-top)+50px)] max-tab:pointer-coarse:z-2 max-tab:pointer-coarse:-mx-(--edge) max-tab:pointer-coarse:px-(--edge) max-tab:pointer-coarse:-my-3 max-tab:pointer-coarse:py-2 max-tab:pointer-coarse:bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] max-tab:pointer-coarse:backdrop-blur-[18px]">
-        <TabRow label="Jump to a section" value={reading} className="flex flex-wrap gap-2 pb-1 max-tab:pointer-coarse:pb-0">
-          {SECTIONS.map(([id, label]) => <button key={id} aria-current={reading === id ? 'true' : undefined} className="chip whitespace-nowrap flex-none rounded-full px-3.5 py-[5px] text-[.85rem] max-tab:pointer-coarse:aria-[current=true]:bg-brand max-tab:pointer-coarse:aria-[current=true]:text-on-brand" onClick={() => go(id)}>{label}</button>)}
+      {/* This line stays under the menu while scrolling and follows the section being read. */}
+      <div className="-my-1 tab:sticky tab:top-[76px] tab:z-2 tab:justify-self-start tab:w-fit tab:max-w-full tab:-ml-2 tab:p-1.5 tab:rounded-3xl tab:bg-glass tab:backdrop-blur-[18px] max-tab:pointer-coarse:sticky max-tab:pointer-coarse:top-[calc(env(safe-area-inset-top)+50px)] max-tab:pointer-coarse:z-2 max-tab:pointer-coarse:-mx-(--edge) max-tab:pointer-coarse:px-(--edge) max-tab:pointer-coarse:-my-3 max-tab:pointer-coarse:py-2 max-tab:pointer-coarse:bg-[color-mix(in_srgb,var(--bg)_82%,transparent)] max-tab:pointer-coarse:backdrop-blur-[18px]">
+        <TabRow label="Jump to a section" value={reading} className="flex flex-wrap gap-2 tab:gap-1 max-tab:pb-1 max-tab:pointer-coarse:pb-0">
+          {SECTIONS.map(([id, label]) => <button key={id} aria-current={reading === id ? 'true' : undefined} className="chip whitespace-nowrap flex-none rounded-full px-3.5 py-[5px] text-[.85rem] tab:aria-[current=true]:bg-brand tab:aria-[current=true]:text-on-brand max-tab:pointer-coarse:aria-[current=true]:bg-brand max-tab:pointer-coarse:aria-[current=true]:text-on-brand" onClick={() => go(id)}>{label}</button>)}
         </TabRow>
       </div>
 

@@ -804,7 +804,7 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await page.getByRole('dialog', { name: 'Almost Done' }).getByRole('button', { name: 'Close' }).click();
   await expect(strip.getByRole('article', { name: 'Almost Done' })).toHaveCount(0);
 
-  await strip.getByRole('article', { name: 'Just Started' }).getByRole('button', { name: 'Details', exact: true }).click();
+  await strip.getByRole('article', { name: 'Just Started' }).getByRole('button', { name: 'Details of Just Started' }).click();
   const details = page.getByRole('dialog', { name: 'Just Started' });
   const ratings = details.getByRole('region', { name: 'Episode ratings' });
   await expect(details.getByRole('region', { name: 'Milestones' })).toContainText('1 of 3 episodes');

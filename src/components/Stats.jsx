@@ -519,10 +519,10 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
 
   return (
     <div className={`ss ${BAR_ROWS} [&_.segmented]:max-w-full [&_.segmented_button]:px-3 [&_.segmented_button]:py-[5px] [&_.segmented_button]:text-[.85rem] max-[600px]:[&_.segmented_button]:px-[9px] max-[600px]:[&_.segmented_button]:text-[.8rem] [&_.tiles_li]:gap-0.5 [&_.tiles_li]:px-4 [&_.tiles_li]:py-3.5 [&_.tiles_small]:text-[.78rem] [&_.tiles_small]:leading-[1.3] [&_.stat.wide]:col-span-full [&_.stat_h3]:text-[.95rem] [&_.stat_h3]:mt-3 [&_.stat_h3]:mb-1 [&_.stat>.muted]:mt-0 [&_.stat>.muted]:text-[.85rem]`}>
-      {!phone && <header className="flex flex-wrap gap-3 items-start justify-between [&_h1]:mb-0">
-        <div>
+      {!phone && <header className="flex flex-wrap gap-3 items-center justify-between">
+        <div className="flex flex-wrap items-baseline gap-x-4 [&_h1]:mb-0">
           <h1>Statistics</h1>
-          <p className="muted">Click a bar, tier, genre or status to see those shows in the Library.</p>
+          <p className="muted m-0">Click a bar, tier, genre or status to see those shows in the Library.</p>
         </div>
         <button disabled={!items.length} onClick={share}><Icon name="copy" /> Copy my numbers</button>
       </header>}

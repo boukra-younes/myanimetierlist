@@ -46,7 +46,7 @@ export const HALL = '[&_li]:flex [&_li]:items-center [&_li]:gap-3 [&_li]:py-1.5 
 
 // Recommendation posters (For you, Seasonal, Discover): a card with the cover on top and actions in an even grid.
 export const REC = 'rec @container flex flex-col gap-0 min-w-0 m-0 bg-surface border border-line rounded-[18px] overflow-hidden shadow-[0_4px_16px_rgb(0_0_0/.08)] [transition:transform_var(--fast),box-shadow_var(--fast)] hover:[transform:translateY(-3px)] hover:shadow-card';
-export const REC_COVER = 'relative block w-full aspect-[225/320] p-0 border-0 rounded-none overflow-hidden [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full [&_.match]:absolute [&_.match]:left-2 [&_.match]:top-2';
+export const REC_COVER = 'relative block w-full aspect-[225/320] p-0 border-0 rounded-none overflow-hidden [&_img]:size-full [&_img]:object-cover [&_img]:block [&_.nocover]:h-full [&_.match]:absolute [&_.match]:left-2 [&_.match]:top-2 [&_.ongoing~.match]:left-7 [&_.ongoing~.match]:top-[3px]';
 export const MATCH = 'match bg-brand text-on-brand rounded-full py-px px-2.5 text-[.72rem] font-bold';
 export const STORY = 'story absolute left-2 bottom-2 rounded-full py-px px-2.5 text-[.7rem] font-bold';
 export const STORY_TONE = { side: 'bg-[#d28e05] text-[#17171a]', main: 'bg-[rgb(0_0_0/.78)] text-white' };

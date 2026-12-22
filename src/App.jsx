@@ -98,7 +98,7 @@ function Tab({ on, icon, extra, more, children, ...rest }) {
 // Editor toolbar: counts on the left, actions on the right. Phones show undo, redo and one Tools button that opens the rest in a sheet.
 const TOOL_ACTIONS = 'row tool-actions flex-wrap gap-1.5 m-0 ml-auto justify-end [&>button]:py-1.5 [&>button]:px-3 [&>button]:text-[.85rem] [&>button]:min-h-[34px] [&_.segmented_button]:py-1.5 [&_.segmented_button]:px-3 [&_.segmented_button]:text-[.85rem] [&_.segmented_button]:min-h-[34px]';
 // The unranked tray: docked at the bottom; on phones a drawer above the tab bar.
-const POOL = "sticky bottom-2 z-2 mb-0 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] shadow-card [&_.zone]:overflow-y-auto tab:[&_.zone.one-line]:justify-center max-tab:bottom-(--tabbar) max-tab:-mx-(--edge) max-tab:pt-2 max-tab:px-(--edge) max-tab:pb-2.5 max-tab:border-0 max-tab:border-t max-tab:border-line max-tab:rounded-t-[22px] max-tab:rounded-b-none max-tab:bg-surface max-tab:shadow-[0_-8px_24px_rgb(0_0_0/.12)] max-tab:[&_.zone]:p-0.5";
+const POOL = "sticky bottom-2 z-2 mb-0 bg-surface shadow-card [&_.zone]:overflow-y-auto tab:[&_.zone.one-line]:justify-center max-tab:bottom-(--tabbar) max-tab:-mx-(--edge) max-tab:pt-2 max-tab:px-(--edge) max-tab:pb-2.5 max-tab:border-0 max-tab:border-t max-tab:border-line max-tab:rounded-t-[22px] max-tab:rounded-b-none max-tab:bg-surface max-tab:shadow-[0_-8px_24px_rgb(0_0_0/.12)] max-tab:[&_.zone]:p-0.5";
 const POOL_SHORT = 'max-tab:[--card:64px] [&_.zone]:max-h-[calc(var(--card)*1.42+20px)] max-tab:[&_.zone]:flex-nowrap max-tab:[&_.zone]:overflow-x-auto max-tab:[&_.zone]:overflow-y-hidden max-tab:[&_.zone]:max-h-[calc(var(--card)*1.42+12px)] max-tab:[&_.zone]:min-h-0 max-tab:[&_.zone]:pt-0.5 max-tab:[&_.zone]:px-0 max-tab:[&_.zone]:pb-1 max-tab:[&_.zone]:[scrollbar-width:none] max-tab:[&_.zone]:overscroll-x-contain max-tab:[&_.zone::-webkit-scrollbar]:hidden max-tab:[&_.slot]:flex-none max-tab:[&_.zone>.hint]:my-2.5 max-tab:pointer-fine:[&_.zone]:flex-wrap max-tab:pointer-fine:[&_.zone]:overflow-x-hidden max-tab:pointer-fine:[&_.zone]:overflow-y-auto max-tab:pointer-fine:[&_.zone]:[scrollbar-width:thin]';
 const POOL_TALL = 'tall [&_.zone]:max-h-[55vh] max-tab:[--card:calc((100vw-50px)/4)] max-tab:[&_.zone]:max-h-[48dvh]';
 const POOL_ROW = 'mt-0 mb-2 max-tab:mb-1.5 max-tab:flex-wrap max-tab:gap-1.5 max-tab:[&_:is(button,select,input)]:text-[.8rem] max-tab:[&_:is(button,select,input)]:py-1 max-tab:[&_:is(button,select,input)]:px-2.5 max-tab:[&_input[type=search]]:order-2 max-tab:[&_input[type=search]]:min-w-[100px] max-tab:[&_select]:order-3 max-tab:[&_select]:max-w-[130px] max-tab:[&_h2]:flex-1 max-tab:[&_h2]:min-w-0 max-tab:[&_h2]:whitespace-nowrap max-tab:[&_h2]:text-[1rem] max-tab:[&_h2]:mr-auto';
@@ -665,7 +665,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   return (
     <div className={SHELL}>
       <header className={TOP}>
-        <img className="hidden size-8 flex-none max-wide:block max-wide:mr-auto max-tab:m-0 max-tab:size-[30px]" src={logoIcon} alt="MyAnimeTierList" />
+        <img className="hidden size-[30px] flex-none max-tab:block" src={logoIcon} alt="MyAnimeTierList" />
         <span className="top-title hidden min-w-0 flex-1 truncate font-display text-[1.15rem] font-bold tracking-[-.01em] max-tab:block" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <AvatarMenu className="hidden max-tab:inline-flex" {...account} />
@@ -676,6 +676,7 @@ function Editor({ auth, onLogout, onSignIn }) {
           <source srcSet={logoLight} media="(prefers-color-scheme: light)" />
           <img className="block h-[30px] w-auto" src={logoDark} alt="MyAnimeTierList" />
         </picture>
+        <img className="hidden size-7 flex-none ml-1 mr-1.5 tab:max-wide:block" src={logoIcon} alt="MyAnimeTierList" />
         <Tab on={view === 'editor'} icon="editor" onClick={() => setView('editor')}>Editor</Tab>
         <Tab on={view === 'library'} icon="library" onClick={() => setView('library')}>Library</Tab>
         <Tab extra on={view === 'stats'} icon="stats" onClick={() => setView('stats')}>Statistics</Tab>

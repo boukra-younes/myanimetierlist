@@ -265,11 +265,15 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     </label>
   );
   const phone = usePhone();
-  const sorting = (
+  const sortControls = (
     <>
       <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
       <button onClick={() => setReverse((r) => !r)} aria-pressed={reverse} aria-label="Reverse order" title="Reverse order"><Icon name="sort" />{phone && ' Reverse'}</button>
       <select value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group by">{Object.entries(GROUPS).map(([v, t]) => <option key={v} value={v}>{v ? `Group: ${t}` : t}</option>)}</select>
+    </>
+  );
+  const layoutControls = (
+    <>
       <button aria-pressed={bySeries} onClick={() => onBySeries(!bySeries)} title="Put the seasons, parts and movies of an anime together"><Icon name="cards" /> One per series</button>
       <span className="segmented max-tab:col-span-full max-tab:grid max-tab:grid-cols-2" role="group" aria-label="Layout">
         {[['grid', 'Posters'], ['rows', 'Rows']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => { setView(v); pref.set('lib-view', v); }}>{t}</button>)}
@@ -312,17 +316,17 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       <span className="block h-0 scroll-mt-20 max-tab:scroll-mt-[calc(env(safe-area-inset-top)+64px)]" ref={markRef} aria-hidden="true" />
       <div className={`row lib-search sticky top-[72px] z-3 flex-nowrap -mx-2 py-1.5 px-2 border rounded-3xl transition-[background-color,box-shadow,border-color] duration-180 ease-(--ease) motion-reduce:transition-none max-tab:top-[calc(env(safe-area-inset-top)+57px)] max-tab:z-2 max-tab:-mx-1.5 max-tab:py-[5px] max-tab:px-1.5 ${stuck ? 'stuck bg-glass backdrop-blur-[18px] border-line shadow-card' : 'border-transparent'}`}>
         <input ref={searchRef} type="search" className="flex-1 min-w-[180px]" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={phone ? 'Title or #MAL id' : 'Title or #MAL id (/)'} aria-label="Search library" />
+        {!phone && sortControls}
         <button aria-expanded={showFilters} aria-haspopup={phone ? 'dialog' : undefined} onClick={() => {
           // On a wide window filters open below the controls: from far down the list, go back up to them.
           if (!phone && !showFilters && stuck) markRef.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
           setShowFilters((v) => !v);
         }}>{phone && <><Icon name="filters" />{' '}</>}Filters{active.length ? ` (${active.length})` : ''}</button>
       </div>
-      {!phone && <div className="row lib-controls mt-0">{sorting}</div>}
       {showFilters && !phone && <div className="row panel filter-panel gap-3">{fields}</div>}
       {showFilters && phone && (
         <Dialog title="Sort and filter" className="sheet" onClose={() => setShowFilters(false)}>
-          <SheetGroup title="Sort and layout"><SheetFields>{sorting}</SheetFields></SheetGroup>
+          <SheetGroup title="Sort and layout"><SheetFields>{sortControls}{layoutControls}</SheetFields></SheetGroup>
           <SheetGroup title="Filter by"><SheetFields className="filter-panel">{fields}</SheetFields></SheetGroup>
           <SheetGroup title="These shows"><div className="grid grid-cols-3 gap-2 [&_button]:px-1.5 [&_button]:text-[.82rem]">{actions}</div></SheetGroup>
           <SheetDone onClick={() => setShowFilters(false)}>Show {shown.length} anime</SheetDone>
@@ -340,6 +344,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
         {progress ? <span className="muted max-tab:hidden" role="status">{progress}</span> : missing.length > 0 && <button className="max-tab:min-w-0 max-tab:truncate" onClick={loadDetails}>Fetch missing details ({missing.length})</button>}
         {!phone && actions}
         {tools}
+        {!phone && <span className="row m-0 ml-auto">{layoutControls}</span>}
       </div>
       {bySeries && seriesBusy && <p className="muted" role="status">{seriesBusy}</p>}
       {!shown.length && <p className="panel">{all.length ? 'Nothing matches. Try clearing filters.' : 'This list is empty. Import anime in the Editor.'}</p>}
