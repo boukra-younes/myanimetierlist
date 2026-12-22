@@ -42,6 +42,11 @@ export function toCard(m) {
 export const maybeSplit = (m) => !!m?.idMal && m.status === 'FINISHED'
   && (m.relations?.edges ?? []).some((e) => e.relationType === 'SEQUEL' && e.node?.type === 'ANIME' && !e.node.idMal);
 
+/** The card with MyAnimeList's episode count, where the two sites count differently. `whole`: it has been compared. */
+export const countedCard = (card, facts) => ({
+  ...card, ...(facts.episodes && facts.episodes !== card.episodes && { episodes: facts.episodes, duration: facts.duration ?? card.duration }), whole: true,
+});
+
 /** The show as MyAnimeList has it (`facts`: { title, episodes, duration }), when AniList's entry is only a part of it. */
 export function mendSplit(show, facts) {
   if (!show || !(facts?.episodes > (show.episodes ?? Infinity))) return show;

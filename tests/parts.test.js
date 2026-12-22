@@ -1,6 +1,6 @@
 // One MyAnimeList entry that is several on AniList ("The Final Chapters": 2 episodes, or two specials of one).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { joinParts, spreadParts } from '../src/lib/aniParts.js';
+import { fitCount, joinParts, spreadParts } from '../src/lib/aniParts.js';
 import { planSync } from '../src/lib/listSync.js';
 import { maybeSplit, mendSplit } from '../shared/animeCard.js';
 import { graph, forgetStarted } from '../server/graph.js';
@@ -55,6 +55,33 @@ describe('keeping both lists the same', () => {
   });
 });
 
+describe('shows the two sites count differently', () => {
+  const pair = (m, a, M, A) => planSync([{ id: '5', score: 0, updated: 500, episodes: M, ...m }], [{ id: '5', aniId: 9, score: 0, updated: 900, episodes: A, ...a }]);
+  it('one season there, two here (13 and 26): a finished one is not copied across', () => {
+    for (const [m, a] of [[{ status: 'completed', progress: 13 }, { status: 'watching', progress: 20 }], [{ status: 'watching', progress: 4 }, { status: 'completed', progress: 26 }]]) {
+      const plan = pair(m, a, 13, 26);
+      expect(plan).toMatchObject({ toMal: [], toAni: [], both: ['5'] });
+      expect(plan.merged[0]).toMatchObject({ ...m, episodes: 13 });
+    }
+  });
+  it('but progress both sites have is', () => {
+    expect(pair({ status: 'watching', progress: 2 }, { status: 'watching', progress: 5 }, 13, 26).toMal[0]).toMatchObject({ progress: 5 });
+  });
+  it('a recap counted or not: finished is finished, with the count of each site', () => {
+    expect(pair({ status: 'watching', progress: 5 }, { status: 'completed', progress: 13 }, 12, 13).toMal[0]).toMatchObject({ status: 'completed', progress: 12 });
+    expect(pair({ status: 'completed', progress: 12 }, { status: 'completed', progress: 13 }, 12, 13)).toMatchObject({ toMal: [], toAni: [] });
+    expect(fitCount({ status: 'completed', progress: 12 }, 12, 13)).toEqual({ status: 'completed', progress: 13 });
+    expect(fitCount({ status: 'completed', progress: 13, finished: '2024-01-01' }, 13, 26)).toEqual({ status: 'watching', progress: 13 });
+    expect(fitCount({ score: 8 }, 13, 26)).toEqual({ score: 8 });
+  });
+  it('what was written comes to rest', () => {
+    for (const [M, A] of [[12, 11], [11, 12]]) for (const progress of [0, 5, 10, 11, 12].filter((n) => n <= M)) {
+      const m = { status: progress === M ? 'completed' : 'watching', progress };
+      expect(pair(m, fitCount(m, M, A), M, A)).toMatchObject({ toMal: [], toAni: [] });
+    }
+  });
+});
+
 describe('finding the parts', () => {
   const linked = (id, idMal, next) => ({ id, idMal, episodes: 1, relations: { edges: next ? [{ relationType: 'SEQUEL', node: { type: 'ANIME', episodes: 1, idMal: null, ...next } }] : [] } });
   let sent;
@@ -105,6 +132,22 @@ describe('names and counts', () => {
     expect(mendSplit(show, { title: 'Final', episodes: 2 })).toEqual({ id: '51535', title: 'Final', episodes: 2, altTitles: ['Final Special 1'] });
     expect(mendSplit(show, { title: 'Final', episodes: 1 })).toBe(show);
     expect(mendSplit(show, null)).toBe(show);
+  });
+  it('a stored card gets MyAnimeList’s count, compared once and kept', async () => {
+    const at = new Date(Date.now() - 1000).toISOString();
+    const rows = new Map([[21659, { mal_id: 21659, st: 'FINISHED', card: { id: '21659', title: 'Kill la Kill Specials', airing: 'FINISHED', episodes: 1, duration: 24 }, fetched_at: at }]]);
+    let asked = 0;
+    const fetchImpl = async (url, init = {}) => {
+      if (String(url).includes('myanimelist')) { asked += 1; return Response.json({ title: 'X', num_episodes: 2, average_episode_duration: 1500 }); }
+      if (init.method === 'POST') { for (const r of JSON.parse(init.body)) rows.set(r.mal_id, r); return new Response('', { status: 201 }); }
+      return Response.json([...rows.values()]);
+    };
+    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k', MAL_CLIENT_ID: 'c' };
+    const ask = async () => (await (await graph(new Request('https://x/api/anime?cards=21659'), env, fetchImpl)).json()).c['21659'];
+    expect(await ask()).toMatchObject({ title: 'Kill la Kill Specials', episodes: 2, duration: 25 });
+    expect(await ask()).toMatchObject({ episodes: 2 });
+    expect(asked).toBe(1);
+    expect(rows.get(21659).fetched_at).toBe(at); // still read from AniList again when it is due
   });
   it('mends a card kept from before, once', async () => {
     forgetStarted();

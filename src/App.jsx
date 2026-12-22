@@ -7,7 +7,7 @@ import Dialog from './components/Dialog.jsx';
 import { SheetGroup } from './components/Options.jsx';
 import { ICON_BUTTON } from './lib/ui.js';
 import { usePhone } from './lib/usePhone.js';
-import { getAiring, getRelations, toItem } from './lib/anilist.js';
+import { getAiring, getMalFacts, getRelations, toItem } from './lib/anilist.js';
 import { loadCards } from './lib/cards.js';
 import { franchise } from './lib/franchise.js';
 import Icon from './components/Icon.jsx';
@@ -536,12 +536,16 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => {
     if (!accountReady || mal.busy || !uncounted) return undefined;
     let live = true;
-    loadCards(uncounted.split(',')).then(({ cards }) => {
+    const wanted = uncounted.split(',');
+    Promise.all([loadCards(wanted), Promise.all(wanted.slice(0, 20).map((id) => getMalFacts(id).then((f) => [id, f.episodes], () => [id])))]).then(([{ cards }, counts]) => {
       const metaById = {};
-      for (const [id, card] of cards) {
+      const count = new Map(counts);
+      for (const id of wanted) {
+        const card = cards.get(id) ?? {};
+        const episodes = count.get(id) || card.episodes;
         const item = wsRef.current.lists[list.id]?.items[id];
-        if (!item || !card.episodes) continue;
-        metaById[id] = { episodes: card.episodes, ...(item.title !== card.title && { title: card.title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].slice(0, 10) }) };
+        if (!item || !episodes) continue;
+        metaById[id] = { episodes, ...(card.title && item.title !== card.title && { title: card.title, altTitles: [...new Set([item.title, ...(item.altTitles ?? [])])].slice(0, 10) }) };
       }
       if (live && Object.keys(metaById).length) dispatch({ type: 'meta', listId: list.id, metaById });
     });

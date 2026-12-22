@@ -2,7 +2,7 @@
 // Login is AniList's browser (implicit) flow: only the public client id is needed. The server checks the token and
 // keeps it with the account, so every device logged in to the account can use it (see server/accounts.js).
 import { anilist, getMalFacts } from './anilist.js';
-import { joinParts, spreadParts } from './aniParts.js';
+import { fitCount, joinParts, spreadParts } from './aniParts.js';
 import { readMany, writeMany } from './cache.js';
 import { englishName } from '../../shared/animeCard.js';
 
@@ -72,6 +72,7 @@ export function fromAniEntry(e) {
 const ENTRY = 'id status score(format:POINT_100) progress repeat updatedAt startedAt{year month day} completedAt{year month day} media{id idMal episodes title{english romaji} synonyms coverImage{large}}';
 const ids = new Map(); // MAL id -> AniList id
 const split = new Map(); // MAL id -> its parts on AniList (aniParts.js), or null when it is one entry there too
+const lengths = new Map(); // MAL id -> episodes of its AniList entry
 const mine = new Map(); // AniList id -> { status, progress }: the person's entries, as last read or saved
 const DAY = 24 * 3600 * 1000;
 
@@ -107,7 +108,8 @@ async function lookUp(malIds, token, totals = new Map()) {
       }
       if (!ids.has(id)) ids.set(id, m.id);
       split.set(id, parts);
-      found.push([`parts1:${id}`, { aniId: m.id, parts }]);
+      if (m.episodes) lengths.set(id, m.episodes);
+      found.push([`parts2:${id}`, { aniId: m.id, parts, episodes: m.episodes ?? 0 }]);
     }
     await writeMany(found);
   }
@@ -117,10 +119,11 @@ async function lookUp(malIds, token, totals = new Map()) {
 async function knowParts(malIds, token, totals) {
   const need = malIds.filter((id) => !split.has(id));
   if (!need.length) return;
-  for (const [key, { aniId, parts }] of Object.entries(await readMany(need.map((id) => `parts1:${id}`), 14 * DAY))) {
+  for (const [key, { aniId, parts, episodes }] of Object.entries(await readMany(need.map((id) => `parts2:${id}`), 14 * DAY))) {
     const id = key.slice(7);
     if (!ids.has(id)) ids.set(id, aniId);
     split.set(id, parts);
+    if (episodes) lengths.set(id, episodes);
   }
   await lookUp(need.filter((id) => !split.has(id)), token, totals);
 }
@@ -141,6 +144,7 @@ export async function fetchAniList(userId, token, onProgress = () => {}) {
         if (e.media?.id) mine.set(e.media.id, { status: FROM_ANI[e.status], progress: e.progress ?? 0 });
         if (!item) { unmatched += 1; if (e.media?.id) loose.set(e.media.id, fromAniEntry({ ...e, media: { ...e.media, idMal: -1 } })); continue; }
         ids.set(item.id, item.aniId);
+        if (item.episodes) lengths.set(item.id, item.episodes);
         items.push(item);
       }
     }
@@ -210,9 +214,9 @@ async function aniIdOf(malId, token) {
 
 /** The changes to make on AniList for changes to MyAnimeList shows: one each, or one per part. */
 function toParts(entry) {
-  const { id, aniId, ...patch } = entry;
+  const { id, aniId, episodes, ...patch } = entry; // episodes: MyAnimeList's count
   const parts = split.get(String(id));
-  return parts ? spreadParts(parts, patch, mine) : [entry];
+  return parts ? spreadParts(parts, patch, mine) : [{ ...fitCount(patch, episodes, lengths.get(String(id))), aniId }];
 }
 const noteSaved = (e) => mine.set(e.aniId, { ...mine.get(e.aniId), ...(e.status && { status: e.status }), ...(Number.isFinite(e.progress) && { progress: e.progress }) });
 
@@ -224,7 +228,8 @@ export async function aniWrite(malId, patch, { onlyIfMissing = false, token = ge
     const e = (await anilist('query($id:Int){Media(id:$id){mediaListEntry{status score(format:POINT_100) progress}}}', { id: aniId }, true, token)).Media?.mediaListEntry;
     if (e) return { existing: true, status: FROM_ANI[e.status], score: Math.round((e.score ?? 0) / 10), progress: e.progress ?? 0 };
   }
-  const changes = toParts({ ...patch, id: malId, aniId });
+  const { episodes } = await getMalFacts(malId).catch(() => ({}));
+  const changes = toParts({ ...patch, id: malId, aniId, episodes });
   if (changes.length === 1) await anilist(`mutation{SaveMediaListEntry(${saveArgs(changes[0].aniId, changes[0])}){id}}`, {}, true, token);
   else if (changes.length) await aniSaveBatch(changes, token);
   changes.forEach(noteSaved);

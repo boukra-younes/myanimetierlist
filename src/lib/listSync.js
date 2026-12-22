@@ -2,6 +2,8 @@
 // side only is copied to the other, unless it was on both last time (then it was removed there, and goes here too).
 // `paired`: the shows that were on both lists after the last sync on this device.
 
+import { apart, fitCount } from './aniParts.js';
+
 const FIELDS = ['status', 'score', 'progress'];
 const DATES = ['started', 'finished'];
 
@@ -34,18 +36,28 @@ export function planSync(mal, ani, paired = new Set()) {
   let delMal = [];
   let delAni = [];
   for (const [id, m] of M) {
-    const a = A.get(id);
-    if (!a) {
+    const raw = A.get(id);
+    if (!raw) {
       if (paired.has(id)) delMal.push(m);
-      else { toAni.push({ id, ...pick(m), ...dates(m) }); merged.push(m); }
+      else { toAni.push({ id, ...pick(m), ...dates(m), episodes: m.episodes }); merged.push(m); }
       continue;
     }
     both.push(id);
+    // The two sites count the show differently, and it is not in known parts.
+    let a = raw;
+    if (!raw.parts && m.episodes > 0 && raw.episodes > 0 && m.episodes !== raw.episodes) {
+      const least = Math.min(m.episodes, raw.episodes);
+      const beyond = [m, raw].some((e) => e.status === 'completed' || (e.progress ?? 0) > least);
+      // Far apart (one has the seasons as one show): past what both have, each keeps its own; the app follows MyAnimeList.
+      if (beyond && apart(m.episodes, raw.episodes)) { merged.push({ ...raw, ...m }); continue; }
+      const agree = raw.status === m.status && fitCount(pick(m), m.episodes, raw.episodes).progress === (raw.progress ?? 0);
+      a = { ...raw, progress: agree ? m.progress ?? 0 : raw.status === 'completed' ? m.episodes : Math.min(raw.progress ?? 0, m.episodes) };
+    }
     const [w, l] = winner(m, a);
     const want = { ...pick(w), ...(a.parts && { score: w.score || l.score || 0 }), ...dates(w, l) };
     if (differs(m, want)) toMal.push({ id, ...want });
     // REPEATING on AniList reads as Completed; it is not turned into Completed.
-    if (differs(a, want)) toAni.push({ id, aniId: a.aniId, ...want });
+    if (differs(a, want)) toAni.push({ id, aniId: a.aniId, ...want, episodes: m.episodes });
     merged.push({ ...a, ...m, img: m.img ?? a.img, ...want });
   }
   for (const [id, a] of A) {
@@ -55,7 +67,7 @@ export function planSync(mal, ani, paired = new Set()) {
   }
   const cap = Math.max(5, Math.floor((M.size + A.size) / 2 * 0.05));
   if (delMal.length + delAni.length > cap) {
-    for (const m of delMal) { toAni.push({ id: m.id, ...pick(m), ...dates(m) }); merged.push(m); }
+    for (const m of delMal) { toAni.push({ id: m.id, ...pick(m), ...dates(m), episodes: m.episodes }); merged.push(m); }
     for (const a of delAni) { toMal.push({ id: a.id, ...pick(a), ...dates(a) }); merged.push(a); }
     delMal = [];
     delAni = [];

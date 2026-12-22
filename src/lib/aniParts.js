@@ -24,6 +24,17 @@ export function joinParts(id, parts, entries) {
   };
 }
 
+/** True when the two counts are too far apart to be the same episodes (13 and 26: one site has the seasons apart). */
+export const apart = (mal, ani) => mal > 0 && ani > 0 && Math.max(mal, ani) / Math.min(mal, ani) >= 1.5;
+
+/** A change counted in MyAnimeList's episodes (`mal` in all) for an AniList entry of `ani` episodes. */
+export function fitCount(patch, mal, ani) {
+  if (!mal || !ani || mal === ani) return patch;
+  if (patch.status !== 'completed') return Number.isFinite(patch.progress) ? { ...patch, progress: Math.min(patch.progress, ani) } : patch;
+  if (ani > mal && apart(mal, ani)) { const { finished: _, ...rest } = patch; return { ...rest, status: 'watching', progress: mal }; } // only its first season is finished
+  return { ...patch, progress: ani };
+}
+
 /**
  * A change to the MyAnimeList show -> the changes to its parts. `entries` (Map aniId -> { status, progress }) is what is
  * known to be on AniList. A part not reached yet is left alone, unless it says more was watched than now.

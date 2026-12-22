@@ -11,7 +11,7 @@
 import { json, shared } from './http.js';
 import { kitsuLinks } from './links.js';
 import { malFacts } from './malFacts.js';
-import { CARD_FIELDS, maybeSplit, mendSplit, toCard } from '../shared/animeCard.js';
+import { CARD_FIELDS, countedCard, maybeSplit, mendSplit, toCard } from '../shared/animeCard.js';
 
 const ANILIST = 'https://graphql.anilist.co';
 const DAY = 24 * 3600 * 1000;
@@ -31,8 +31,8 @@ const NEAR = `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME)
 const CARDS = `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD_FIELDS} relations{edges{relationType node{type idMal}}}}}}`;
 
 // A card kept before parts were looked at ("… Special 1" for a two-episode show): read once more.
-const maybePart = (card) => !card.whole && /\b1$/.test(card.title);
-const cardEntry = (m, card) => ({ st: m.status ?? null, card: maybePart(card) ? { ...card, whole: true } : card, split: maybeSplit(m) });
+const maybePart = (card) => !card.whole && !card.seen && /\b1$/.test(card.title);
+const cardEntry = (m, card) => ({ st: m.status ?? null, card: maybePart(card) ? { ...card, seen: true } : card, split: maybeSplit(m) });
 
 const edgesOf = (m) => (m.relations?.edges ?? [])
   .filter((e) => e.node?.type === 'ANIME' && e.node.idMal && !SKIP_TYPES.has(e.relationType) && typeof e.relationType === 'string')
@@ -195,8 +195,25 @@ async function mendCards({ cards, env, fetchImpl, until }) {
   if (!env?.MAL_CLIENT_ID) return;
   await Promise.all(parts.map(async ([id, c]) => {
     const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(3000, until - Date.now()))).catch(() => ({}));
-    if (facts) { c.card = mendSplit(c.card, facts); c.split = false; }
+    if (facts) { c.card = countedCard(mendSplit(c.card, facts), facts); c.split = false; }
   }));
+}
+
+const COMPARED = 12; // shows compared with MyAnimeList per request; the rest have their turn on a later visit
+/** The two sites count some shows differently: MyAnimeList's count is the one used. Finished shows are compared once. */
+async function countCards(found, { db, env, fetchImpl, until, cards, rows }) {
+  if (!env.MAL_CLIENT_ID) return;
+  const due = [...found].filter(([, c]) => c.airing === 'FINISHED' && !c.whole).slice(0, COMPARED);
+  const kept = [];
+  await Promise.all(due.map(async ([id, card]) => {
+    const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(2500, until - Date.now()))).catch(() => ({}));
+    if (!facts) return;
+    const counted = countedCard(card, facts);
+    found.set(id, counted);
+    if (cards.has(id)) cards.get(id).card = counted; // saved with the others read just now
+    else if (rows.has(id)) kept.push({ ...rows.get(id), card: counted });
+  }));
+  if (db) await db.write('anime_cards', kept);
 }
 
 /** Cards for `ids` (Map id -> card): fresh from the database, the rest from AniList and then saved. */
@@ -213,7 +230,7 @@ export async function cardsFor(ids, ctx) {
   if (db && unknown.length) {
     try {
       for (const row of await db.read('anime_cards', unknown, 'mal_id,st,card,fetched_at')) {
-        if (isFresh(row, cardTtl, now) && 'duration' in row.card && !maybePart(row.card)) out.set(String(row.mal_id), row.card); else stale.set(String(row.mal_id), row.card);
+        if (isFresh(row, cardTtl, now) && 'duration' in row.card && !maybePart(row.card)) { out.set(String(row.mal_id), row.card); ctx.rows.set(String(row.mal_id), row); } else stale.set(String(row.mal_id), row.card);
       }
     } catch { /* straight to AniList */ }
   }
@@ -255,10 +272,11 @@ export async function graph(request, env, fetchImpl = fetch) {
   const ids = parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
   if (!ids) return json({ error: 'bad ids' }, 400);
   const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
-  const ctx = { env, db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map() };
+  const ctx = { env, db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map(), rows: new Map() };
   try {
     if (wantCards) {
       const found = await cardsFor(ids, ctx);
+      await countCards(found, ctx);
       await saveCards(ctx);
       return json({ c: Object.fromEntries(found), missing: ids.filter((id) => !found.has(id)) });
     }
