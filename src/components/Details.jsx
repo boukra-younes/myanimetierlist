@@ -21,6 +21,7 @@ import { ListsCard } from './Lists.jsx';
 import WatchOrder from './WatchOrder.jsx';
 import { Cast, Staff, useShowCredits } from './Credits.jsx';
 
+const Poster = lazyPage(() => import('./Poster.jsx'));
 const EpisodeRatings = lazyPage(() => import('./EpisodeRatings.jsx')); // brings the chart library along
 
 
@@ -57,6 +58,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const [attempt, setAttempt] = useState(0);
   const [removing, setRemoving] = useState(false);
   const [removingSaved, setRemovingSaved] = useState(false);
+  const [savingPoster, setSavingPoster] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -159,6 +161,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
               {data?.trailer && <a className={LINK} href={`https://www.youtube.com/watch?v=${data.trailer}`} target="_blank" rel="noreferrer"><Icon name="play" /> Trailer</a>}
               <a className={LINK} href={`https://myanimelist.net/anime/${id}`} target="_blank" rel="noreferrer"><Icon name="external" /> MyAnimeList</a>
               <a className={LINK} href={`https://anilist.co/search/anime?search=${encodeURIComponent(title)}`} target="_blank" rel="noreferrer"><Icon name="discover" /> Search AniList</a>
+              <button className={`${LINK} min-h-0! bg-transparent`} onClick={() => setSavingPoster(true)}><Icon name="download" /> Save poster</button>
             </p>
           </div>
         </div>
@@ -286,6 +289,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
         </aside>
       </div>
     </Dialog>
+    {savingPoster && <Poster id={id} title={title} covers={[item?.img, data?.img, watchlist[id]?.img]} onClose={() => setSavingPoster(false)} />}
     {removingSaved && (
       <Confirm title={`Remove “${title}” from Plan to Watch${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove" onClose={() => setRemovingSaved(false)} onConfirm={() => { onLater({ ...show, id, title }); onClose(); }}
         message={onEdit

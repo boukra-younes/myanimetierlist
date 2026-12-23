@@ -69,3 +69,39 @@ test('watch order: a franchise in story order, with where each part stands on th
   await expect(order).toContainText('Optional: side stories');
   await expect(order.getByRole('listitem').filter({ hasText: 'Bonus OVA' })).toBeVisible();
 });
+
+test('save a poster: pick one, a size and a kind of file', async ({ page }) => {
+  await seed(page, workspace(3, { pooled: 0 }));
+  await page.route('**/api/anime?pictures=*', (r) => r.fulfill({ json: { pictures: ['https://cdn.myanimelist.net/images/anime/1/11l.jpg', 'https://cdn.myanimelist.net/images/anime/1/22l.jpg'] } }));
+  const picture = (w, h) => page.evaluate(([a, b]) => { const c = document.createElement('canvas'); c.width = a; c.height = b; c.getContext('2d').fillRect(0, 0, a, b); return c.toDataURL('image/png').split(',')[1]; }, [w, h]);
+  await page.goto('/');
+  const [first, second] = [await picture(400, 600), await picture(300, 420)];
+  await page.route('**/api/img?**', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(r.request().url().includes('22l') ? second : first, 'base64') }));
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /Show 1\b/ }).first().click();
+  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Save poster' });
+  await dialog.getByRole('group', { name: 'Choose a poster' }).getByRole('button').last().click();
+  await expect(dialog.getByRole('radio', { name: /Original 300 × 420/ })).toBeChecked();
+  const save = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save poster' }).click()]);
+    const chunks = []; for await (const c of await file.createReadStream()) chunks.push(c);
+    return { name: file.suggestedFilename(), bytes: Buffer.concat(chunks) };
+  };
+  await dialog.getByLabel('Save as').selectOption('PNG');
+  await dialog.getByRole('radio', { name: /Your own/ }).check();
+  await dialog.getByLabel('Width').fill('50');
+  await expect(dialog.getByRole('button', { name: 'Save poster' })).toBeDisabled();
+  await dialog.getByLabel('Width').fill('600');
+  await expect(dialog.getByRole('status')).toContainText('a little softer');
+  const png = await save();
+  expect(png.name).toBe('show-1-600px.png');
+  expect([png.bytes.readUInt32BE(16), png.bytes.readUInt32BE(20)]).toEqual([600, 840]); // what is in the file itself
+  await dialog.getByLabel('Save as').selectOption('JPG');
+  await dialog.getByRole('radio', { name: /Small/ }).check();
+  const jpg = await save();
+  expect(jpg.name).toBe('show-1-225px.jpg');
+  expect([...jpg.bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
+  await dialog.getByRole('button', { name: 'Close' }).last().click();
+  await expect(page.getByRole('dialog', { name: 'Show 1' })).toBeVisible();
+});

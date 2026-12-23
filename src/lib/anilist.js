@@ -151,6 +151,14 @@ export const getMalFacts = (id) => cached(`mal2:${id}`, DAY, async () => {
   return body;
 });
 
+/** Every poster MyAnimeList has of a show (addresses). */
+export const getPosters = (id) => cached(`posters1:${id}`, DAY, async () => {
+  const res = await fetch(`/api/anime?pictures=${id}`);
+  const body = await res.json();
+  if (!res.ok || !Array.isArray(body.pictures)) throw new Error(body.error ?? 'no answer');
+  return body.pictures.filter((u) => typeof u === 'string' && u.startsWith('https://cdn.myanimelist.net/'));
+});
+
 /** An AniList show in the app's shape; one that is only a part of a MyAnimeList entry gets MyAnimeList's name and episodes. */
 async function mended(m) {
   const show = toShow(m);
