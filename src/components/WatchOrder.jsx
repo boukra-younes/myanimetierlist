@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { CARD, LABEL, SUB } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { getRelations } from '../lib/anilist.js';
-import { franchise } from '../lib/franchise.js';
+import { getFamily } from '../lib/family.js';
 import { words } from '../lib/words.js';
 import Icon from './Icon.jsx';
 
@@ -15,7 +14,7 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
   const [state, setState] = useState({ status: 'idle' });
   const load = () => {
     setState({ status: 'loading' });
-    franchise(root.id, getRelations).then(
+    getFamily(root.id).then(
       (found) => setState({ status: 'ready', found }),
       () => setState({ status: 'error' }),
     );
@@ -36,8 +35,9 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
       </section>
     );
   }
-  const { main, extras, upcoming } = state.found;
-  const story = [root, ...main].sort((a, b) => (a.year || 9999) - (b.year || 9999));
+  const { main, extras, upcoming, before, aside } = state.found;
+  const story = [...main];
+  if (!aside) story.splice(before, 0, root);
   const row = (s, i, mark) => (
     <li key={s.id} className={`${ROW}${s.id === root.id ? ' [&_.wo-title]:text-accent' : ''}`}>
       <span className="row-span-2 text-muted font-bold text-right" aria-hidden="true">{mark ?? i + 1}</span>
@@ -60,11 +60,11 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
           <ul className="plain grid gap-2 mt-2 mx-0 mb-0">{upcoming.map((s) => row(s, 0, '·'))}</ul>
         </>
       )}
-      {extras.length > 0 && (
-        <>
-          <h4 className={SUB}>Optional extras</h4>
+      {[['version', 'Optional: other versions of the story'], ['side', 'Optional: side stories, spin-offs and recaps']].map(([group, name]) => extras.some((x) => x.group === group) && (
+        <Fragment key={group}>
+          <h4 className={SUB}>{name}</h4>
           <ul className="plain grid gap-2 mt-2 mx-0 mb-0">
-            {extras.map(({ show, kind }) => (
+            {extras.filter((x) => x.group === group).map(({ show, kind }) => (
               <li key={show.id} className={ROW}>
                 <span className="row-span-2 text-muted font-bold text-right" aria-hidden="true">·</span>
                 <button className="link wo-title text-left justify-self-start font-semibold" onClick={() => onOpen(show)}>{show.title}</button>
@@ -73,8 +73,8 @@ export default function WatchOrder({ root, list, watchlist, onOpen }) {
               </li>
             ))}
           </ul>
-        </>
-      )}
+        </Fragment>
+      ))}
     </section>
   );
 }

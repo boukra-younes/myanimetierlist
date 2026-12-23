@@ -66,6 +66,6 @@ test('watch order: a franchise in story order, with where each part stands on th
   await expect(rows.first()).toContainText('(this show)');
   await expect(order).toContainText('Season Two');
   await expect(order.getByRole('listitem').filter({ hasText: 'Season Two' })).toContainText('Plan to Watch');
-  await expect(order).toContainText('Optional extras');
+  await expect(order).toContainText('Optional: side stories');
   await expect(order.getByRole('listitem').filter({ hasText: 'Bonus OVA' })).toBeVisible();
 });

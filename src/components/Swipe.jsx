@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDetails, getDiscover, getFollows, getMalFacts, getSeason, getSeedLinks, toItem } from '../lib/anilist.js';
+import { prepareFamily } from '../lib/family.js';
 import { loadMal } from '../lib/ranking.js';
 import { pickSeeds, recommend } from '../lib/recommend.js';
 import { currentSeason, genreTaste, tasteMatch } from '../lib/season.js';
@@ -118,6 +119,13 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     const timer = setTimeout(() => getDetails(current.id).then((d) => setExtra((e) => ({ ...e, [d.id]: d })), () => setExtra((e) => ({ ...e, [current.id]: {} }))), 700);
     return () => clearTimeout(timer);
   }, [current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The rest of a story is fetched while its card is looked at, so the question after a swipe opens at once.
+  useEffect(() => {
+    if (!current || !ask) return undefined;
+    const timer = setTimeout(() => prepareFamily(current.id), 250);
+    return () => clearTimeout(timer);
+  }, [current?.id, ask]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveSkipped = (next) => { setSkipped(next); pref.set('skipped', JSON.stringify(next)); };
   const reset = () => setRating(false);

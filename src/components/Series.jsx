@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { getRelations } from '../lib/anilist.js';
-import { franchise } from '../lib/franchise.js';
+import { getFamily } from '../lib/family.js';
 import { seriesScore } from '../lib/series.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from '../lib/words.js';
@@ -33,7 +32,7 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
   const [missing, setMissing] = useState(null);
   useEffect(() => {
     let live = true;
-    franchise(lead.id, getRelations).then((found) => {
+    getFamily(lead.id).then((found) => {
       if (!live) return;
       const have = new Set(members);
       const fresh = (s) => !have.has(s.id) && !watchlist[s.id];
@@ -81,11 +80,11 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
       )}
       {!missing && <p className="muted" role="status">Looking for the parts not on your list…</p>}
       {missing?.failed && <p className="muted">Could not look up the parts not on your list.</p>}
-      {missing && !missing.failed && missing.main.length + missing.extras.length > 0 && (
-        <>
-          <h3>Not on your list</h3>
+      {missing && !missing.failed && [['Not on your list: main story', missing.main.map((show) => ({ show }))], ['Not on your list: optional', missing.extras]].map(([title, rows]) => rows.length > 0 && (
+        <Fragment key={title}>
+          <h3>{title}</h3>
           <ul className="plain part-list grid gap-2 mb-3">
-            {[...missing.main.map((show) => ({ show, kind: 'Main story' })), ...missing.extras].map(({ show, kind }) => (
+            {rows.map(({ show, kind }) => (
               <Part key={show.id} item={show} note={kind}>
                 {watchlist[show.id]
                   ? <span className="tag">Saved</span>
@@ -93,8 +92,8 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
               </Part>
             ))}
           </ul>
-        </>
-      )}
+        </Fragment>
+      ))}
     </Dialog>
   );
 }

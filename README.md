@@ -50,13 +50,13 @@ Known limits: PNG export of the board is not built, and there is no accessibilit
 The Library has poster and row views, grouping, bulk actions and CSV export.
 For you has a spotlight pick, mood filters and themed shelves. Plan to Watch never goes onto a tier list; it lives on the watch-later shelf.
 Titles are shown in English where MyAnimeList or AniList has one; the original name stays searchable.
-Adding a show or saving it for later asks before putting its sequels and prequels on Plan to Watch; OVAs, specials and side stories are offered after adding it as watched.
+Adding a show or saving it for later shows the rest of its story (`src/lib/family.js`): the main story in watch order, ticked, and what is optional (other versions, side stories, spin-offs, recaps), not ticked. Everything chosen goes to Plan to Watch unless another status is picked. `GET /api/anime?story=ID` answers with the whole family at once.
 The Library includes Plan to Watch; removing a show from it also removes a Plan to Watch entry from MyAnimeList.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page: your anime type (`src/lib/animeType.js`), a top five you can pin, goals, achievements and a comparison with a friend. MyAnimeList's own numbers, taste and activity are in Statistics, recommendations in Discover, game records in Play, and backups and data download in Settings.
 Discover has MyAnimeList rankings, browsing by genre and year, search, filters, sorting and a poster view.
 Removing a show asks which of its sequels and prequels to take off Plan to Watch.
-If you have watched a season or its movie version, the other one is not suggested.
+If you have watched a season or its movie version, the other one is not suggested, and is not ticked when the rest of a story is offered.
 For you labels story movies, standalone films and side stories; side material has its own row.
 Sync sends large workspaces gzipped, so Vercel's 4.5 MB body limit does not
 restrict the 6 MB workspace cap. The browser's own local storage (often about 5 MB per site) can fill before that cap.

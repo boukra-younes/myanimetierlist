@@ -90,6 +90,6 @@ describe('recaps', () => {
     const graph = { 1: [['SUMMARY', '2'], ['SEQUEL', '3']], 2: [['PARENT', '1'], ['SEQUEL', '3']], 3: [['PREQUEL', '1'], ['PREQUEL', '2']] };
     const found = await franchise('1', async (ids) => ids.map((id) => ({ id, relations: graph[id].map(([type, x]) => ({ type, show: all[x] })) })));
     expect(found.main.map((s) => s.id)).toEqual(['3']);
-    expect(found.extras).toEqual([{ show: all[2], kind: 'Recap' }]);
+    expect(found.extras).toEqual([{ show: all[2], kind: 'Recap', group: 'side' }]);
   });
 });

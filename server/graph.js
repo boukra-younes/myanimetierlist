@@ -7,6 +7,8 @@
 // GET /api/anime?graph=ID,ID,...    (50 at most) -> { g: { id: { f, e, k } }, missing: [ids] }
 // GET /api/anime?related=ID,ID,...  (10 at most) -> { r: [{ id, relations: [{ type, show }] }], missing: [ids] }
 // GET /api/anime?cards=ID,ID,...    (100 at most) -> { c: { id: card }, missing: [ids] }
+// GET /api/anime?story=ID           -> { g: { id: { f, e } }, c: { id: card }, missing: [ids] }: a show with everything its
+//   story leads to, in one answer (see src/lib/family.js)
 // `missing`: not answered this time (limits, or the sources were down); the browser then asks AniList itself.
 import { json, shared } from './http.js';
 import { kitsuLinks } from './links.js';
@@ -19,6 +21,8 @@ export const MAX_GRAPH = 50;
 export const MAX_RELATED = 10;
 export const MAX_CARDS = 100;
 const MAX_EDGES = 60;
+const MAX_STORY = 160; // shows of one story whose links are followed
+const MAX_STORY_CARDS = 260;
 const SKIP_TYPES = new Set(['CHARACTER', 'OTHER']); // shared characters and "other": noise for series and sequels
 const ID = /^\d{1,8}$/;
 
@@ -251,6 +255,46 @@ export async function cardsFor(ids, ctx) {
   return out; // what was read from AniList is in `cards` and saved by the caller
 }
 
+const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
+const BRANCH = new Set(['ALTERNATIVE', 'SPIN_OFF', 'PARENT']);
+const SHORT = new Set(['OVA', 'SPECIAL']);
+/**
+ * Everything one show's story leads to: its sequels and prequels all the way, and the other versions, spin-offs and
+ * parent series that hang off them with their own sequels and prequels. What is optional and what is not is decided in
+ * the browser (src/lib/franchise.js). { records, missing }
+ */
+export async function storyFor(root, ctx) {
+  const records = new Map();
+  const missing = new Set();
+  const main = new Set([root]); // part of the story itself: what hangs off these is followed too
+  const seen = new Set([root]);
+  let level = [root];
+  for (let round = 0; level.length && round < 14; round++) {
+    const ask = level.filter((id) => !records.has(id) && !missing.has(id));
+    for (let i = 0; i < ask.length; i += MAX_GRAPH) {
+      const got = await graphFor(ask.slice(i, i + MAX_GRAPH), ctx);
+      for (const [id, rec] of got.records) records.set(id, rec);
+      for (const id of got.missing) missing.add(id);
+    }
+    const next = new Set();
+    for (const id of level) {
+      const rec = records.get(id);
+      const add = (other, isMain) => {
+        if (isMain && !main.has(other)) { main.add(other); next.add(other); }
+        if (!seen.has(other)) { if (seen.size >= MAX_STORY) return; seen.add(other); next.add(other); }
+      };
+      for (const [type, other, format] of rec?.e ?? []) {
+        if (CHAIN.has(type)) add(other, main.has(id));
+        // Another version that is a special or OVA can carry the story on (Steins;Gate 0).
+        else if (BRANCH.has(type) && main.has(id)) add(other, (type === 'ALTERNATIVE' && (SHORT.has(rec.f) || SHORT.has(format))) || (type === 'PARENT' && id === root));
+      }
+    }
+    level = [...next];
+    if (level.length && Date.now() > ctx.until - 3000) { level.filter((id) => !records.has(id)).forEach((id) => missing.add(id)); break; }
+  }
+  return { records, missing: [...missing] };
+}
+
 const parse = (params, name, max) => {
   const ids = [...new Set((params.get(name) ?? '').split(',').filter(Boolean))];
   return ids.length && ids.length <= max && ids.every((id) => ID.test(id)) ? ids : null;
@@ -269,7 +313,8 @@ export async function graph(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   const related = params.has('related');
   const wantCards = params.has('cards');
-  const ids = parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
+  const story = params.has('story');
+  const ids = story ? parse(params, 'story', 1) : parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
   if (!ids) return json({ error: 'bad ids' }, 400);
   const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
   const ctx = { env, db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map(), rows: new Map() };
@@ -279,6 +324,14 @@ export async function graph(request, env, fetchImpl = fetch) {
       await countCards(found, ctx);
       await saveCards(ctx);
       return json({ c: Object.fromEntries(found), missing: ids.filter((id) => !found.has(id)) });
+    }
+    if (story) {
+      const { records, missing } = await storyFor(ids[0], ctx);
+      const ids2 = [...new Set([...records.keys(), ...[...records.values()].flatMap((r) => r.e.map((e) => e[1]))])].slice(0, MAX_STORY_CARDS);
+      const found = await cardsFor(ids2, ctx);
+      await saveCards(ctx);
+      const body = { g: Object.fromEntries([...records].map(([id, { f, e }]) => [id, { f, e: e.map(([t, o]) => [t, o]) }])), c: Object.fromEntries(found), missing };
+      return !missing.length && ids2.every((id) => found.has(id) || !records.get(id)?.f) ? shared(body, 21600) : json(body);
     }
     const { records, missing } = await graphFor(ids, ctx);
     if (!related) {

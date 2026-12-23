@@ -166,3 +166,35 @@ describe('the cards endpoint', () => {
     expect((await graph(new Request(`https://x/api/anime?cards=${many(100)}`), {}, w.fetchImpl)).status).toBe(200);
   });
 });
+
+describe('the story endpoint', () => {
+  const now = () => new Date().toISOString();
+  const row = (id, fmt, edges) => [id, { mal_id: id, fmt, st: 'FINISHED', edges, k: true, fetched_at: now() }];
+  const fill = (w, rows) => {
+    for (const [id, r] of rows) w.tables.anime_graph.set(id, r);
+    for (let id = 1; id < 30; id++) w.tables.anime_cards.set(id, { mal_id: id, st: 'FINISHED', card: { id: String(id), title: `Show ${id}`, duration: 24, seen: true }, fetched_at: now() });
+  };
+  it('answers with the whole chain, and other versions with their own sequels, in one go', async () => {
+    const w = world();
+    fill(w, [
+      row(1, 'TV', [['SEQUEL', '2', 'TV'], ['ALTERNATIVE', '5', 'TV'], ['SIDE_STORY', '8', 'OVA']]), row(2, 'TV', [['PREQUEL', '1', 'TV'], ['SEQUEL', '3', 'TV']]), row(3, 'TV', [['PREQUEL', '2', 'TV']]),
+      row(5, 'TV', [['ALTERNATIVE', '1', 'TV'], ['SEQUEL', '6', 'TV'], ['SPIN_OFF', '7', 'TV']]), row(6, 'TV', [['PREQUEL', '5', 'TV']]),
+    ]);
+    const body = await w.ask('story=1');
+    expect(Object.keys(body.g).sort()).toEqual(['1', '2', '3', '5', '6']); // not the spin-off of another version, nor the side story's links
+    expect(Object.keys(body.c).sort()).toEqual(['1', '2', '3', '5', '6', '7', '8']);
+    expect(body.missing).toEqual([]);
+    expect(w.log.filter((l) => l.includes('graphql'))).toHaveLength(0); // all from the database
+  });
+  it('goes on through an OVA that is another version, and says what it could not read', async () => {
+    const w = world({ aniListDown: true });
+    fill(w, [row(1, 'TV', [['ALTERNATIVE', '2', 'OVA']]), row(2, 'OVA', [['ALTERNATIVE', '1', 'TV'], ['SEQUEL', '3', 'TV']])]);
+    const body = await w.ask('story=1');
+    expect(Object.keys(body.g).sort()).toEqual(['1', '2']);
+    expect(body.missing).toEqual(['3']);
+  });
+  it('takes one show at a time', async () => {
+    const res = await graph(new Request('https://x/api/anime?story=1,2'), {}, world().fetchImpl);
+    expect(res.status).toBe(400);
+  });
+});

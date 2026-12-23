@@ -152,6 +152,36 @@ test('swipe: seen it ranks the show, and undo takes it back', async ({ page }) =
   await expect(tier(page, 'S').locator('.card')).toHaveCount(0);
 });
 
+test('swipe: the rest of the story opens at once, main story apart from what is optional, all for Plan to Watch', async ({ page }) => {
+  await seed(page, workspace(3, { pooled: 0 }));
+  const show = (id, title, format, year) => ({ id: String(id), title, format, year, airing: 'FINISHED', genres: [], altTitles: [] });
+  const c = Object.fromEntries([show(43, 'Shell', 'MOVIE', 1995), show(468, 'Shell 2', 'MOVIE', 2004), show(467, 'Shell Complex', 'TV', 2002), show(801, 'Shell Complex 2nd', 'TV', 2004), show(900, 'Shell Bonus', 'OVA', 1996)].map((s) => [s.id, s]));
+  const g = { 43: { f: 'MOVIE', e: [['SEQUEL', '468'], ['ALTERNATIVE', '467'], ['SIDE_STORY', '900']] }, 468: { f: 'MOVIE', e: [['PREQUEL', '43']] }, 467: { f: 'TV', e: [['SEQUEL', '801'], ['ALTERNATIVE', '43']] }, 801: { f: 'TV', e: [['PREQUEL', '467']] }, 900: { f: 'OVA', e: [['PARENT', '43']] } };
+  const asked = [];
+  await page.route('**/api/anime?story=*', (r) => { asked.push(new URL(r.request().url()).searchParams.get('story')); return r.fulfill({ json: { g, c, missing: [] } }); });
+  await page.route('https://graphql.anilist.co/**', (r) => r.fulfill({ json: { data: { Page: { pageInfo: { hasNextPage: false }, media: [media(43, { title: { romaji: 'Shell' }, format: 'MOVIE' })] } } } }));
+  await page.addInitScript(() => localStorage.setItem('atl:swipe-deck', 'popular'));
+  await page.goto('/');
+  await nav(page, 'Discover');
+  await expect(page.locator('article.sw-card.front h3')).toHaveText('Shell');
+  await expect.poll(() => asked).toEqual(['43']); // fetched while the card is looked at
+  await page.keyboard.press('ArrowUp');
+  await page.getByLabel('Watch status').selectOption('watching');
+  await page.getByRole('group', { name: 'Where does it rank?' }).getByRole('button', { name: 'S', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'More from “Shell”' });
+  const [story, optional] = ['Main story', 'Optional'].map((name) => dialog.getByRole('region', { name }));
+  await expect(story.getByRole('listitem')).toHaveText([/1\. Shell.*This one/, /2\. Shell 2/]);
+  await expect(story.getByRole('checkbox')).toBeChecked();
+  await expect(optional.getByRole('listitem')).toHaveText([/Shell ComplexTV · 2002/, /Shell Complex 2nd/, /Shell Bonus.*Side story/]);
+  await expect(optional.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await optional.getByRole('checkbox', { name: /Shell Bonus/ }).check();
+  await dialog.getByRole('button', { name: 'Add 2 selected' }).click();
+  await expect(page.getByText('2 added to Plan to Watch')).toBeVisible();
+  const saved = await page.evaluate(() => { const ws = JSON.parse(localStorage.getItem('mal-tierlist-workspace-v2')); return { later: Object.keys(ws.watchlist).sort(), watching: Object.values(ws.lists)[0].items }; });
+  expect(saved.later).toEqual(['468', '900']);
+  expect(Object.values(saved.watching).filter((i) => i.status === 'watching').map((i) => i.id)).toEqual(['43']); // only the show itself
+});
+
 test('Wrapped image downloads as a PNG', async ({ page }) => {
   await seed(page, workspace(12));
   await page.goto('/');
@@ -304,21 +334,24 @@ test('adding a show brings its sequels and offers the OVA', async ({ page }) => 
   await nav(page, 'For you');
   await page.getByRole('article', { name: 'Spotlight' }).getByLabel('Add to my tier list as').selectOption('completed');
   const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
-  await expect(dialog).toContainText('Add the sequels and prequels to Plan to Watch?', { timeout: 15_000 });
-  await expect(dialog.getByRole('checkbox', { name: /Season Two/ })).toBeChecked();
-  await dialog.getByRole('checkbox', { name: /Bonus OVA/ }).check();
+  const story = dialog.getByRole('region', { name: 'Main story' });
+  await expect(story.getByRole('checkbox', { name: /Season Two/ })).toBeChecked({ timeout: 15_000 });
+  await expect(story).toContainText('This one'); // the show itself has its place in the order
+  const bonus = dialog.getByRole('region', { name: 'Optional' }).getByRole('checkbox', { name: /Bonus OVA/ });
+  await expect(bonus).not.toBeChecked();
+  await bonus.check();
+  await expect(dialog.getByLabel('Status for the selected')).toHaveValue('plan_to_watch');
   await dialog.getByRole('button', { name: 'Add 2 selected' }).click();
   await nav(page, 'Editor');
-  for (const title of ['Season One', 'Bonus OVA']) await expect(pool(page)).toContainText(title);
-  await expect(pool(page)).not.toContainText('Season Two');
+  await expect(pool(page)).toContainText('Season One');
+  for (const title of ['Season Two', 'Bonus OVA']) await expect(pool(page)).not.toContainText(title);
   await nav(page, 'Library');
   await page.getByRole('button', { name: /^Plan to Watch/ }).click();
   const planned = page.locator('.library .entry');
-  await expect(planned).toHaveCount(1);
-  await expect(planned).toContainText('Season Two');
-  await planned.getByRole('button', { name: /^Remove .* from your list$/ }).click();
+  await expect(planned).toHaveCount(2);
+  await planned.filter({ hasText: 'Season Two' }).getByRole('button', { name: /^Remove .* from your list$/ }).click();
   await page.getByRole('dialog', { name: /^Remove “/ }).getByRole('button', { name: 'Remove from list' }).click();
-  await expect(planned).toHaveCount(0);
+  await expect(planned).toHaveCount(1);
 });
 
 test('adding from the details returns to them after the sequel question', async ({ page }) => {
@@ -339,7 +372,7 @@ test('adding from the details returns to them after the sequel question', async 
   const details = page.getByRole('dialog', { name: 'Season One' });
   await details.getByLabel('Add to my tier list as').selectOption('completed');
   const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
-  await expect(dialog).toContainText('Add the sequels and prequels to Plan to Watch?', { timeout: 15_000 });
+  await expect(dialog.getByRole('checkbox', { name: /Season Two/ })).toBeChecked({ timeout: 15_000 });
   await dialog.getByRole('button', { name: 'No thanks' }).click();
   await expect(details).toContainText('Completed · Not scored');
   await details.getByRole('button', { name: 'Find sequels and prequels' }).click();

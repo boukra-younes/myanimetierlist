@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CARD, LABEL, LINK, SECTION, SUB, TAGS } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
+import { prepareFamily } from '../lib/family.js';
 import { getAiring, getDetails, getMalFacts, getRelations, toItem } from '../lib/anilist.js';
 import { bingeOf, formatBinge, optionalContent } from '../lib/binge.js';
 import { allOf, partsNote } from '../lib/seasons.js';
@@ -61,6 +62,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
     let live = true;
     setInfo({ status: 'loading' });
     setMal(null);
+    prepareFamily(id); // for the watch order, and the question after adding it
     getDetails(id).then((data) => live && setInfo({ status: 'ok', data }), (e) => live && setInfo({ status: 'error', error: e.message }));
     getMalFacts(id).then((facts) => live && setMal(facts), () => live && setMal({ unavailable: true }));
     return () => { live = false; };

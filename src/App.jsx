@@ -7,9 +7,9 @@ import Dialog from './components/Dialog.jsx';
 import { SheetGroup } from './components/Options.jsx';
 import { ICON_BUTTON } from './lib/ui.js';
 import { usePhone } from './lib/usePhone.js';
-import { getAiring, getMalFacts, getRelations, toItem } from './lib/anilist.js';
+import { getAiring, getMalFacts, toItem } from './lib/anilist.js';
 import { loadCards } from './lib/cards.js';
-import { franchise } from './lib/franchise.js';
+import { familyRows, getFamily } from './lib/family.js';
 import Icon from './components/Icon.jsx';
 import { Toaster, toast } from 'sonner';
 import { planAlerts } from './lib/alerts.js';
@@ -355,27 +355,28 @@ function Editor({ auth, onLogout, onSignIn }) {
     // The question opens at once and fills in; after a swipe it only appears if there is something to ask.
     const ticket = quiet ? null : newId();
     if (back) returnTo.current.add(ticket);
-    if (ticket) { setDetails(null); setRelated((q) => [...q, { ticket, listId, root, status, loading: true }]); }
-    else setLooking((l) => [...l, root.title]);
-    const settle = (row) => setRelated((q) => (ticket ? q.flatMap((r) => (r.ticket !== ticket ? [r] : row ? [{ ...r, ...row, loading: false }] : [])) : row ? [...q, { listId, root, status, ...row }] : q));
+    if (ticket) { setDetails(null); setRelated((q) => [...q, { ticket, listId, root, loading: true }]); }
+    const slow = ticket ? null : setTimeout(() => setLooking((l) => [...l, root.title]), 500);
+    const settle = (row) => setRelated((q) => (ticket ? q.flatMap((r) => (r.ticket !== ticket ? [r] : row ? [{ ...r, ...row, loading: false }] : [])) : row ? [...q, { listId, root, ...row }] : q));
     try {
-      const found = await franchise(root.id, getRelations);
-      const have = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(wsRef.current.watchlist), ...malIds]);
-      // The other version of something watched (season or movie) is never offered.
-      const watched = new Set([...Object.values(wsRef.current.lists).flatMap((l) => Object.keys(l.items)), ...(status ? [root.id] : [])]);
-      const fresh = (s) => !have.has(s.id) && !s.versionOf?.some((id) => watched.has(id));
-      const chain = [...found.main, ...found.upcoming].filter(fresh);
-      // Side material is only asked about for a show that was watched.
-      const choices = status ? found.extras.filter((c) => fresh(c.show)) : [];
-      if (chain.length || choices.length) {
+      const found = await getFamily(root.id);
+      const { lists, watchlist } = wsRef.current;
+      const standing = (id) => {
+        const item = Object.values(lists).map((l) => l.items[id]).find(Boolean);
+        return item ? STATUS_LABELS[item.status] ?? 'On your list' : watchlist[id] ? STATUS_LABELS.plan_to_watch : malIds.has(id) ? 'On your list' : '';
+      };
+      const { story, optional } = familyRows(root, found, standing);
+      // While swiping, a show saved for later only asks when the story itself has more parts.
+      if (story.some((r) => r.tick) || (optional.length && (status || !quiet))) {
         if (!ticket) setDetails(null);
-        settle({ chain, choices });
+        settle({ story, optional });
       } else { settle(null); goBack(ticket, root.id); if (!quiet) notify(`No new sequels or prequels for “${root.title}”`); }
     } catch {
       settle(null);
       goBack(ticket, root.id);
       notify(`Could not look up the sequels and prequels of “${root.title}”. Try again in a minute.`, true);
     }
+    clearTimeout(slow);
     setLooking((l) => l.filter((t) => t !== root.title));
   }, [malIds, notify]);
 
@@ -385,19 +386,21 @@ function Editor({ auth, onLogout, onSignIn }) {
     const label = roots.length === 1 ? roots[0].title : `${roots.length} removed shows`;
     setLooking((l) => [...l, label]);
     try {
-      const rows = new Map();
-      for (const root of roots.slice(0, 15)) {
-        const found = await franchise(root.id, getRelations);
-        const chain = [...found.main, ...found.upcoming, ...found.extras.filter((c) => c.kind === 'Sequel' || c.kind === 'Prequel').map((c) => c.show)];
-        for (const show of chain) {
+      const story = new Map();
+      const optional = new Map();
+      for (const found of await Promise.all(roots.slice(0, 15).map((root) => getFamily(root.id)))) {
+        const add = (to, { show, ...more }) => {
           const saved = wsRef.current.watchlist[show.id];
           // Only shows saved for later. Anything watched or being watched stays.
-          if (saved && !onAList(show.id) && !roots.some((r) => r.id === show.id)) rows.set(show.id, { show: { ...show, title: saved.title } });
-        }
+          if (saved && !onAList(show.id) && !roots.some((r) => r.id === show.id)) to.set(show.id, { ...more, show: { ...show, title: saved.title } });
+        };
+        [...found.main, ...found.upcoming].forEach((show) => add(story, { show, tick: true }));
+        found.extras.forEach((x) => add(optional, x));
       }
-      if (rows.size) {
+      for (const id of story.keys()) optional.delete(id);
+      if (story.size + optional.size) {
         setDetails(null);
-        setRelated((q) => [...q, { mode: 'remove', root: { id: roots[0].id, title: label }, rows: [...rows.values()] }]);
+        setRelated((q) => [...q, { mode: 'remove', root: { id: roots[0].id, title: label }, story: [...story.values()], optional: [...optional.values()] }]);
       } else notify(`Removed. No sequels or prequels of ${label} are on Plan to Watch.`);
     } catch {
       notify(`Removed. Could not look up the sequels and prequels of ${label}.`, true);
@@ -897,10 +900,13 @@ function Editor({ auth, onLogout, onSignIn }) {
       )}
       {related[0] && !related[0].mode && (
         <Related key={`${related[0].root.id}-${!!related[0].loading}`} found={related[0]}
-          onConfirm={(later, seen, status) => {
+          onConfirm={(shows, status) => {
+            // Plan to Watch unless another status was chosen; what has not aired yet can only be planned.
+            const later = shows.filter((x) => status === 'plan_to_watch' || x.airing === 'NOT_YET_RELEASED');
+            const seen = shows.filter((x) => !later.includes(x));
             later.forEach(saveLater);
             if (seen.length) addToBoard(related[0].listId, seen.map(toItem), status);
-            notify([later.length && `${later.length} added to Plan to Watch`, seen.length && `${seen.length} added to your list`].filter(Boolean).join(', '));
+            notify([later.length && `${later.length} added to Plan to Watch`, seen.length && `${seen.length} added as ${STATUS_LABELS[status]}`].filter(Boolean).join(', '));
           }}
           onClose={() => { setRelated((q) => q.slice(1)); goBack(related[0].ticket, related[0].root.id); }} />
       )}

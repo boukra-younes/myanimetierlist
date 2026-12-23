@@ -297,21 +297,21 @@ export async function getLinks(ids) {
   return new Map([...all].filter((id) => seriesMemo.has(id)).map((id) => [id, { ...seriesMemo.get(id), year: cards.get(id)?.year }]));
 }
 
-const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));
+export const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));
 
 /** The database's answer in the shape getRelations returns, for the shows it could answer. */
 export async function databaseRelations(ids) {
   const out = new Map();
-  for (let i = 0; i < ids.length; i += 10) {
+  await Promise.all(Array.from({ length: Math.ceil(ids.length / 10) }, async (_, i) => {
     try {
-      const res = await fetch(`/api/anime?related=${ids.slice(i, i + 10).join(',')}`);
-      if (!res.ok) continue;
+      const res = await fetch(`/api/anime?related=${ids.slice(i * 10, i * 10 + 10).join(',')}`);
+      if (!res.ok) return;
       for (const r of (await res.json()).r ?? []) {
         if (!MAL_ID.test(String(r?.id)) || !Array.isArray(r.relations)) continue;
         out.set(String(r.id), { id: String(r.id), relations: r.relations.filter((x) => TYPE.test(x?.type) && showOk(x.show)).map((x) => ({ type: x.type, show: x.show })) });
       }
     } catch { /* AniList directly */ }
-  }
+  }));
   return out;
 }
 
