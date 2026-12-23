@@ -27,6 +27,7 @@ test('drag: a drop on the left or right half of a card goes before or after it',
   await over(page, before[0], 'left');
   await page.mouse.up();
   await expect.poll(() => ids(tier(page, 'A'))).toEqual(['13', before[0], target, '14', ...before.slice(2)]);
+  await page.waitForTimeout(100); // dnd-kit swallows a click in the 50 ms after a drop
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => ids(tier(page, 'A'))).toEqual([before[0], '13', target, '14', ...before.slice(2)]);
 });

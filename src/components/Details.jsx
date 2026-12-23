@@ -3,6 +3,8 @@ import { CARD, LABEL, LINK, SECTION, SUB, TAGS } from '../lib/ui.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getAiring, getDetails, getMalFacts, getRelations, toItem } from '../lib/anilist.js';
 import { bingeOf, formatBinge, optionalContent } from '../lib/binge.js';
+import { allOf, partsNote } from '../lib/seasons.js';
+import { useStories } from '../lib/useStories.js';
 import { locationOf } from '../lib/tierState.js';
 import { twinsOf } from '../lib/same.js';
 import { Cover } from './AnimeCard.jsx';
@@ -105,6 +107,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const binge = bingeOf({ episodes, duration: bingeLength, aired });
   const onPlan = (sid) => list.items[sid]?.status === 'plan_to_watch' || !!watchlist[sid];
   const optional = binge && near ? optionalContent(near, onPlan) : null;
+  const whole = useStories([id]).get(id);
   const progress = item?.status === 'watching' ? item.progress ?? 0 : 0;
   const left = binge && !binge.partial && progress > 0 && progress < binge.episodes ? (binge.episodes - progress) * binge.perEpisode : 0;
   const bingeNote = `${binge?.episodes} ${binge?.episodes === 1 ? 'episode' : 'episodes'} × ${binge?.perEpisode} min${binge?.partial ? ', the episodes aired so far' : ''}`;
@@ -123,11 +126,16 @@ export default function Details({ list, id: startId, watchlist, collections = []
           <div className="grid gap-2.5 min-w-0 pb-1 max-[520px]:contents max-[520px]:[&>*]:col-span-full max-[520px]:[&>.beside]:col-[2/3]">
             {kicker.length > 0 && <p className="beside m-0 text-[.78rem] max-[520px]:text-[.7rem] font-bold tracking-[.06em] uppercase text-muted">{kicker.join(' · ')}</p>}
             <p className="beside m-0 font-display text-[clamp(1.35rem,3.2vw,2.5rem)] font-bold leading-[1.1] tracking-[-.01em]" aria-hidden="true">{title}</p>
-            {binge && (
+            {(binge || whole) && (
               <div className="beside flex flex-wrap gap-2 mt-1 max-[520px]:mt-0 mb-0.5" role="group" aria-label="Binge time">
-                <span className="binge inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-raised" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
+                {binge && <span className="binge inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-raised" title={bingeNote} aria-label={`Binge time ${formatBinge(binge.minutes)}${binge.partial ? ' so far' : ''}`}>
                   <Icon name="sofa" /> {formatBinge(binge.minutes)}{binge.partial && <small> so far</small>}
-                </span>
+                </span>}
+                {whole && (
+                  <span className="binge whole inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-raised" title={partsNote(whole)} aria-label={`Binge time of ${allOf(whole)}: ${formatBinge(whole.minutes)}${whole.unknown ? ', without the parts whose length is unknown' : ''}`}>
+                    <Icon name="cards" /> {formatBinge(whole.minutes)}{whole.unknown > 0 && '+'} <small>{allOf(whole)}</small>
+                  </span>
+                )}
                 {optional?.items.length > 0 && (
                   <span className="binge plus inline-flex items-center gap-1.5 text-[.9rem] rounded-full py-1 pr-3 cursor-help [&_small]:font-medium [&_small]:opacity-75 font-bold pl-[9px] bg-[color-mix(in_srgb,var(--brand)_12%,var(--raised))]" aria-label={`Binge time with ${optional.items.length} optional: ${formatBinge(binge.minutes + optional.minutes)}`}
                     title={`With what you saved in Plan to Watch: ${optional.items.map(({ show, binge: b }) => `${show.title} (${words(show.format)}, ${b.episodes} ${b.episodes === 1 ? 'episode' : 'episodes'} × ${b.perEpisode} min)`).join('; ')}${optional.unknown.length ? `. Length unknown, not counted: ${optional.unknown.map((s) => s.title).join(', ')}` : ''}`}>

@@ -8,10 +8,11 @@ import { bingeOf, formatBinge } from '../lib/binge.js';
 import { MAX_QUEUE, dequeue, enqueue, moveTo, shift } from '../lib/queue.js';
 import { lasting, lengthOf, paceOf, sortPlanned } from '../lib/upnext.js';
 import { useCards } from '../lib/useCards.js';
+import { useStories } from '../lib/useStories.js';
 import { usePlanned } from '../lib/usePlanned.js';
 import { Cover } from './AnimeCard.jsx';
 import Icon from './Icon.jsx';
-import QueuePicker, { Facts, PlannedCard } from './QueuePicker.jsx';
+import QueuePicker, { AllSeasons, Facts, PlannedCard } from './QueuePicker.jsx';
 
 const SHOWN = 5; // the first show and four behind it; the rest opens on request
 const FIRST = 'first'; // the big card, as a place to drop on
@@ -40,7 +41,7 @@ function More({ show, at, last, act, className = ROUND }) {
 }
 
 /** The show to start now. Dropping another one here puts that one first. */
-function First({ show, last, act, wide }) {
+function First({ show, whole, last, act, wide }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: FIRST });
   const [about, setAbout] = useState(null);
   useEffect(() => {
@@ -56,7 +57,7 @@ function First({ show, last, act, wide }) {
       <div className="queue-name grid gap-1.5 min-w-0 justify-items-start">
         <span className="text-[.72rem] font-bold tracking-[.06em] uppercase text-accent">{active && isOver ? 'Drop to watch this first' : 'Watch next'}</span>
         <strong className="font-display text-[1.45rem] max-tab:text-[1.1rem] leading-tight line-clamp-2">{show.title}</strong>
-        <Facts show={show} className="text-[.86rem] max-tab:text-[.78rem]" />
+        <Facts show={show} whole={whole} className="text-[.86rem] max-tab:text-[.78rem]" />
         {about?.id === show.id && about.text && <p className="muted m-0 text-[.85rem] line-clamp-3 max-tab:hidden">{about.text}</p>}
         <span className="flex flex-wrap gap-2 mt-1 items-center">
           <button className="primary inline-flex items-center gap-1.5 whitespace-nowrap max-tab:px-3.5" onClick={() => act.start(show)} aria-label={`Start watching ${show.title}`}><Icon name="play" /> <span>Start<span className="max-tab:hidden"> watching</span></span></button>
@@ -67,7 +68,7 @@ function First({ show, last, act, wide }) {
   );
 }
 
-function Row({ show, at, last, act }) {
+function Row({ show, whole, at, last, act }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: show.id });
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }}
@@ -77,7 +78,7 @@ function Row({ show, at, last, act }) {
         <Cover item={show} badge={false} />
         <span className="absolute left-0 bottom-0 grid place-items-center min-w-5 h-5 px-1 rounded-tr-lg bg-[rgb(0_0_0/.75)] text-white text-[.72rem] font-extrabold tabular-nums" aria-hidden="true">{at + 1}</span>
       </button>
-      <span className="queue-name grid gap-0.5 flex-1 min-w-0"><strong className="truncate" title={show.title}>{show.title}</strong><Facts show={show} className="text-[.78rem] max-tab:gap-x-2 h-[1.5em] overflow-hidden max-tab:[&>:last-child:not(:first-child)]:hidden" /></span>
+      <span className="queue-name grid gap-0.5 flex-1 min-w-0"><strong className="truncate" title={show.title}>{show.title}</strong><Facts show={show} whole={whole} className="text-[.78rem] max-tab:gap-x-2 h-[1.5em] overflow-hidden max-tab:[&>.all-seasons]:hidden max-tab:[&>:last-child:not(:first-child)]:hidden" /><AllSeasons short story={whole} className="tab:hidden text-[.78rem] text-muted truncate" /></span>
       <button className={ROUND} onClick={() => act.start(show)} aria-label={`Start watching ${show.title}`} title="Start watching"><Icon name="play" /></button>
       <More show={show} at={at} last={last} act={act} />
     </li>
@@ -88,10 +89,11 @@ function Row({ show, at, last, act }) {
 function Ideas({ list, watchlist, onAdd, onDetails }) {
   const { shows, loading } = usePlanned(list, watchlist, true);
   const ideas = useMemo(() => sortPlanned(shows.filter((s) => !s.warn), 'best').slice(0, 8), [shows]);
+  const stories = useStories(loading ? [] : ideas.map((s) => s.id));
   if (loading || !ideas.length) return null;
   return (
     <ul aria-label="Ideas from Plan to Watch" className="list-none mt-3 mb-0 mx-0 p-0 grid gap-3 grid-cols-8 max-wide:grid-cols-6 max-wide:[&>:nth-child(n+7)]:hidden max-tab:grid-cols-3 max-tab:gap-2.5">
-      {ideas.map((s) => <PlannedCard key={s.id} show={s} place={0} onToggle={onAdd} onDetails={onDetails} />)}
+      {ideas.map((s) => <PlannedCard key={s.id} show={s} whole={stories.get(s.id)} place={0} onToggle={onAdd} onDetails={onDetails} />)}
     </ul>
   );
 }
@@ -107,6 +109,7 @@ export default function Queue({ list, queue, watchlist, onChange, onStart, onDet
   const [adding, setAdding] = useState(false);
   const [all, setAll] = useState(false);
   const { cards } = useCards(queue);
+  const stories = useStories(queue);
   const pace = useMemo(() => paceOf(list.activity), [list.activity]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const shows = useMemo(() => queue.map((id) => {
@@ -153,12 +156,12 @@ export default function Queue({ list, queue, watchlist, onChange, onStart, onDet
       ) : (
         <DndContext sensors={sensors} collisionDetection={collide} onDragEnd={drop} accessibility={{ announcements }}>
           <div className={`mt-3 grid gap-3 tab:grid-cols-2 ${all ? 'items-start' : ''}`}>
-            <First show={first} last={shows.length === 1} act={act} wide={!rest.length} />
+            <First show={first} whole={stories.get(first.id)} last={shows.length === 1} act={act} wide={!rest.length} />
             {rest.length > 0 && (
               <div className="min-w-0">
                 <SortableContext items={rows.map((s) => s.id)} strategy={verticalListSortingStrategy}>
                   <ol className="list-none m-0 p-0 grid grid-cols-[minmax(0,1fr)] gap-2" start={2} aria-label="After that">
-                    {rows.map((s, i) => <Row key={s.id} show={s} at={i + 1} last={i + 2 === shows.length} act={act} />)}
+                    {rows.map((s, i) => <Row key={s.id} show={s} whole={stories.get(s.id)} at={i + 1} last={i + 2 === shows.length} act={act} />)}
                   </ol>
                 </SortableContext>
                 {shows.length > SHOWN && <button className="mt-2 w-full bg-transparent" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${shows.length - SHOWN} more`}</button>}

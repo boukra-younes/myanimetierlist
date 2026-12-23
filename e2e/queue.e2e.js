@@ -15,7 +15,7 @@ const EXTRA = {
 /** Lengths, scores and links of the planned shows: 903 follows 901. */
 async function facts(page) {
   await page.route('**/api/anime?cards=**', (r) => r.fulfill({ json: { c: Object.fromEntries(new URL(r.request().url()).searchParams.get('cards').split(',').map((id) => [id, { id, title: `Show ${id}`, year: 2024, format: 'TV', airing: 'FINISHED', ...EXTRA[id] }])), missing: [] } }));
-  await page.route('**/api/anime?graph=**', (r) => r.fulfill({ json: { g: Object.fromEntries(new URL(r.request().url()).searchParams.get('graph').split(',').map((id) => [id, { f: 'TV', e: id === '903' ? [['PREQUEL', '901', 'TV']] : [] }])) } }));
+  await page.route('**/api/anime?graph=**', (r) => r.fulfill({ json: { g: Object.fromEntries(new URL(r.request().url()).searchParams.get('graph').split(',').map((id) => [id, { f: 'TV', e: id === '903' ? [['PREQUEL', '901', 'TV']] : id === '901' ? [['SEQUEL', '903', 'TV']] : [] }])) } }));
 }
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('atl:queue') ?? '[]'));
 const library = async (page) => { await page.goto('/#library'); return page.getByRole('region', { name: 'Up next' }); };
@@ -66,6 +66,8 @@ test('up next picker: filters by time, suggests, says what comes first, and open
   const covers = picker.getByRole('list', { name: 'Plan to Watch shows' }).getByRole('listitem');
   await expect(covers).toHaveCount(4);
   await expect(covers.filter({ hasText: 'Queued 3' })).toContainText('Comes after Queued 1');
+  await expect(covers.filter({ hasText: 'Queued 3' })).toContainText('28h 48m · 2 seasons'); // next to its own 24h
+  await expect(covers.filter({ hasText: 'Queued 4' })).not.toContainText('seasons');
   // How much time there is.
   await picker.getByRole('button', { name: 'An evening' }).click();
   await expect(covers).toHaveCount(1);
@@ -88,7 +90,7 @@ test('up next picker: filters by time, suggests, says what comes first, and open
   await picker.getByRole('button', { name: 'Add it before' }).click();
   await expect.poll(() => stored(page)).toEqual(['901', '903']);
   await expect(picker.getByText(/2 lined up/)).toBeVisible();
-  await expect(picker.getByText(/28h 48m/)).toBeVisible();
+  await expect(picker.locator('.tray').getByText(/28h 48m/)).toBeVisible();
   // Details open over the picker; closing them returns to it.
   await covers.first().getByRole('button', { name: 'Details of Queued 2' }).click();
   const details = page.getByRole('dialog', { name: /Queued 2/ });
@@ -111,6 +113,8 @@ test('up next: drag a row to another place, or onto the big card to watch it fir
   const panel = await library(page);
   const names = () => panel.locator('.queue-name strong').allTextContents();
   await expect.poll(names).toEqual(['Queued 1', 'Queued 2', 'Queued 3', 'Queued 4']);
+  await expect(panel.locator('.queue-first')).toContainText('28h 48m both seasons');
+  await expect(panel.locator('.queue-first').getByTitle(/Show 903: 24h/)).toBeVisible();
   const drag = async (title, target) => {
     const from = await panel.getByRole('button', { name: `Drag ${title} to another place` }).boundingBox();
     const to = await target.boundingBox();
@@ -156,4 +160,13 @@ test('up next picker fits a narrow phone', async ({ page }) => {
   await expect(picker.getByRole('button', { name: 'Add it before' })).toBeInViewport();
   await expect(picker.getByRole('button', { name: 'Done' })).toBeInViewport();
   expect(await picker.evaluate((d) => [d.clientWidth, d.scrollWidth])).toEqual([320, 320]);
+});
+
+test('details show the watch time of all seasons next to the show\'s own', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('atl:queue', '["903"]'));
+  await seed(page, saved(4));
+  await facts(page);
+  const panel = await library(page);
+  await panel.getByRole('button', { name: 'Details of Queued 3' }).click();
+  await expect(page.getByRole('dialog', { name: /Queued 3/ }).getByLabel('Binge time of both seasons: 28h 48m')).toBeVisible();
 });

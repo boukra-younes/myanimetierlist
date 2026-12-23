@@ -3,7 +3,9 @@ import { formatBinge } from '../lib/binge.js';
 import { MAX_QUEUE, dequeue, enqueue, putBefore } from '../lib/queue.js';
 import { TAB_ROW } from '../lib/ui.js';
 import { SORTS, TIMES, filterPlanned, lasting, lengthOf, sortPlanned } from '../lib/upnext.js';
+import { allOf, countOf, partsNote } from '../lib/seasons.js';
 import { usePlanned } from '../lib/usePlanned.js';
+import { useStories } from '../lib/useStories.js';
 import { words } from '../lib/words.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
@@ -14,11 +16,18 @@ const FILL = '[&_:is(img,.nocover)]:size-full [&_:is(img,.nocover)]:object-cover
 export const FACT = 'inline-flex items-center gap-1 whitespace-nowrap [&_svg]:size-[.95em]';
 const NO_FILTERS = { time: '', genre: '', kind: '' };
 
-/** Length, score and format of a show in one line; what is not known is left out. */
-export function Facts({ show, className = '' }) {
+/** The watch time of every season together; nothing for a show that stands alone. */
+export function AllSeasons({ story, short, className = '' }) {
+  if (!story) return null;
+  return <span className={`all-seasons ${FACT} ${className}`} title={partsNote(story)}><Icon name="cards" /> {formatBinge(story.minutes)}{story.unknown > 0 && '+'}{short ? ` · ${countOf(story)}` : ` ${allOf(story)}`}</span>;
+}
+
+/** Length, score and format of a show in one line; what is not known is left out. `whole`: also all its seasons together. */
+export function Facts({ show, whole, className = '' }) {
   return (
     <span className={`flex flex-wrap gap-x-2.5 gap-y-0.5 text-muted ${className}`}>
       {show.binge && <span className={FACT}><Icon name="clock" /> {formatBinge(show.binge.minutes)}</span>}
+      <AllSeasons story={whole} />
       {show.community > 0 && <span className={FACT} title="AniList average"><Icon name="star" /> {show.community}%</span>}
       <span className={FACT}>{[show.format && words(show.format), show.binge && show.format !== 'MOVIE' && `${show.binge.episodes} ep`, show.year].filter(Boolean).join(' · ')}</span>
     </span>
@@ -31,7 +40,7 @@ export function Why({ show, className = '' }) {
 }
 
 /** The show to start with: the best fit for what is chosen, with another one a tap away. */
-function Spotlight({ show, more, onAdd, onNext, onDetails }) {
+function Spotlight({ show, whole, more, onAdd, onNext, onDetails }) {
   return (
     <section aria-label="Suggestion" className="relative isolate overflow-hidden rounded-[20px] border border-line p-4 max-tab:p-3 grid grid-cols-[112px_minmax(0,1fr)] max-tab:grid-cols-[84px_minmax(0,1fr)] gap-4 max-tab:gap-3 items-center">
       {show.img && <img src={show.img} alt="" aria-hidden="true" decoding="async" className="absolute inset-0 -z-2 size-full object-cover blur-[34px] saturate-150 scale-125 opacity-60" />}
@@ -40,7 +49,7 @@ function Spotlight({ show, more, onAdd, onNext, onDetails }) {
       <div key={show.id} className="grid gap-1.5 min-w-0 justify-items-start">
         <span className="text-[.72rem] font-bold tracking-[.06em] uppercase text-muted">Watch this next?</span>
         <strong className="font-display text-[1.35rem] max-tab:text-[1.08rem] leading-tight line-clamp-2">{show.title}</strong>
-        <Facts show={show} className="text-[.84rem] max-tab:text-[.78rem]" />
+        <Facts show={show} whole={whole} className="text-[.84rem] max-tab:text-[.78rem]" />
         <Why show={show} className="text-[.84rem]!" />
         <span className="flex flex-wrap gap-2 mt-1 [&_button]:whitespace-nowrap max-tab:[&_button]:px-3">
           <button className="primary inline-flex items-center gap-1.5" onClick={() => onAdd(show.id)}><Icon name="plus" /> Line it up</button>
@@ -52,7 +61,7 @@ function Spotlight({ show, more, onAdd, onNext, onDetails }) {
 }
 
 /** A planned show as a poster: a tap lines it up or takes it off again, and its place in the queue is on the cover. */
-export function PlannedCard({ show, place, full, onToggle, onDetails }) {
+export function PlannedCard({ show, whole, place, full, onToggle, onDetails }) {
   const on = place > 0;
   return (
     <li className="relative m-0 min-w-0">
@@ -68,6 +77,7 @@ export function PlannedCard({ show, place, full, onToggle, onDetails }) {
         <span className="grid gap-0.5 pt-2 px-0.5 min-w-0">
           <strong className="text-[.86rem] leading-[1.25] line-clamp-2">{show.title}</strong>
           <Facts show={show} className="text-[.74rem] gap-x-2! h-[1.5em] overflow-hidden max-tab:[&>:first-child:not(:last-child)>.ic]:hidden [&>:last-child:not(:first-child)]:hidden" />
+          <AllSeasons short story={whole} className="text-[.74rem] max-tab:text-[.69rem] text-muted truncate max-tab:[&>.ic]:hidden" />
           <Why show={show} className="line-clamp-2 leading-[1.25]" />
         </span>
       </button>
@@ -103,6 +113,7 @@ export default function QueuePicker({ list, watchlist, queue, pace, onChange, on
   const fresh = free.filter((s) => !passed.includes(s.id));
   const pick = query.trim() ? null : fresh[0] ?? free[0];
   const full = queue.length >= MAX_QUEUE;
+  const stories = useStories([...new Set([pick?.id, ...sorted.slice(0, size).map((s) => s.id)].filter(Boolean))]);
   const change = (patch) => { setFilters((f) => ({ ...f, ...patch })); setSize(PAGE); };
   const active = !!(filters.time || filters.genre || filters.kind);
 
@@ -137,12 +148,12 @@ export default function QueuePicker({ list, watchlist, queue, pace, onChange, on
           {[['movie', 'Movies'], ['series', 'Series'], ['story', 'Continues a story']].map(([key, label]) => <Choice key={key} on={filters.kind === key} onClick={() => change({ kind: filters.kind === key ? '' : key })}>{label}</Choice>)}
           {active && <button className="text-[.85rem] bg-transparent border-transparent text-accent whitespace-nowrap" onClick={() => change(NO_FILTERS)}>Clear</button>}
         </div>
-        {pick && !full && <Spotlight show={pick} more={free.length > 1} onAdd={toggle} onNext={another} onDetails={onDetails} />}
+        {pick && !full && <Spotlight show={pick} whole={stories.get(pick.id)} more={free.length > 1} onAdd={toggle} onNext={another} onDetails={onDetails} />}
         <p className="muted m-0 text-[.85rem]" role="status">
           {full ? `Up next is full (${MAX_QUEUE}). Take something off to add more.` : sorted.length ? `${sorted.length} ${sorted.length === 1 ? 'show' : 'shows'}${loading ? ', reading lengths and scores…' : ''}` : 'Nothing in Plan to Watch fits that.'}
         </p>
         <ul aria-label="Plan to Watch shows" className="list-none m-0 p-0 pb-4 grid gap-x-3 gap-y-4 grid-cols-[repeat(auto-fill,minmax(136px,1fr))] max-tab:grid-cols-[repeat(auto-fill,minmax(98px,1fr))] max-tab:gap-x-2.5">
-          {sorted.slice(0, size).map((s) => <PlannedCard key={s.id} show={s} place={place.get(s.id) ?? 0} full={full} onToggle={toggle} onDetails={onDetails} />)}
+          {sorted.slice(0, size).map((s) => <PlannedCard key={s.id} show={s} whole={stories.get(s.id)} place={place.get(s.id) ?? 0} full={full} onToggle={toggle} onDetails={onDetails} />)}
         </ul>
         {sorted.length > size && <button className="justify-self-center mb-4" onClick={() => setSize((n) => n + PAGE)}>Show more ({sorted.length - size} left)</button>}
       </div>
