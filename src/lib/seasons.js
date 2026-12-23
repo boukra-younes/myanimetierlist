@@ -40,11 +40,14 @@ export function wholeStory(id, records, cards) {
   if (missing.length || ids.length < 2) return null;
   const formatOf = (x) => records.get(x).f ?? cards.get(x)?.format;
   const series = new Set(ids.filter((x) => SERIES.has(formatOf(x))));
-  const retold = (x) => records.get(x).e.some(([type, other]) => RETOLD.has(type) && series.has(other))
-    || [...series].some((s) => records.get(s).e.some(([type, other]) => RETOLD.has(type) && other === x));
+  // Another version of a season in this story is not extra time: Mugen Train became a season, the Rebuild films tell
+  // Evangelion anew. One that itself goes on from a series is a story of its own (Heaven's Feel after Fate/Zero).
+  const again = (x, s) => !(cards.get(s)?.year < cards.get(x)?.year) || !records.get(x).e.some(([type, , f]) => type === 'PREQUEL' && SERIES.has(f));
+  const retold = (x) => records.get(x).recap || records.get(x).e.some(([type, other]) => RETOLD.has(type) && series.has(other) && again(x, other))
+    || [...series].some((s) => again(x, s) && records.get(s).e.some(([type, other]) => RETOLD.has(type) && other === x));
   const chapter = (x) => {
     const format = formatOf(x);
-    return !!format && isChapter(format, records.get(x).e.map(([type]) => type), isLong(cards.get(x))) && !(format === 'MOVIE' && retold(x));
+    return !!format && isChapter(format, records.get(x).e.map(([type]) => type), isLong(cards.get(x))) && !records.get(x).recap && !(format === 'MOVIE' && retold(x));
   };
   const out = (x) => !['NOT_YET_RELEASED', 'CANCELLED'].includes(cards.get(x)?.airing);
   if (!chapter(id) && !(formatOf(id) === 'MOVIE' && retold(id))) return null;

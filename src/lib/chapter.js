@@ -21,5 +21,29 @@ export function isChapter(format, types, long) {
   return !!long && !has.has('PARENT') && (has.has('SEQUEL') || has.has('PREQUEL'));
 }
 
-/** The same for a series record { f, e, long }. */
-export const recordIsChapter = (rec) => !!rec && isChapter(rec.f, rec.e.map(([type]) => type), rec.long);
+/** The same for a series record { f, e, long, recap }. */
+export const recordIsChapter = (rec) => !!rec && !rec.recap && isChapter(rec.f, rec.e.map(([type]) => type), rec.long);
+
+/** Whether the linked show `id` is a chapter: by its own record, or by its format alone while that is not known. */
+export const leadsOn = (records, id, format) => (records.has(id) ? recordIsChapter(records.get(id)) : !format || STORY_FORMATS.has(format));
+
+const SUMMED = new Set(['SUMMARY', 'COMPILATION']);
+/**
+ * Whether a film or special only tells again what a series already told. `linksOf(id)`: its links [[type, id, format]],
+ * or undefined when they are not known; `yearOf(id)`: when it came out. True when
+ *  - a show it is linked to names it as its summary (Haikyu's and Made in Abyss' compilation films), or
+ *  - it is a film that is another version of an older series, and neither it nor the films before it go on from a
+ *    series (Attack on Titan's Crimson Bow and Arrow). Mugen Train is older than the season made from it, and Heaven's
+ *    Feel goes on from Fate/Zero: those are story.
+ */
+export function isRecap(id, format, linksOf, yearOf) {
+  if (format !== 'MOVIE' && !EXTRA_FORMATS.has(format)) return false;
+  const links = linksOf(id) ?? [];
+  if (links.some(([type, , f]) => type === 'CONTAINS' && SERIES_FORMATS.has(f))) return true;
+  if (links.some(([, other]) => linksOf(other)?.some(([type, to]) => to === id && SUMMED.has(type)))) return true;
+  if (format !== 'MOVIE' || !links.some(([type, other, f]) => type === 'ALTERNATIVE' && SERIES_FORMATS.has(f) && yearOf(other) < yearOf(id))) return false;
+  const seen = new Set();
+  const goesOn = (film) => !seen.has(film) && !!seen.add(film)
+    && (linksOf(film) ?? []).some(([type, other, f]) => type === 'PREQUEL' && (SERIES_FORMATS.has(f) || (f === 'MOVIE' && goesOn(other))));
+  return !goesOn(id);
+}

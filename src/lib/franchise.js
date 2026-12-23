@@ -1,6 +1,6 @@
 // What else belongs to a show. AniList has no "canon" flag: the direct sequel and prequel chain of
 // series and movies counts as the main story; everything else is offered as a choice.
-import { STORY_FORMATS, isChapter, isLong } from './chapter.js';
+import { STORY_FORMATS, isChapter, isLong, isRecap } from './chapter.js';
 
 const EXTRA = { SIDE_STORY: 'Side story', SPIN_OFF: 'Spin-off', ALTERNATIVE: 'Alternative version', SUMMARY: 'Recap' };
 const MAX = 40;
@@ -42,6 +42,14 @@ export async function franchise(rootId, fetchLevel) {
   for (const [id, extra] of extras) {
     if (extra.kind !== 'Sequel' && extra.kind !== 'Prequel') continue;
     if (known.has(id) && isChapter(extra.show.format, known.get(id).relations.map((r) => r.type), isLong(extra.show))) main.set(id, extra.show);
+  }
+  // A film that only tells a season again is a recap, however AniList chains it.
+  const links = new Map([...known].map(([id, m]) => [id, m.relations.map((r) => [r.type, r.show.id, r.show.format])]));
+  const year = new Map([...known.values()].flatMap((m) => m.relations.map((r) => [r.show.id, r.show.year])));
+  for (const [id, show] of main) {
+    if (!isRecap(id, show.format, (x) => links.get(x), (x) => year.get(x))) continue;
+    main.delete(id);
+    extras.set(id, { show, kind: EXTRA.SUMMARY });
   }
   for (const id of main.keys()) extras.delete(id);
   // In story order: by year, then the order the chain reaches them.

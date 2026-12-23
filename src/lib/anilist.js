@@ -2,7 +2,7 @@
 import { followsOf } from './swipeDeck.js';
 import { cached, readMany, writeMany } from './cache.js';
 import { loadCards } from './cards.js';
-import { EXTRA_FORMATS, isLong } from './chapter.js';
+import { EXTRA_FORMATS, isLong, isRecap } from './chapter.js';
 import { englishName, maybeSplit, mendSplit } from '../../shared/animeCard.js';
 
 const GAP = 2000;
@@ -240,21 +240,9 @@ export async function databaseGraph(ids) {
   return out;
 }
 
-/** Notes on the records of specials and OVAs in a sequel chain whether they are long: a long one is a chapter (chapter.js). */
-async function noteLength(ids) {
-  const ask = ids.filter((id) => {
-    const rec = seriesMemo.get(id);
-    return rec && rec.long === undefined && EXTRA_FORMATS.has(rec.f) && rec.e.some(([type]) => type === 'SEQUEL' || type === 'PREQUEL');
-  });
-  if (!ask.length) return;
-  const { cards } = await loadCards(ask);
-  for (const [id, card] of cards) seriesMemo.set(id, { ...seriesMemo.get(id), long: isLong(card) });
-}
-
-/** What each show is directly linked to (Map of id -> { f, e }), from the browser's store and this app's database only. */
-export async function getLinks(ids) {
-  const wanted = [...new Set(ids.map(String))];
-  const unknown = wanted.filter((id) => !seriesMemo.has(id));
+/** Puts the records of `ids` in memory, from the browser's store or this app's database. */
+async function fill(ids) {
+  const unknown = ids.filter((id) => !seriesMemo.has(id));
   for (const [key, value] of Object.entries(await readMany(unknown.map((id) => `series1:${id}`), SERIES_TTL))) seriesMemo.set(key.slice(8), value);
   const ask = unknown.filter((id) => !seriesMemo.has(id));
   for (let i = 0; i < ask.length; i += 50) {
@@ -262,9 +250,44 @@ export async function getLinks(ids) {
     for (const [id, rec] of answered) seriesMemo.set(id, rec);
     await writeMany([...answered].map(([id, rec]) => [`series1:${id}`, rec]));
   }
-  // What comes before a show may be such a special too.
-  await noteLength([...new Set(wanted.flatMap((id) => [id, ...(seriesMemo.get(id)?.e ?? []).filter(([type]) => type === 'PREQUEL').map(([, other]) => other)]))]);
-  return new Map(wanted.filter((id) => seriesMemo.has(id)).map((id) => [id, seriesMemo.get(id)]));
+}
+
+/**
+ * Notes on the films, specials and OVAs of a sequel chain what decides whether they are a chapter (chapter.js):
+ * `long`, and `recap` for one that only tells a season again. Kept in memory only.
+ */
+async function noteRoles(ids) {
+  const ask = [...new Set(ids)].filter((id) => {
+    const rec = seriesMemo.get(id);
+    return rec && rec.recap === undefined && (rec.f === 'MOVIE' || EXTRA_FORMATS.has(rec.f)) && rec.e.some(([type]) => type === 'SEQUEL' || type === 'PREQUEL');
+  });
+  if (!ask.length) return;
+  // What they hang off, and the films before them, back to the first.
+  const near = (id, types) => (seriesMemo.get(id)?.e ?? []).filter(([type]) => types.includes(type)).map(([, other]) => other);
+  await fill([...new Set(ask.flatMap((id) => near(id, ['PARENT', 'PREQUEL', 'SEQUEL', 'ALTERNATIVE'])))]);
+  let films = ask.filter((id) => seriesMemo.get(id).f === 'MOVIE');
+  for (let round = 0; films.length && round < 6; round++) {
+    films = [...new Set(films.flatMap((id) => near(id, ['PREQUEL'])))].filter((id) => !seriesMemo.has(id));
+    await fill(films);
+  }
+  const { cards } = await loadCards([...new Set(ask.flatMap((id) => [id, ...near(id, ['ALTERNATIVE'])]))]);
+  const linksOf = (id) => seriesMemo.get(id)?.e;
+  for (const id of ask) {
+    if (!cards.has(id)) continue; // asked again next time
+    seriesMemo.set(id, { ...seriesMemo.get(id), long: isLong(cards.get(id)), recap: isRecap(id, seriesMemo.get(id).f, linksOf, (x) => cards.get(x)?.year) });
+  }
+}
+const plainRecord = ({ f, e, k }) => ({ f, e, ...(k && { k }) });
+
+/** What each show is directly linked to (Map of id -> { f, e }), from the browser's store and this app's database only. */
+export async function getLinks(ids) {
+  const wanted = [...new Set(ids.map(String))];
+  await fill(wanted);
+  // What comes before a show may be a recap, or a special that is a chapter.
+  const before = [...new Set(wanted.flatMap((id) => (seriesMemo.get(id)?.e ?? []).filter(([type, , f]) => type === 'PREQUEL' && (f === 'MOVIE' || EXTRA_FORMATS.has(f))).map(([, other]) => other)))];
+  await fill(before);
+  await noteRoles([...wanted, ...before]);
+  return new Map([...new Set([...wanted, ...before])].filter((id) => seriesMemo.has(id)).map((id) => [id, seriesMemo.get(id)]));
 }
 
 const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));
@@ -375,7 +398,7 @@ async function topUp(ids, until = Infinity) {
         changed.push(id);
       }
     }
-    await writeMany(changed.map((id) => [`series1:${id}`, seriesMemo.get(id)]));
+    await writeMany(changed.map((id) => [`series1:${id}`, plainRecord(seriesMemo.get(id))]));
   };
   topping = topping.then(run, run);
   await topping;
@@ -430,7 +453,7 @@ export async function getSeriesRecords(ids, onProgress = () => {}, onLater) {
     }
     level = [...next].slice(0, 400);
   }
-  await noteLength([...asked]);
+  await noteRoles([...asked]);
   if (onLater) topUp([...asked]).then((changed) => { if (changed.length) onLater(new Map(seriesMemo)); }, () => {});
   return new Map(seriesMemo);
 }
