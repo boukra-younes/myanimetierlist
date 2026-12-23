@@ -254,12 +254,12 @@ async function fill(ids) {
 
 /**
  * Notes on the films, specials and OVAs of a sequel chain what decides whether they are a chapter (chapter.js):
- * `long`, and `recap` for one that only tells a season again. Kept in memory only.
+ * `long`, and `recap` for one that only tells a season again. Kept in memory only. `alone`: also the ones outside a chain.
  */
-async function noteRoles(ids) {
+async function noteRoles(ids, alone = false) {
   const ask = [...new Set(ids)].filter((id) => {
     const rec = seriesMemo.get(id);
-    return rec && rec.recap === undefined && (rec.f === 'MOVIE' || EXTRA_FORMATS.has(rec.f)) && rec.e.some(([type]) => type === 'SEQUEL' || type === 'PREQUEL');
+    return rec && rec.recap === undefined && (rec.f === 'MOVIE' || EXTRA_FORMATS.has(rec.f)) && (alone || rec.e.some(([type]) => type === 'SEQUEL' || type === 'PREQUEL'));
   });
   if (!ask.length) return;
   // What they hang off, and the films before them, back to the first.
@@ -283,11 +283,18 @@ const plainRecord = ({ f, e, k }) => ({ f, e, ...(k && { k }) });
 export async function getLinks(ids) {
   const wanted = [...new Set(ids.map(String))];
   await fill(wanted);
-  // What comes before a show may be a recap, or a special that is a chapter.
-  const before = [...new Set(wanted.flatMap((id) => (seriesMemo.get(id)?.e ?? []).filter(([type, , f]) => type === 'PREQUEL' && (f === 'MOVIE' || EXTRA_FORMATS.has(f))).map(([, other]) => other)))];
-  await fill(before);
-  await noteRoles([...wanted, ...before]);
-  return new Map([...new Set([...wanted, ...before])].filter((id) => seriesMemo.has(id)).map((id) => [id, seriesMemo.get(id)]));
+  // What comes before each show too, and on through recaps and extras to the chapter before those.
+  const all = new Set(wanted);
+  let level = wanted;
+  for (let round = 0; level.length && round < 6; round++) {
+    level = [...new Set(level.flatMap((id) => (seriesMemo.get(id)?.e ?? []).filter(([type]) => type === 'PREQUEL').map(([, other]) => other)))].filter((id) => !all.has(id));
+    level.forEach((id) => all.add(id));
+    await fill(level);
+    level = level.filter((id) => ['MOVIE', ...EXTRA_FORMATS].includes(seriesMemo.get(id)?.f));
+  }
+  await noteRoles([...all], true);
+  const { cards } = await loadCards([...all]);
+  return new Map([...all].filter((id) => seriesMemo.has(id)).map((id) => [id, { ...seriesMemo.get(id), year: cards.get(id)?.year }]));
 }
 
 const showOk = (s) => s && typeof s === 'object' && MAL_ID.test(String(s.id)) && typeof s.title === 'string' && (s.img === undefined || (typeof s.img === 'string' && s.img.startsWith('https://')));

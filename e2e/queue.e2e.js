@@ -170,3 +170,27 @@ test('details show the watch time of all seasons next to the show\'s own', async
   await panel.getByRole('button', { name: 'Details of Queued 3' }).click();
   await expect(page.getByRole('dialog', { name: /Queued 3/ }).getByLabel('Binge time of both seasons: 28h 48m')).toBeVisible();
 });
+
+test('up next never suggests a sequel before the part that comes first is finished', async ({ page }) => {
+  const ws = saved(4);
+  await facts(page);
+  // The links come late: until then nothing may be suggested.
+  let answer;
+  const wait = new Promise((r) => { answer = r; });
+  await page.route('**/api/anime?graph=**', async (r) => { await wait; await r.fallback(); });
+  await seed(page, ws);
+  const panel = await library(page);
+  await panel.getByRole('button', { name: /Add from Plan to Watch/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Add to Up next' });
+  await expect(picker.getByRole('button', { name: 'Line up Queued 3' })).toBeVisible();
+  await expect(picker.getByRole('button', { name: 'Another' })).toHaveCount(0);
+  answer();
+  const another = picker.getByRole('button', { name: 'Another' });
+  await expect(another).toBeVisible();
+  const suggested = new Set();
+  for (let i = 0; i < 8; i++) {
+    suggested.add(await picker.getByRole('region', { name: 'Suggestion' }).locator('strong').textContent());
+    await another.click();
+  }
+  expect([...suggested].sort()).toEqual(['Queued 1', 'Queued 2', 'Queued 4']); // 3 follows 1
+});

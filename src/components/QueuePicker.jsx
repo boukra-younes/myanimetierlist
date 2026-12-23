@@ -109,7 +109,7 @@ export default function QueuePicker({ list, watchlist, queue, pace, onChange, on
   }, [shows]);
   const matching = useMemo(() => filterPlanned(shows, { ...filters, text: query }), [shows, filters, query]);
   const sorted = useMemo(() => sortPlanned(matching, sort), [matching, sort]);
-  const free = useMemo(() => sortPlanned(matching.filter((s) => !place.has(s.id) && !s.warn), 'best'), [matching, place]);
+  const free = useMemo(() => sortPlanned(matching.filter((s) => !place.has(s.id) && s.suggest), 'best'), [matching, place]);
   const fresh = free.filter((s) => !passed.includes(s.id));
   const pick = query.trim() ? null : fresh[0] ?? free[0];
   const full = queue.length >= MAX_QUEUE;

@@ -1,6 +1,6 @@
 // What to put in Up next: how well each Plan to Watch show fits the person, why, and whether something comes before it.
 import { bingeOf, formatBinge } from './binge.js';
-import { leadsOn } from './chapter.js';
+import { EXTRA_FORMATS, SERIES_FORMATS, leadsOn } from './chapter.js';
 import { affinity } from './recommend.js';
 
 const HOUR = 60;
@@ -34,34 +34,84 @@ export function genreTaste(list) {
   return new Map([...sums].map(([g, { sum, n }]) => [g, sum / (n + 4)]));
 }
 
+/** The links with every sequel also written as a prequel on the other side; now and then a source has only one of the two. */
+export function mutual(records) {
+  const out = new Map(records);
+  for (const [id, rec] of records) for (const [type, other] of rec.e) {
+    const to = type === 'SEQUEL' && out.get(other);
+    if (to && !to.e.some(([t, x]) => t === 'PREQUEL' && x === id)) out.set(other, { ...to, e: [...to.e, ['PREQUEL', id, rec.f]] });
+  }
+  return out;
+}
+
 /**
- * Where a planned show stands in its story, from `records` (Map of id -> { e: [[relation, id, format]] }):
- * { continues: item } its earlier part is finished; { unfinished: item } it is on the list but not finished;
- * { before: [ids] } earlier parts that are in Plan to Watch themselves, first one first; { unseen: true } it is nowhere. null: a beginning.
+ * Where a planned show stands in its story, from `records` (Map of id -> { f, e: [[relation, id, format]], long, recap, year }):
+ * { continues: item } everything right before it is finished; { unfinished: item } a part before it is on the list but
+ * not finished; { before: [ids] } earlier parts that are in Plan to Watch themselves, first one first; { unseen: true }
+ * an earlier part, or the series an extra belongs to, is nowhere; { recap: true } it only tells a season again.
+ * null: a beginning.
  */
 export function storyOf(id, records, items, watchlist) {
-  const earlier = (x) => (records?.get(x)?.e ?? []).filter(([type, other, format]) => type === 'PREQUEL' && leadsOn(records, other, format)).map(([, other]) => other);
-  const direct = earlier(id);
-  if (!direct.length) return null;
-  const own = direct.map((x) => items[x]).filter(Boolean);
-  const done = own.find((i) => i.status === 'completed');
-  if (done) return { continues: done };
-  if (own.length) return { unfinished: own[0] };
-  const before = [];
-  const seen = new Set([id]);
-  let level = direct.filter((x) => watchlist[x]);
-  while (level.length) {
-    const next = [];
-    for (const x of level) if (!seen.has(x)) { seen.add(x); before.unshift(x); next.push(...earlier(x).filter((y) => watchlist[y])); }
-    level = next;
+  if (records?.get(id)?.recap) return { recap: true };
+  // Made after `x`: it told later what came before, so nobody has to wait for it (JJK 0, Fate/Zero). Without a year the
+  // MyAnimeList number tells: shows get them in the order they are added there.
+  const madeLater = (y, x) => {
+    const [a, b] = [records.get(y)?.year, records.get(x)?.year];
+    return a && b ? a > b : Number(y) > Number(x);
+  };
+  const parentsOf = (x) => (records.get(x)?.e ?? []).filter(([type, , f]) => type === 'PARENT' && (!f || SERIES_FORMATS.has(f))).map(([, other]) => other);
+  // Whether it has to be seen first. A recap or a short extra does not; one that is not known counts as a chapter.
+  const needed = (x, format) => {
+    const rec = records.get(x);
+    return !rec?.f || (leadsOn(records, x, format) && !(EXTRA_FORMATS.has(rec.f) && rec.long === false));
+  };
+  // The chapters right before a show; what is not needed is skipped, on to what comes before it or what it belongs to.
+  const before = (x, root, skipped) => (records?.get(x)?.e ?? [])
+    .filter(([type, other]) => type === 'PREQUEL' && !skipped.has(other) && !madeLater(other, root))
+    .flatMap(([, other, format]) => {
+      if (needed(other, format)) return [other];
+      const on = before(other, root, skipped.add(other));
+      return on.length ? on : parentsOf(other).filter((p) => !skipped.has(p) && !madeLater(p, root));
+    });
+  const earlier = (x) => before(x, x, new Set([x]));
+  const finished = (x) => (items[x]?.status === 'completed' ? items[x] : null);
+  // Mugen Train the film or the season made from it: either one will do.
+  const seenAs = (x) => finished(x) ?? (records?.get(x)?.e ?? []).filter(([type]) => type === 'ALTERNATIVE').map(([, other]) => finished(other)).find(Boolean) ?? null;
+  const comesAfter = (x, y) => { // y is somewhere before x
+    const seen = new Set([x]);
+    for (let level = [x]; level.length;) {
+      level = [...new Set(level.flatMap((z) => earlier(z)))].filter((z) => !seen.has(z) && seen.add(z));
+      if (level.includes(y)) return true;
+    }
+    return false;
+  };
+  const inPlan = (ids) => {
+    const first = [];
+    const seen = new Set([id]);
+    for (let level = ids.filter((x) => watchlist[x]); level.length;) {
+      const next = [];
+      for (const x of level) if (!seen.has(x)) { seen.add(x); first.unshift(x); next.push(...earlier(x).filter((y) => watchlist[y])); }
+      level = next;
+    }
+    return first.length ? { before: first } : { unseen: true };
+  };
+  const direct = [...new Set(earlier(id))];
+  if (!direct.length) {
+    // A film, special or OVA of a series: that series comes first, though it need not be finished.
+    const rec = records?.get(id);
+    const parents = rec && !SERIES_FORMATS.has(rec.f) ? parentsOf(id) : [];
+    return !parents.length || parents.some((x) => finished(x) || items[x]?.status === 'watching') ? null : inPlan(parents);
   }
-  return before.length ? { before } : { unseen: true };
+  const missing = direct.filter((x) => !seenAs(x) && !direct.some((y) => y !== x && seenAs(y) && comesAfter(y, x)));
+  if (!missing.length) return { continues: direct.map(seenAs).find(Boolean) };
+  const own = missing.find((x) => items[x]);
+  return own ? { unfinished: items[own] } : inPlan(missing);
 }
 
 const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
 /** A planned show with everything the picker needs: length, score, how well it fits and the strongest reason. */
-export function planned(show, { card, taste, story, watchlist, tierOf }) {
+export function planned(show, { card, taste, story, sure = true, watchlist, tierOf }) {
   const s = { ...card, ...show, genres: card?.genres ?? [], community: card?.anilistScore || null };
   s.format = show.format ?? card?.format;
   s.year = show.year ?? card?.year;
@@ -73,13 +123,16 @@ export function planned(show, { card, taste, story, watchlist, tierOf }) {
   const favourites = likes.filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([g]) => g);
   const rating = s.community ? clamp((s.community - 70) / 20, -1, 1) : -0.2;
   const loved = story?.continues ? affinity(story.continues, ...tierOf(story.continues.id)) ?? 0 : 0;
-  s.fit = clamp(fit * 5, -1.2, 1.2) + rating + (story?.continues ? 0.5 + loved : story ? -1.5 : 0) - (s.unreleased ? 10 : 0);
+  s.fit = clamp(fit * 5, -1.2, 1.2) + rating + (story?.continues ? 0.5 + loved : story ? -5 : 0) - (s.unreleased ? 10 : 0);
   // Something to know before starting comes first, then the best reason to start.
   s.warn = s.unreleased || (!!story && !story.continues);
+  // Only a show that is certain to need nothing before it is suggested; `sure`: its links are known.
+  s.suggest = sure && !s.warn;
   s.why = s.unreleased ? 'Not out yet'
     : story?.before ? `Comes after ${watchlist[story.before.at(-1)].title}`
       : story?.unfinished ? `You have not finished ${story.unfinished.title}`
-        : story?.unseen ? 'An earlier part is not on your list'
+        : story?.unseen ? 'You have not seen what comes before'
+          : story?.recap ? 'Retells an earlier season'
           : story?.continues && loved > -0.1 ? `Continues ${story.continues.title}${story.continues.score ? `, which you gave ${story.continues.score}` : ''}`
             : favourites.length && fit > 0 ? `You like ${listed(favourites)}`
               : s.community >= 80 ? 'Loved on AniList'

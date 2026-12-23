@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newList } from '../shared/schema.js';
 import { moveTo, putBefore } from '../src/lib/queue.js';
-import { filterPlanned, genreTaste, lasting, lengthOf, paceOf, planned, sortPlanned, storyOf } from '../src/lib/upnext.js';
+import { filterPlanned, genreTaste, lasting, lengthOf, mutual, paceOf, planned, sortPlanned, storyOf } from '../src/lib/upnext.js';
 
 const list = (items) => { const l = newList('L'); for (const i of items) { l.items[i.id] = i; l.pool.push(i.id); } return l; };
 const done = (id, score, genres) => ({ id, title: `Show ${id}`, status: 'completed', score, genres });
@@ -28,8 +28,65 @@ describe('place in the story', () => {
     expect(storyOf('3', records, {}, { 3: {} })).toEqual({ unseen: true });
     expect(storyOf('2', null, {}, {})).toBeNull(); // links not known yet
   });
+  it('asks for every part right before it', () => {
+    const r = new Map([
+      ['5', { f: 'TV', e: [['PREQUEL', '1', 'TV'], ['PREQUEL', '4', 'MOVIE']] }], // Made in Abyss: season 1, then a film, then season 2
+      ['4', { f: 'MOVIE', e: [['PREQUEL', '1', 'TV'], ['ALTERNATIVE', '6', 'TV']] }],
+      ['1', { f: 'TV', e: [] }],
+    ]);
+    const seen = (...ids) => Object.fromEntries(ids.map((id) => [id, done(id, 9)]));
+    expect(storyOf('5', r, seen('1'), {})).toEqual({ unseen: true }); // the film is missing
+    expect(storyOf('5', r, seen('1'), { 4: {} })).toEqual({ before: ['4'] });
+    expect(storyOf('5', r, seen('4'), {}).continues.id).toBe('4'); // season 1 comes before the film they finished
+    expect(storyOf('5', r, seen('1', '6'), {}).continues.id).toBe('1'); // the film as a season
+  });
+  it('goes on through a recap or a short extra, and never takes a recap for a beginning', () => {
+    const r = new Map([
+      ['3', { f: 'TV', e: [['PREQUEL', '2', 'MOVIE']] }],
+      ['2', { f: 'MOVIE', e: [['PREQUEL', '1', 'TV']], recap: true }],
+      ['8', { f: 'TV', e: [['PREQUEL', '7', 'OVA']] }],
+      ['7', { f: 'OVA', e: [['PREQUEL', '1', 'TV']], long: false }],
+    ]);
+    for (const id of ['3', '8']) {
+      expect(storyOf(id, r, {}, {})).toEqual({ unseen: true });
+      expect(storyOf(id, r, { 1: done('1', 8) }, {}).continues.id).toBe('1');
+    }
+    expect(storyOf('2', r, { 1: done('1', 8) }, {})).toEqual({ recap: true });
+  });
+  it('wants the series before its films and extras, even when it is still being watched', () => {
+    const r = new Map([['9', { f: 'MOVIE', e: [['PARENT', '1', 'TV']] }], ['10', { f: 'TV', e: [['PARENT', '1', 'TV']] }]]);
+    expect(storyOf('9', r, {}, {})).toEqual({ unseen: true });
+    expect(storyOf('9', r, {}, { 1: {} })).toEqual({ before: ['1'] });
+    expect(storyOf('9', r, { 1: { ...done('1', 0), status: 'watching' } }, {})).toBeNull();
+    expect(storyOf('10', r, {}, {})).toBeNull(); // a series of its own
+  });
+  it('does not wait for a prequel made later, or for a short bonus episode', () => {
+    const r = new Map([
+      ['1', { f: 'TV', year: 2020, e: [['PREQUEL', '0', 'MOVIE'], ['SEQUEL', '2', 'TV']] }], // JJK and JJK 0
+      ['0', { f: 'MOVIE', year: 2021, long: true, e: [['SEQUEL', '1', 'TV'], ['PARENT', '1', 'TV']] }],
+      ['2', { f: 'TV', year: 2023, e: [['PREQUEL', '1', 'TV'], ['PREQUEL', '5', 'OVA']] }],
+      ['5', { f: 'OVA', year: 2022, long: false, e: [['PREQUEL', '1', 'TV'], ['SEQUEL', '2', 'TV']] }],
+      ['4', { f: 'TV', year: 2024, e: [['PREQUEL', '6', 'OVA']] }], // only an OVA before it, which hangs off the first season
+      ['6', { f: 'OVA', year: 2022, long: false, e: [['PARENT', '1', 'TV']] }],
+      ['7', { f: 'TV', year: 2024, e: [['PREQUEL', '3', 'SPECIAL']] }],
+    ]);
+    expect(storyOf('1', r, {}, { 0: {} })).toBeNull();
+    expect(storyOf('0', r, {}, { 1: {} })).toEqual({ before: ['1'] });
+    for (const id of ['2', '4']) {
+      expect(storyOf(id, r, {}, {})).toEqual({ unseen: true });
+      expect(storyOf(id, r, { 1: done('1', 8) }, {}).continues.id).toBe('1');
+    }
+    expect(storyOf('7', r, {}, {})).toEqual({ unseen: true }); // nothing known about what comes before: not a beginning
+    r.set('7', { f: 'TV', year: 2016, e: [['PREQUEL', '99', 'OVA']] }); // Re:Zero and an OVA without a year, added much later
+    expect(storyOf('7', r, {}, {})).toBeNull();
+  });
+  it('reads a sequel link from either side', () => {
+    const r = mutual(new Map([['1', { f: 'TV', e: [['SEQUEL', '2', 'TV']] }], ['2', { f: 'TV', e: [] }]]));
+    expect(storyOf('2', r, {}, { 1: {}, 2: {} })).toEqual({ before: ['1'] });
+    expect(storyOf('1', r, {}, { 1: {}, 2: {} })).toBeNull();
+  });
   it('survives a loop in the links', () => {
-    const loop = new Map([['1', pre('2')], ['2', pre('1')]]);
+    const loop = new Map([['1', { ...pre('2'), year: 2020 }], ['2', { ...pre('1'), year: 2020 }]]);
     expect(storyOf('1', loop, {}, { 1: {}, 2: {} })).toEqual({ before: ['2'] });
   });
 });
@@ -46,6 +103,13 @@ describe('planned shows', () => {
     expect(make('2', { genres: ['Drama'] }, { story: { before: ['1'] } })).toMatchObject({ why: 'Comes after Plan 1', warn: true });
     expect(make('2', { airing: 'NOT_YET_RELEASED', genres: ['Drama'] })).toMatchObject({ why: 'Not out yet', warn: true });
     expect(planned({ id: '3', title: 'No card' }, { card: undefined, taste: new Map(), story: null, watchlist: {}, tierOf: () => [-1, 5] })).toMatchObject({ genres: [], binge: null, why: '' });
+  });
+  it('suggests only what needs nothing before it, and only once that is known', () => {
+    expect(make('2').suggest).toBe(true);
+    expect(make('2', {}, { sure: false }).suggest).toBe(false);
+    expect(make('2', {}, { story: { continues: done('8', 9) } }).suggest).toBe(true);
+    for (const story of [{ before: ['1'] }, { unseen: true }, { recap: true }, { unfinished: done('8', 9) }]) expect(make('2', { anilistScore: 99 }, { story }).suggest).toBe(false);
+    expect(make('2', { airing: 'NOT_YET_RELEASED' }).suggest).toBe(false);
   });
   it('sorts: best fit, length (unknown last), score, title', () => {
     const a = make('1', { genres: ['Action'], anilistScore: 60, episodes: 12, duration: 24 });

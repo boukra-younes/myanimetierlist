@@ -45,8 +45,8 @@ describe('specials that are main story', () => {
     const list = newList('L');
     list.items['48583'] = { id: '48583', title: 'Final Season', status: 'completed' };
     expect(unseenSequels(list, records)).toEqual([{ from: '48583', to: '51535' }]);
-    const next = new Map([...records, ['7', { f: 'TV', e: [['PREQUEL', '51535', 'SPECIAL']] }]]);
-    expect(storyOf('7', next, {}, { 51535: {} })).toEqual({ before: ['51535'] });
+    const next = new Map([...records, ['60007', { f: 'TV', e: [['PREQUEL', '51535', 'SPECIAL']] }]]);
+    expect(storyOf('60007', next, {}, { 51535: {} })).toEqual({ before: ['51535'] });
   });
 });
 

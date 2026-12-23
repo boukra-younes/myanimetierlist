@@ -87,8 +87,9 @@ function Row({ show, whole, at, last, act }) {
 
 /** With nothing lined up: a few good ones to begin with. */
 function Ideas({ list, watchlist, onAdd, onDetails }) {
-  const { shows, loading } = usePlanned(list, watchlist, true);
-  const ideas = useMemo(() => sortPlanned(shows.filter((s) => !s.warn), 'best').slice(0, 8), [shows]);
+  const { shows, loading: reading, settled } = usePlanned(list, watchlist, true);
+  const loading = reading || !settled;
+  const ideas = useMemo(() => sortPlanned(shows.filter((s) => s.suggest), 'best').slice(0, 8), [shows]);
   const stories = useStories(loading ? [] : ideas.map((s) => s.id));
   if (loading || !ideas.length) return null;
   return (
