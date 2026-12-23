@@ -36,23 +36,86 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/anime?cards=**', (r) => r.fulfill({ json: { c: cards(new URL(r.request().url()).searchParams.get('cards').split(',')), missing: [] } }));
 });
 
-test('profile: level, watch time, taste, watching now, achievements, records and activity', async ({ page }) => {
+test('profile: level, numbers, anime type, achievements and loose ends', async ({ page }) => {
   await seed(page, world());
-  await page.addInitScript(() => localStorage.setItem('atl:blind-best', '85'));
   await page.goto('/');
   await openProfile(page);
   await expect(page.getByText(/more shows to Veteran/)).toBeVisible(); // 60 shows on the list: 40 to go
-  await expect(page.locator('.tiles li', { hasText: 'Watch time' }).locator('strong')).toHaveText(/\d+d \d+h|\d+h \d+m/);
-  await expect(page.getByRole('heading', { name: 'Watching now' })).toBeVisible();
-  await expect(page.locator('.strip li').first()).toBeVisible();
-  await expect(page.locator('.facts li').first()).toBeVisible();
-  await expect(page.getByRole('region', { name: /Achievements/ })).toContainText('Closest to earning');
-  await expect(page.getByRole('region', { name: /Achievements/ })).toContainText('Hundred club');
+  await expect(page.getByRole('list', { name: 'In numbers' })).toContainText(/60Shows(\d+d \d+h|\d+h \d+m)Watched/);
+  const type = page.getByRole('region', { name: /Your anime type/ });
+  await expect(type).toContainText(/The \w+/);
+  await expect(type.getByRole('list', { name: 'Why' }).getByRole('listitem').first()).toBeVisible();
+  await expect(type.getByRole('img', { name: /Your habits: .*Nostalgia \d+ of 100/ })).toBeVisible();
+  const [file] = await Promise.all([page.waitForEvent('download'), type.getByRole('button', { name: 'Save as picture' }).click()]);
+  expect(file.suggestedFilename()).toBe('my-anime-type.png');
+  const achievements = page.getByRole('region', { name: /Achievements/ });
+  await expect(achievements).toContainText('Closest to earning');
+  const few = await achievements.getByRole('progressbar').count();
+  await achievements.getByRole('button', { name: /^Show all/ }).click();
+  expect(await achievements.getByRole('progressbar').count()).toBeGreaterThan(few);
+  await expect(achievements).toContainText('Hundred club');
+  // What lives on another page is not here as well.
+  for (const gone of ['Recent activity', 'Watching now', 'Your data', 'Play records']) await expect(page.getByRole('heading', { name: gone })).toHaveCount(0);
+  await page.getByRole('region', { name: 'Loose ends' }).getByRole('button', { name: /unranked/ }).click();
+  await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+});
+
+test('profile: the top five is chosen in order, kept, and can follow the tiers again', async ({ page }) => {
+  await seed(page, world());
+  await page.goto('/');
+  await openProfile(page);
+  const top = page.getByRole('list', { name: 'Your top five' });
+  await expect(top.getByRole('listitem')).toHaveCount(5); // the best of the tiers until something is chosen
+  await page.getByRole('button', { name: 'Choose your own' }).click();
+  const pick = page.getByRole('dialog', { name: 'Your top five' });
+  for (const title of ['Show 8', 'Show 2']) {
+    await pick.getByRole('searchbox').fill(title);
+    await pick.getByRole('button', { name: title, exact: true }).click();
+  }
+  await pick.getByRole('button', { name: 'Save', exact: true }).click();
+  const names = () => top.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  expect(await names()).toEqual(['Details of Show 8', 'Details of Show 2']);
+  await page.reload();
+  await expect(top.getByRole('listitem')).toHaveCount(2);
+  expect(await names()).toEqual(['Details of Show 8', 'Details of Show 2']);
+  await page.getByRole('button', { name: 'Change them' }).click();
+  await pick.getByRole('button', { name: 'Use my best automatically' }).click();
+  await expect(top.getByRole('listitem')).toHaveCount(5);
+});
+
+test('moved from the profile: taste and activity in Statistics, records in Play, your data in Settings', async ({ page }) => {
+  await seed(page, world());
+  await page.addInitScript(() => localStorage.setItem('atl:blind-best', '85'));
+  await page.goto('/');
+  await nav(page, 'Play');
+  await expect(page.getByRole('region', { name: 'Your records' })).toContainText('85%');
+  await nav(page, 'Statistics');
+  const tabs = page.getByRole('group', { name: 'Section' });
+  await tabs.getByRole('button', { name: 'Activity' }).click();
   await expect(page.getByRole('region', { name: 'Recent activity' }).locator('.feed li').first()).toBeVisible();
   await expect(page.getByRole('img', { name: 'Activity per day over the last year' })).toBeVisible();
-  // A taste fact opens the shows behind it.
-  await page.locator('.facts li button').first().click();
+  await tabs.getByRole('button', { name: 'Taste' }).click();
+  await page.locator('.facts li button').first().click(); // a taste fact opens the shows behind it
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
+  await nav(page, 'Editor');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByRole('heading', { name: 'Your data' })).toBeVisible();
+  await expect(settings.getByText('Import JSON')).toBeVisible();
+});
+
+test('tier list: its numbers open under the toolbar, and a tier opens its shows', async ({ page }) => {
+  await seed(page, world());
+  await page.goto('/');
+  await page.getByTitle('Numbers of this tier list').click();
+  const numbers = page.getByRole('region', { name: 'Tier list numbers' });
+  await expect(numbers.getByRole('list', { name: 'Shows per tier' })).toBeVisible();
+  await expect(numbers).toContainText(/Mean score \d/);
+  await page.getByTitle('Numbers of this tier list').click();
+  await expect(numbers).toHaveCount(0);
+  await page.getByTitle('Numbers of this tier list').click();
+  await numbers.getByRole('list', { name: 'Shows per tier' }).getByRole('button').first().click();
+  await expect(page.getByText(/\d+ of \d+ anime match/)).toBeVisible();
 });
 
 test('profile: goals are set, shown with a pace, and kept', async ({ page }) => {
@@ -60,6 +123,7 @@ test('profile: goals are set, shown with a pace, and kept', async ({ page }) => 
   await page.goto('/');
   await openProfile(page);
   const goals = page.getByRole('region', { name: /Goals for/ });
+  await goals.getByText(/Set goals for/).click();
   await goals.getByRole('spinbutton', { name: 'Shows to rank' }).fill('200');
   await goals.getByRole('spinbutton', { name: 'Episodes to watch' }).fill('500');
   await goals.getByRole('button', { name: 'Save goals' }).click();
@@ -82,8 +146,8 @@ test('profile: works without the card database and with an empty list', async ({
   await seed(page, world());
   await page.goto('/');
   await openProfile(page);
-  await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible();
-  await expect(page.locator('.tiles li', { hasText: 'Shows' }).first()).toContainText('60');
+  await expect(page.getByRole('list', { name: 'In numbers' })).toContainText('60Shows');
+  await expect(page.getByRole('list', { name: 'Your top five' }).getByRole('listitem')).toHaveCount(5);
 });
 
 test('profile: an empty account shows what to do first', async ({ page }) => {
@@ -91,7 +155,7 @@ test('profile: an empty account shows what to do first', async ({ page }) => {
   await page.goto('/');
   await openProfile(page);
   await expect(page.getByText('Your list is empty')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'At a glance' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your anime type' })).toHaveCount(0);
 });
 
 for (const width of [320, 390, 768, 1280]) {

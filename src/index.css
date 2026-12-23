@@ -242,11 +242,11 @@ i.st-completed, i.st-watching, i.st-on_hold, i.st-dropped, i.st-plan_to_watch { 
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { opacity: 0; transform: scale(.5); } }
 main:is([data-view='stats'], [data-view='profile'], [data-view='foryou'], [data-view='seasonal'], [data-view='discover'], [data-view='play']) > :not([role='alert']) { animation: page-in 260ms var(--ease) both; }
-.ss .stat-grid > *, .ss .tiles > li, .profile .tiles > li, .profile .p-section > .panel, .profile .goal-list > li, .profile .facts > li { animation: page-in 320ms var(--ease) both; }
-.ss .stat-grid > :nth-child(2), .ss .tiles > li:nth-child(2), .profile .tiles > li:nth-child(2) { animation-delay: 40ms; }
-.ss .stat-grid > :nth-child(3), .ss .tiles > li:nth-child(3), .profile .tiles > li:nth-child(3) { animation-delay: 80ms; }
-.ss .stat-grid > :nth-child(4), .ss .tiles > li:nth-child(4), .profile .tiles > li:nth-child(4) { animation-delay: 120ms; }
-.ss .stat-grid > :nth-child(n+5), .ss .tiles > li:nth-child(n+5), .profile .tiles > li:nth-child(n+5) { animation-delay: 160ms; }
+.ss .stat-grid > *, .ss .tiles > li, .profile .p-section > .panel, .profile .goal-list > li, .facts > li { animation: page-in 320ms var(--ease) both; }
+.ss .stat-grid > :nth-child(2), .ss .tiles > li:nth-child(2) { animation-delay: 40ms; }
+.ss .stat-grid > :nth-child(3), .ss .tiles > li:nth-child(3) { animation-delay: 80ms; }
+.ss .stat-grid > :nth-child(4), .ss .tiles > li:nth-child(4) { animation-delay: 120ms; }
+.ss .stat-grid > :nth-child(n+5), .ss .tiles > li:nth-child(n+5) { animation-delay: 160ms; }
 .ss .bar-track i, .profile .bar-track i { transform-origin: left; animation: grow-x 600ms var(--ease) both; }
 .ss-heat { animation: page-in 500ms var(--ease) both; }
 .ss-stack i { transform-origin: left; animation: grow-x 600ms var(--ease) both; }

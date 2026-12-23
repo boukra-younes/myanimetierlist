@@ -9,6 +9,7 @@ import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
 import { useInstall } from '../lib/install.js';
 import Logins from './Logins.jsx';
+import YourData from './YourData.jsx';
 import TabRow from './TabRow.jsx';
 import { usePhone } from '../lib/usePhone.js';
 import { alertsAvailable, scheduleEpisodeAlerts } from '../lib/native.js';
@@ -126,6 +127,7 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
         </div>
         <p className="muted">Each of these can be undone. Alternative versions are remakes of the same show that you can count as one item.</p>
       </section>
+      <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
       <Templates list={list} templates={ws.templates} dispatch={dispatch} act={act} />
       <RandomPick key={list.id} list={list} onJump={(id) => { onClose(); onJump(id); }} />
       <Recent list={list} onOpen={(id) => { onClose(); onOpen(id); }} />

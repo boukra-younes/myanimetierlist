@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { STATUS_LABELS } from '../../shared/schema.js';
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter as RScatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, ResponsiveContainer, Scatter as RScatter, ScatterChart, Tooltip, XAxis, YAxis } from 'recharts';
 
 const LEVEL_FILL = ['fill-raised', 'fill-[color-mix(in_srgb,var(--accent)_28%,var(--raised))]', 'fill-[color-mix(in_srgb,var(--accent)_52%,var(--raised))]', 'fill-[color-mix(in_srgb,var(--accent)_76%,var(--raised))]', 'fill-accent'];
 const LEVEL_BG = ['bg-raised', 'bg-[color-mix(in_srgb,var(--accent)_28%,var(--raised))]', 'bg-[color-mix(in_srgb,var(--accent)_52%,var(--raised))]', 'bg-[color-mix(in_srgb,var(--accent)_76%,var(--raised))]', 'bg-accent'];
@@ -43,6 +43,25 @@ export function FoldedBars({ rows, shown = 10, ...rest }) {
 const STATUS_COLOR = (key) => `var(--st-${key})`;
 const AXIS = { fontSize: 11, fill: 'var(--muted)' };
 const TIP = { contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, color: 'var(--text)', fontSize: 13 }, itemStyle: { color: 'var(--text)' }, labelStyle: { color: 'var(--muted)' }, cursor: { fill: 'color-mix(in srgb, var(--accent) 12%, transparent)' } };
+
+/** A web of values from 0 to 100; the dashed line is where most people are. `rows`: { key, label, value, usual } */
+export function Web({ rows, label }) {
+  return (
+    <div className="w-full h-[270px]" role="img" aria-label={`${label}: ${rows.map((r) => `${r.label} ${r.value} of 100`).join(', ')}`}>
+      <ResponsiveContainer>
+        {/* The names need their room on the smallest phones. */}
+        <RadarChart data={rows} outerRadius={window.innerWidth < 370 ? '46%' : '72%'}>
+          <PolarGrid stroke="var(--line)" />
+          <PolarAngleAxis dataKey="label" tick={{ fontSize: window.innerWidth < 370 ? 11 : 12, fontWeight: 600, fill: 'var(--text)' }} />
+          <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
+          <Radar name="Usual" dataKey="usual" stroke="var(--muted)" strokeDasharray="4 4" fill="none" isAnimationActive={false} />
+          <Radar name="You" dataKey="value" stroke="var(--accent)" strokeWidth={2.5} fill="var(--accent)" fillOpacity={0.28} dot={{ r: 3, fill: 'var(--accent)' }} isAnimationActive={false} />
+          <Tooltip {...TIP} />
+        </RadarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
 
 export function Donut({ statuses, total, drill }) {
   const present = statuses.filter((s) => s.count);

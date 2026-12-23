@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { PAGE_TITLE } from '../lib/ui.js';
+import { currentStreak } from '../lib/games.js';
+import { gameRecords } from '../lib/profile.js';
 import { pref } from '../lib/storage.js';
 import Icon from './Icon.jsx';
 import Tournament from './Tournament.jsx';
@@ -17,6 +19,26 @@ const GAMES = [
   { key: 'episodes', name: 'Episode duel', icon: 'film', about: 'Which of two episodes you watched did IMDb rate higher?', Game: load('EpisodeDuel') },
   { key: 'wrapped', name: 'Anime Wrapped', icon: 'star', about: 'Your year so far, or any month, ready to share.', Game: Wrapped },
 ];
+
+/** The best results of the games so far. */
+function Records() {
+  const r = gameRecords((k) => pref.get(k));
+  let streak = 0;
+  try { streak = currentStreak(JSON.parse(pref.get('daily'))); } catch { /* never played */ }
+  const rows = [
+    ['Tournaments won', r.champions], ['Daily pick streak', streak, 'going now'], ['Best daily streak', r.daily, r.daily === 1 ? 'day' : 'days'], ['Blind ranking', r.blind && `${r.blind}%`, 'match with your tiers'],
+    ['Higher or lower', r.higherLower, 'best streak'], ['Episode duel', r.episodes, 'best score'], ['Guess the anime', r.guess, 'best points'],
+  ].filter(([, value]) => value);
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Your records">
+      <h2>Your records</h2>
+      <ul className="tiles max-[600px]:grid-cols-2">
+        {rows.map(([label, value, note]) => <li key={label} className="panel"><span className="muted">{label}</span><strong>{value}</strong>{note && <small className="muted">{note}</small>}</li>)}
+      </ul>
+    </section>
+  );
+}
 
 export default function Play({ list, act, notify }) {
   const [mode, setMode] = useState(() => (GAMES.some((g) => g.key === pref.get('play-game')) ? pref.get('play-game') : null));
@@ -38,6 +60,7 @@ export default function Play({ list, act, notify }) {
             </li>
           ))}
         </ul>
+        <Records />
       </>
     );
   }

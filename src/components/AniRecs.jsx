@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { STRIP } from '../lib/ui.js';
+import { REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_WHY } from '../lib/ui.js';
+import { words } from '../lib/words.js';
 import { getSeedLinks } from '../lib/anilist.js';
 import { Cover } from './AnimeCard.jsx';
 
 /** What AniList users recommend most across your favourite shows, leaving out what you already have. */
-export function pickRecommendations(links, have, take = 12) {
+export function pickRecommendations(links, have, take = 24) {
   const map = new Map();
   links.forEach(({ seed, liked }) => {
     liked.forEach((show, rank) => {
@@ -18,7 +19,7 @@ export function pickRecommendations(links, have, take = 12) {
   return [...map.values()].sort((a, b) => b.from.length - a.from.length || b.weight - a.weight).slice(0, take);
 }
 
-export default function AniRecs({ items, have, onDetails }) {
+export default function AniRecs({ items, have, actions, onDetails }) {
   const seeds = useMemo(() => items.filter((i) => i.status === 'completed' && i.score >= 8).sort((a, b) => b.score - a.score).slice(0, 15).map((i) => i.id), [items]);
   const [state, setState] = useState({ status: 'loading', rows: [] });
   const key = seeds.join(',');
@@ -36,12 +37,16 @@ export default function AniRecs({ items, have, onDetails }) {
   if (state.status === 'error') return <p className="panel muted">AniList did not answer. Try again later.</p>;
   if (!state.rows.length) return <p className="panel muted">You already have everything AniList users recommend for your favourites.</p>;
   return (
-    <ul className={`${STRIP} grid-flow-row grid-cols-[repeat(auto-fill,minmax(112px,1fr))] overflow-visible`}>
+    <ul className={REC_GRID}>
       {state.rows.map(({ show, from }) => (
-        <li key={show.id}>
-          <button onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`} title={show.title}><Cover item={show} /></button>
-          <span className="text-[.85rem] font-semibold overflow-hidden [display:-webkit-box] [-webkit-line-clamp:2] [-webkit-box-orient:vertical]">{show.title}</span>
-          <small className="muted">Because you liked {from.slice(0, 2).join(' and ')}{from.length > 2 ? ` and ${from.length - 2} more` : ''}</small>
+        <li key={show.id} className={REC}>
+          <button className={REC_COVER} onClick={() => onDetails(show.id)} aria-label={`Details of ${show.title}`}><Cover item={show} /></button>
+          <div className={REC_BODY}>
+            <strong className={REC_TITLE} title={show.title}>{show.title}</strong>
+            <span className={REC_META}>{[show.year, words(show.format), show.anilistScore && `${show.anilistScore}%`].filter(Boolean).join(' · ')}</span>
+            <span className={REC_WHY} title={from.join('\n')}>Because you liked {from.slice(0, 2).join(' and ')}{from.length > 2 ? ` and ${from.length - 2} more` : ''}</span>
+            <div className={REC_ACTIONS}>{actions(show)}</div>
+          </div>
         </li>
       ))}
     </ul>

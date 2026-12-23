@@ -10,6 +10,7 @@ import { words } from '../lib/words.js';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Swipe from './Swipe.jsx';
+import AniRecs from './AniRecs.jsx';
 import Icon from './Icon.jsx';
 import Options from './Options.jsx';
 import TabRow from './TabRow.jsx';
@@ -41,7 +42,7 @@ const ORDER = {
 
 const SWIPING = 'flex flex-wrap items-center gap-x-3.5 gap-y-1 [&_h1]:m-0 [&>.row:first-child]:m-0 [&_.sw]:order-2 [&_.sw]:flex-[0_0_100%] [&_.sw]:min-w-0 max-[700px]:[&>.segmented]:mt-0';
 // Phones: how to discover on top, then the search, whichever way was chosen.
-const PHONE = 'max-tab:flex max-tab:flex-col max-tab:flex-nowrap max-tab:items-stretch max-tab:gap-2 max-tab:[&>*]:min-w-0 max-tab:[&>*]:my-0! max-tab:[&>.discover-modes]:-order-1 max-tab:[&>.discover-modes]:grid max-tab:[&>.discover-modes]:grid-cols-3 max-tab:[&>.discover-modes_button]:px-1 max-tab:[&>.discover-modes_button]:whitespace-nowrap max-[380px]:[&>.discover-modes_button]:text-[.78rem]';
+const PHONE = 'max-tab:flex max-tab:flex-col max-tab:flex-nowrap max-tab:items-stretch max-tab:gap-2 max-tab:[&>*]:min-w-0 max-tab:[&>*]:my-0! max-tab:[&>.discover-modes]:-order-1 max-tab:[&>.discover-modes]:grid max-tab:[&>.discover-modes]:grid-cols-4 max-tab:[&>.discover-modes_button]:px-1 max-tab:[&>.discover-modes_button]:whitespace-nowrap max-[380px]:[&>.discover-modes_button]:text-[.78rem]';
 const RANKING = 'ranking list-none m-0 p-0 grid gap-2.5 [&>li]:grid [&>li]:grid-cols-[auto_84px_minmax(0,1fr)_130px_150px] [&>li:not(:has(.place))]:grid-cols-[84px_minmax(0,1fr)_130px_150px] [&>li]:gap-3.5 [&>li]:items-center [&>li]:m-0 [&>li]:p-3 [&>li]:transition-[box-shadow,border-color] [&>li]:duration-160 [&>li:hover]:border-accent max-tab:[&>li]:relative max-tab:[&>li]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li:not(:has(.place))]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li]:gap-x-2.5 max-tab:[&>li]:gap-y-2';
 
 export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
@@ -63,6 +64,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const searching = query.length >= 1;
   const mode = searching ? 'search' : tab;
   const swiping = mode === 'swipe';
+  const recs = mode === 'recs';
   const source = mode === 'search' ? query : mode === 'rankings' ? `${ranking}|${from}` : `${genre}|${year}|${format}`;
 
   // Wait for a pause in typing before searching.
@@ -82,7 +84,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   }, [query]);
 
   async function fetchPage(offset) {
-    if (mode === 'swipe') return; // the deck loads its own shows
+    if (mode === 'swipe' || mode === 'recs') return; // these load their own shows
     const turn = offset ? current.current : ++current.current;
     const wanted = () => turn === current.current;
     const show = (change) => { if (wanted()) setResult(change); };
@@ -186,7 +188,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     <div className={`discover [&_.row_h1]:ml-0 [&_.row_h1]:mr-auto [&_.row_h1]:my-0 [&>.segmented]:mt-2.5 ${swiping ? SWIPING : ''} ${PHONE}`}>
       <div className={`row ${PAGE_TITLE}`}>
         <h1>Discover</h1>
-        {!swiping && !phone && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
+        {!swiping && !recs && !phone && <button disabled={!shown.length} onClick={surprise}><Icon name="foryou" /> Surprise me</button>}
       </div>
       <input ref={searchRef} type="search" className={swiping ? 'order-1 max-tab:order-0 flex-[1_1_220px] max-tab:flex-none w-auto min-w-0 m-0 px-4 py-[7px] text-[length:inherit]' : 'w-full px-[18px] max-tab:px-4 py-3 max-tab:py-[7px] text-[1.05rem] max-tab:text-[1rem]'} value={text} onChange={(e) => set({ text: e.target.value })} placeholder={phone ? 'Search any anime…' : 'Search any anime… (/)'} aria-label="Search anime" maxLength={64} />
       {!swiping && !text && recent.length > 0 && (
@@ -199,7 +201,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       {!searching && (
         <>
           <span className="segmented discover-modes" role="group" aria-label="Discover by">
-            {[['swipe', <><Icon name="cards" /> Swipe</>], ['rankings', 'Rankings'], ['browse', 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
+            {[['swipe', <><Icon name="cards" /> Swipe</>], ['recs', phone ? 'Picks' : 'Recommended'], ['rankings', 'Rankings'], ['browse', phone ? 'Genres' : 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
           </span>
           {tab === 'rankings' ? (
             <TabRow label="Ranking" value={ranking} className="row">
@@ -208,7 +210,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
               ))}
             </TabRow>
           ) : null}
-          {tab === 'swipe' || (tab === 'rankings' && phone) ? null : tab === 'rankings' ? (
+          {tab === 'swipe' || tab === 'recs' || (tab === 'rankings' && phone) ? null : tab === 'rankings' ? (
             <div className="row">
               {startAt}
               <span className="muted">Keep scrolling to see every ranked show.</span>
@@ -225,7 +227,13 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       )}
 
       {swiping && <Swipe ws={ws} list={list} malIds={malIds} act={act} synced={!!onEdit} onAdd={onAdd} onLater={onLater} onDetails={onDetails} notify={notify} />}
-      {!swiping && (<>
+      {recs && (
+        <section aria-label="Recommended" className="mt-5">
+          <h2 className="mb-3 max-tab:text-[1.05rem]">Recommended by AniList users <span className="muted font-normal text-[.85rem]">from the shows you scored highest</span></h2>
+          <AniRecs items={Object.values(list.items)} have={new Set([...lists.flatMap((l) => Object.keys(l.items)), ...Object.keys(ws.watchlist), ...malIds])} actions={actions} onDetails={onDetails} />
+        </section>
+      )}
+      {!swiping && !recs && (<>
       {(!phone || sheet) && (
       <Options title="Sort and filter" done={`Show ${shown.length} shows`} onClose={() => setSheet(false)} className="tab:gap-2.5 tab:[&_.segmented]:ml-auto max-tab:[&_.segmented]:col-span-full max-tab:[&_.segmented]:grid max-tab:[&_.segmented]:grid-cols-2">
         {phone && mode === 'rankings' && startAt}

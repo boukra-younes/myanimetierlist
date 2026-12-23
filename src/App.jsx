@@ -49,6 +49,7 @@ import { useAiringOf } from './lib/ongoing.js';
 const WAIT = <p className="muted" role="status">Loading…</p>;
 const Details = lazyPage(() => import('./components/Details.jsx'));
 const Queue = lazyPage(() => import('./components/Queue.jsx'));
+const TierNumbers = lazyPage(() => import('./components/TierNumbers.jsx'));
 const Library = lazyPage(() => import('./components/Library.jsx'), WAIT);
 const Settings = lazyPage(() => import('./components/Settings.jsx'));
 const Related = lazyPage(() => import('./components/Related.jsx'));
@@ -136,6 +137,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [{ view, data: preset, key: step }, setView] = useRoute(VIEWS);
   useEffect(() => { document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view]);
   const phone = usePhone();
+  const [numbers, setNumbers] = useState(false); // the numbers of the tier list, under its toolbar
   const [tools, setTools] = useState(false); // the editor's tools, a sheet on phones
   const [full, setFull] = useState(false); // the tier list fills the screen
   useEffect(() => {
@@ -741,14 +743,14 @@ function Editor({ auth, onLogout, onSignIn }) {
         {first.unreadable && (
           <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
             <button onClick={() => download(`unreadable-${Date.now()}.json`, first.unreadable)}>Download it</button>{' '}
-            <button onClick={() => setView('profile')}>See backups</button>
+            <button onClick={() => setOptions(true)}>See backups</button>
           </p>
         )}
 
         {view === 'discover' ? (
           <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
         ) : view === 'profile' ? (
-          <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} dispatch={dispatch} notify={notify}
+          <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} notify={notify}
             onGo={(next) => setView(next)}
             onDrill={drill}
             onSync={user ? loadMal : undefined} />
@@ -778,8 +780,14 @@ function Editor({ auth, onLogout, onSignIn }) {
             <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:mt-0 max-tab:mb-2 max-tab:gap-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                <span className="text-muted text-[.85rem] m-0">{phone ? `${ranked} of ${total} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked} unranked`}</span>
-                <progress className="w-[90px] h-2 max-tab:hidden" value={ranked} max={total || 1} aria-label="Share of anime ranked" />
+                <button className="group inline-flex items-center gap-2.5 max-tab:gap-1.5 min-w-0 p-0 border-0 bg-transparent text-muted text-[.85rem] font-normal hover:text-fg" aria-expanded={numbers} aria-controls="tier-numbers" title="Numbers of this tier list" disabled={!total} onClick={() => setNumbers(!numbers)}>
+                <span>{phone ? `${ranked} of ${total} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked} unranked`}</span>
+                {/* How the shows are spread over the tiers. */}
+                <span className="flex w-[130px] max-tab:w-9 max-[370px]:hidden h-2 rounded-full overflow-hidden bg-raised" role="img" aria-label={`${Math.round((ranked / (total || 1)) * 100)}% ranked`}>
+                  {list.tiers.map((t) => <i key={t.id} style={{ width: `${(t.items.length / (total || 1)) * 100}%`, background: t.color }} />)}
+                </span>
+                <span className={`transition-transform ${numbers ? '-rotate-90' : 'rotate-90'}`}><Icon name="chevronRight" /></span>
+                </button>
                 {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
                 {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
                 {mal.error && <span className="text-danger text-[.85rem]" role="alert">{mal.error}</span>}
@@ -800,6 +808,7 @@ function Editor({ auth, onLogout, onSignIn }) {
                   </>
                 )}
               </div>
+              {numbers && total > 0 && <TierNumbers id="tier-numbers" list={list} onDetails={setDetails} onDrill={drill} onStats={() => setView('stats')} />}
             </div>
             <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
             {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}

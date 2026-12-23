@@ -14,6 +14,8 @@ import { usePhone } from '../lib/usePhone.js';
 import { Cover } from './AnimeCard.jsx';
 import { KEYS, SORTS, dated, episodeCounts, headline, rankRows } from '../lib/aniStats.js';
 import { loadCredits } from '../lib/credits.js';
+import { recentActivity, tasteFacts } from '../lib/profile.js';
+import { accountFetch } from '../lib/session.js';
 import { reviewYears, yearReview } from '../lib/yearReview.js';
 import { THEMES, makeYearImage } from '../lib/tierImage.js';
 import { pref } from '../lib/storage.js';
@@ -86,7 +88,84 @@ function Explorer({ items, drill }) {
   );
 }
 
-function Overview({ items, all, data, list, drill, onDetails, tiers }) {
+/** Plain facts about taste, each opening the shows behind it. */
+function TasteFacts({ items, crowd, drill }) {
+  const facts = useMemo(() => tasteFacts(items, crowd), [items, crowd]);
+  return facts.length > 0 ? (
+          <ul className="facts list-none my-3 p-0 grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-3 [&_li]:m-0 [&_li]:px-3.5 [&_li]:py-3 [&_li]:flex [&_li]:flex-col [&_li]:gap-0.5 [&_li>button]:flex [&_li>button]:flex-col [&_li>button]:gap-0.5 [&_li>button]:w-full [&_li>button]:p-0 [&_li>button]:border-0 [&_li>button]:bg-transparent [&_li>button]:text-left [&_strong]:text-[1.15rem] [&_strong]:font-['Bricolage_Grotesque',sans-serif] [&_small]:text-[.78rem]">
+            {facts.map((f) => (
+              <li key={f.key} className="panel">
+                {f.filter ? <button onClick={() => drill(f.filter)}><span className="muted">{f.label}</span><strong>{f.value}</strong><small className="muted">{f.detail}</small></button>
+                  : <><span className="muted">{f.label}</span><strong>{f.value}</strong><small className="muted">{f.detail}</small></>}
+              </li>
+            ))}
+          </ul>
+        ) : null;
+}
+
+/** What MyAnimeList itself counts, next to the numbers of this list. */
+function OnMal({ o, stats, shows }) {
+  const [mal, setMal] = useState(null);
+  useEffect(() => {
+    let live = true;
+    accountFetch('/api/me?profile=1').then(async (res) => {
+      const body = await res.json().catch(() => null);
+      if (live) setMal(res.ok && body?.name ? body : { error: body?.error ?? 'MyAnimeList details are unavailable' });
+    }, () => live && setMal({ error: 'You are offline' }));
+    return () => { live = false; };
+  }, []);
+  const s = mal?.statistics;
+  return (
+    <section className="panel stat wide" aria-label="On MyAnimeList">
+      <h2>On MyAnimeList</h2>
+      {!mal && <p role="status" className="muted">Loading your MyAnimeList details…</p>}
+      {mal?.error && <p className="muted">{mal.error}</p>}
+      {s && (
+        <>
+          <ul className="tiles max-[600px]:grid-cols-2">
+            <Tile label="Days watched" value={s.days} />
+            <Tile label="Episodes" value={s.episodes} note={s.episodes !== o.episodes ? `${o.episodes} counted here` : undefined} />
+            <Tile label="Mean score" value={s.meanScore || '—'} note={stats.average ? `${fixed(stats.average)} here` : undefined} />
+            <Tile label="Shows" value={s.items} note={`${shows} here`} />
+            <Tile label="Rewatched" value={s.rewatched} />
+          </ul>
+          <Bars label="Status on MyAnimeList" rows={Object.entries(STATUS_LABELS).map(([key, label]) => ({ key, label, value: s.statuses[key] ?? 0, text: s.statuses[key] ?? 0, color: `var(--st-${key})` }))} max={Math.max(1, ...Object.values(s.statuses).map((n) => n ?? 0))} />
+          {s.items !== shows && <p className="muted">MyAnimeList has {s.items} shows and this list has {shows}. Sync now on your profile brings them level.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+const ago = (t, now = Date.now()) => {
+  const days = Math.floor((now - t) / 86400000);
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 31) return `${days} days ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: days > 330 ? 'numeric' : undefined });
+};
+
+/** The latest things done on this list. */
+function Feed({ list, onDetails }) {
+  const feed = useMemo(() => recentActivity(list), [list]);
+  if (!feed.length) return null;
+  return (
+    <section aria-label="Recent activity">
+      <h2 className="text-[1.05rem] mt-[18px] mb-2">Recent activity</h2>
+          <ul className="feed panel list-none px-4 py-1.5 [&_li]:grid [&_li]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] [&_li]:gap-3 [&_li]:items-baseline [&_li]:py-[7px] [&_li]:border-b [&_li]:border-line [&_li]:m-0 [&_li]:text-[.9rem] [&_li:last-child]:border-b-0 [&_li>:first-child]:text-left [&_li>:first-child]:truncate [&_time]:text-[.8rem] [&_time]:whitespace-nowrap max-[600px]:[&_li]:grid-cols-[minmax(0,1fr)_auto] max-[600px]:[&_li>:nth-child(2)]:row-start-2 max-[600px]:[&_li>:nth-child(2)]:col-span-full max-[600px]:[&_li>:nth-child(2)]:text-[.8rem]">
+            {feed.map((e, n) => (
+              <li key={`${e.id}${e.t}${n}`}>
+                <button className="link" onClick={() => onDetails(e.id)}>{e.title}</button>
+                <span className="muted">{e.text}</span>
+                <time className="muted" dateTime={new Date(e.t).toISOString()}>{ago(e.t)}</time>
+              </li>
+            ))}
+          </ul>
+    </section>
+  );
+}
+
+function Overview({ items, all, data, list, drill, onDetails, tiers, mal }) {
   const ranks = rankings(items);
   const ranked = tiers.reduce((n, t) => n + t.count, 0);
   const years = useMemo(() => yearSeries(items), [items]);
@@ -129,6 +208,7 @@ function Overview({ items, all, data, list, drill, onDetails, tiers }) {
         <ShowList rows={ranks.worst.map((item) => ({ item }))} note={(r) => `${r.item.score}/10`} onDetails={onDetails} empty="Nothing scored yet." />
       </Panel>
       <Insights list={list} />
+      {mal}
     </div>
   );
 }
@@ -143,6 +223,8 @@ function Taste({ items, tiers, data, drill, onDetails, stats, crowd }) {
   const rate = (r) => `${Math.round(r.rate * 100)}% (${r.dropped} of ${r.started})`;
   const where = crowd.average === null || crowd.average === undefined ? '' : Math.abs(crowd.average) < 0.25 ? 'You score about like everyone else.' : crowd.average > 0 ? `You score ${fixed(crowd.average)} points higher than AniList on average.` : `You score ${fixed(-crowd.average)} points lower than AniList on average.`;
   return (
+    <>
+    <TasteFacts items={items} crowd={crowd} drill={drill} />
     <div className="stat-grid">
       <Panel title="How you score" about="Only shows you gave a score.">
         {stats.count ? (
@@ -181,6 +263,7 @@ function Taste({ items, tiers, data, drill, onDetails, stats, crowd }) {
         </Panel>
       ))}
     </div>
+    </>
   );
 }
 
@@ -233,12 +316,13 @@ function Activity({ list, items, onDetails }) {
   const d = useMemo(() => dated(items), [items]);
   const watched = d.withDates > 0 && <Dates d={d} onDetails={onDetails} />;
   if (!a.dated) {
-    return <>{watched}<p className="panel">No dated activity yet. It builds up as you rank shows, count episodes and add anime{a.bulkShows ? `; ${a.bulkShows} shows came in with an import and are not counted` : ''}.</p></>;
+    return <>{watched}<Feed list={list} onDetails={onDetails} /><p className="panel">No dated activity yet. It builds up as you rank shows, count episodes and add anime{a.bulkShows ? `; ${a.bulkShows} shows came in with an import and are not counted` : ''}.</p></>;
   }
   const latest = a.months.slice(-24);
   return (
     <>
       {watched}
+      <Feed list={list} onDetails={onDetails} />
       <h2 className="text-[1.05rem] mt-[18px] mb-2">In this app</h2>
       <ul className="tiles">
         <Tile label="Active days" value={a.activeDays} />
@@ -560,7 +644,7 @@ export default function Stats({ list, watchlist = [], planned = [], user, notify
 
           {tab === 'year' ? <YearReview items={all} list={list} user={user} notify={notify} onDetails={onDetails} />
             : !items.length && tab !== 'activity' ? <p className="panel">No shows with this status.</p>
-            : tab === 'overview' ? <Overview items={items} all={all} data={data} list={list} drill={drill} onDetails={onDetails} tiers={tiers} />
+            : tab === 'overview' ? <Overview items={items} all={all} data={data} list={list} drill={drill} onDetails={onDetails} tiers={tiers} mal={user?.mal && scope === 'all' && <OnMal o={o} stats={stats} shows={all.length} />} />
               : ranking ? <Ranking key={tab} rows={items} spec={ranking} credits={credits} drill={drill} onDetails={onDetails} />
               : tab === 'taste' ? <Taste items={items} tiers={tiers} data={data} drill={drill} onDetails={onDetails} stats={stats} crowd={crowd} />
                 : tab === 'time' ? <Time items={items} overviewData={o} queued={queued} drill={drill} onDetails={onDetails} stats={stats} />

@@ -1,4 +1,4 @@
-import { expect, media, seed, test, workspace } from './helpers.js';
+import { expect, media, nav, seed, test, workspace } from './helpers.js';
 
 const TOKEN = 'tok'.repeat(10);
 
@@ -111,9 +111,9 @@ test('details show the characters, their voice actors and the staff; the profile
   await expect(dlg.getByRole('region', { name: 'Staff' })).toContainText('Director, Storyboard');
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: 'Account' }).first().click();
-  await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
-  const recs = page.locator('#p-recs');
+  await nav(page, 'Discover');
+  await page.getByRole('group', { name: 'Discover by' }).getByRole('button', { name: 'Recommended' }).click();
+  const recs = page.getByRole('region', { name: 'Recommended' });
   await expect(recs.getByRole('button', { name: 'Details of Show 900' })).toBeVisible();
   await expect(recs).toContainText('Because you liked');
   await expect(recs.getByRole('button', { name: /Details of Show [1-6]$/ })).toHaveCount(0); // already on the list
@@ -145,7 +145,7 @@ test('profile: links AniList from the top, then shows the AniList profile', asyn
   await page.goto('/');
   await openProfile();
   const head = page.locator('.profile-head');
-  await expect(head.getByRole('link', { name: /AniList profile/ })).toHaveAttribute('href', 'https://anilist.co/user/aniTester');
+  await expect(head.getByRole('link', { name: /AniList: aniTester/ })).toHaveAttribute('href', 'https://anilist.co/user/aniTester');
   await expect(head).toContainText('AniList: aniTester · since 2020 · 42 anime · 10.0 days · mean score 7.8');
   await expect(head.getByRole('button', { name: 'Link AniList' })).toHaveCount(0);
 });

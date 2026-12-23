@@ -58,7 +58,7 @@ export default function YourData({ ws, user, dispatch, notify }) {
   const add = (lists) => dispatch({ type: 'addShows', listId, lists });
   return (
     <section aria-label="Your data">
-      <h2>Your data</h2>
+      <h3>Your data</h3>
       <div className="row">
         <button onClick={() => download('anime-tier-list.json', exportJSON(ws))}>Export</button>
         <label className="file">Import JSON

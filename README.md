@@ -53,7 +53,7 @@ Titles are shown in English where MyAnimeList or AniList has one; the original n
 Adding a show or saving it for later asks before putting its sequels and prequels on Plan to Watch; OVAs, specials and side stories are offered after adding it as watched.
 The Library includes Plan to Watch; removing a show from it also removes a Plan to Watch entry from MyAnimeList.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
-The avatar menu opens a profile page (MyAnimeList statistics, collection summary, achievements, data download).
+The avatar menu opens a profile page: your anime type (`src/lib/animeType.js`), a top five you can pin, goals, achievements and a comparison with a friend. MyAnimeList's own numbers, taste and activity are in Statistics, recommendations in Discover, game records in Play, and backups and data download in Settings.
 Discover has MyAnimeList rankings, browsing by genre and year, search, filters, sorting and a poster view.
 Removing a show asks which of its sequels and prequels to take off Plan to Watch.
 If you have watched a season or its movie version, the other one is not suggested.

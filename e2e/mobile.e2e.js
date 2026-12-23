@@ -145,7 +145,7 @@ test.describe('phone layouts', () => {
     await page.getByRole('button', { name: 'Filters', exact: true }).tap();
     await page.getByRole('dialog', { name: 'Swipe options' }).getByRole('button', { name: 'See skipped shows (1)' }).tap();
     await expect(page.getByRole('button', { name: 'Bring back' })).toBeVisible();
-    await page.getByRole('button', { name: 'Genre & year' }).tap();
+    await page.getByRole('button', { name: 'Genres', exact: true }).tap();
     await page.getByRole('button', { name: /^Filters/ }).tap();
     const sheet = page.getByRole('dialog', { name: 'Sort and filter' });
     await sheet.getByLabel('Type').selectOption('MOVIE');
@@ -171,13 +171,7 @@ test.describe('phone layouts', () => {
     await expect(tabs.getByRole('button', { name: 'Taste' })).toBeInViewport({ ratio: 1 });
     await page.getByLabel('Which shows').selectOption({ label: 'Shows: Completed' });
     await nav(page, 'Profile');
-    const jump = page.getByRole('group', { name: 'Jump to a section' });
-    await jump.getByRole('button', { name: 'Goals' }).tap();
-    await expect(jump.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-current', 'true');
-    await expect(jump).toBeInViewport(); // it stays under the top bar
-    const heading = await page.locator('#p-goals h2').boundingBox();
-    const line = await jump.boundingBox();
-    expect(heading.y).toBeGreaterThanOrEqual(line.y + line.height);
+    await expect(page.getByRole('list', { name: 'In numbers' })).toBeInViewport({ ratio: 1 });
   });
 
   test('settings: the title and the section names stay in place, and a section is one tap away', async ({ page }) => {

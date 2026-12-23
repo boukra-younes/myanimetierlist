@@ -203,3 +203,52 @@ export async function makeYearImage(r, themeKey, name, onProgress) {
   c.fillStyle = theme.soft; c.font = `500 22px ${FONT}`; c.fillText('MyAnimeTierList', PAD, H - 36);
   return toBlob(canvas);
 }
+
+/** "Your anime type" as a picture to share: the name, why, the six habits as a web and the top five. */
+export async function makeTypeImage({ type, name, favourites }, themeKey, onProgress) {
+  const theme = THEMES[themeKey] ?? THEMES.midnight;
+  const W = 1080, H = 1350, PAD = 64;
+  const canvas = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const c = canvas.getContext('2d');
+  background(c, W, H, theme);
+  /** Lines of `text` no wider than `width` in the current font. */
+  const wrap = (text, width) => text.split(' ').reduce((lines, word) => {
+    const next = lines.length ? `${lines.at(-1)} ${word}` : word;
+    if (lines.length && c.measureText(next).width <= width) lines[lines.length - 1] = next; else lines.push(word);
+    return lines;
+  }, []);
+  c.fillStyle = theme.soft; c.font = `600 30px ${FONT}`; c.fillText(name ? `${name}'s anime type` : 'My anime type', PAD, 96, W - PAD * 2);
+  let y = 190;
+  c.fillStyle = theme.ink; c.font = `800 88px ${FONT}`;
+  for (const line of wrap(type.name, W - PAD * 2)) { c.fillText(line, PAD, y, W - PAD * 2); y += 94; }
+  c.fillStyle = theme.soft; c.font = `500 28px ${FONT}`; y -= 24;
+  for (const line of wrap(type.about, W - PAD * 2)) { c.fillText(line, PAD, y); y += 38; }
+
+  // The web, with the reasons beside it.
+  const rows = type.traits.filter((t) => t.value !== null);
+  const R = 176, cx = PAD + R + 120, cy = Math.max(y + R + 60, 690);
+  const point = (i, r) => { const a = (i / rows.length) * Math.PI * 2 - Math.PI / 2; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+  const shape = (radius) => { c.beginPath(); rows.forEach((t, i) => c[i ? 'lineTo' : 'moveTo'](...point(i, radius(t)))); c.closePath(); };
+  if (rows.length > 2) {
+    c.lineWidth = 2; c.strokeStyle = theme.card;
+    for (const part of [0.25, 0.5, 0.75, 1]) { shape(() => R * part); c.stroke(); }
+    shape((t) => (R * t.value) / 100);
+    c.globalAlpha = 0.3; c.fillStyle = theme.ink; c.fill(); c.globalAlpha = 1;
+    c.lineWidth = 4; c.strokeStyle = theme.ink; c.stroke();
+    c.font = `600 22px ${FONT}`; c.fillStyle = theme.ink;
+    rows.forEach((t, i) => { const [px, py] = point(i, R + 26); c.textAlign = Math.abs(px - cx) < 20 ? 'center' : px > cx ? 'left' : 'right'; c.fillText(t.label, px, py + 8); });
+    c.textAlign = 'left';
+  }
+  c.font = `600 25px ${FONT}`;
+  const x = cx + R + 160, width = W - PAD - x;
+  let fy = cy - R + 20;
+  for (const fact of type.facts) { c.fillStyle = theme.ink; for (const line of wrap(fact, width)) { c.fillText(line, x, fy, width); fy += 33; } fy += 24; }
+
+  // The top five.
+  const cw = (W - PAD * 2 - 4 * 18) / 5, ch = cw * 1.45, top = H - 80 - ch;
+  const images = await loadAll(favourites, onProgress);
+  if (favourites.length) { c.fillStyle = theme.ink; c.font = `700 32px ${FONT}`; c.fillText('Top five', PAD, top - 24); }
+  favourites.forEach((item, i) => cover(c, images.get(item.id), item, PAD + i * (cw + 18), top, cw, ch, theme, 14));
+  c.fillStyle = theme.soft; c.font = `500 22px ${FONT}`; c.fillText('MyAnimeTierList', PAD, H - 30);
+  return toBlob(canvas);
+}

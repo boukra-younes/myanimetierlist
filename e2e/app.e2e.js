@@ -215,7 +215,7 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Bring back 60 removed' }).click();
   await page.getByRole('button', { name: 'Load now' }).click();
-  await expect(page.getByText('60 anime')).toBeVisible();
+  await expect(page.getByTitle('Numbers of this tier list')).toContainText('60 anime');
 });
 
 test('library: quick ranking, shift-select, filters, rows and CSV', async ({ page }) => {
@@ -375,14 +375,16 @@ test('profile: avatar menu opens the profile and log out works', async ({ page }
   await expect(page.getByRole('navigation').getByRole('button', { name: /Shortcuts/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('menuitem', { name: 'Profile' }).click();
-  await expect(page.getByRole('region', { name: 'MyAnimeList' })).toContainText('42.5');
-  await expect(page.getByRole('heading', { name: /Hall of fame/ })).toBeVisible();
+  await expect(page.locator('.profile-head')).toContainText('tester');
   await expect(page.getByRole('region', { name: 'Achievements' })).toContainText('First steps');
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await expect(page.getByRole('button', { name: 'Account' })).toBeVisible();
   }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await nav(page, 'Statistics');
+  await expect(page.getByRole('region', { name: 'On MyAnimeList' })).toContainText('42.5');
   await page.getByRole('button', { name: 'Account' }).click();
   await page.locator('.avatar-menu').getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page.getByRole('button', { name: 'Log in with MyAnimeList' })).toBeVisible();
@@ -599,14 +601,13 @@ test('tournament: knockout runs to a champion and turns into tiers', async ({ pa
   await expect(pool(page).locator('.card')).toHaveCount(0);
 });
 
-test('profile: numbers and bars open the matching shows in the Library', async ({ page }) => {
+test('profile: loose ends open the matching shows in the Library', async ({ page }) => {
   await seed(page, workspace(10, { pooled: 4 }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Account' }).first().click();
   await page.getByRole('menuitem', { name: 'Profile' }).or(page.getByRole('button', { name: 'Profile' })).first().click();
-  await expect(page.getByText('4 unranked').first()).toBeVisible();
-  await page.getByRole('list', { name: 'Favourite genres' }).getByRole('button').first().click();
-  await expect(page.getByText('10 of 10 anime match')).toBeVisible();
+  await page.getByRole('button', { name: '4 unranked' }).click();
+  await expect(page.getByText('4 of 10 anime match')).toBeVisible();
 });
 
 test('one card per series: movies join, the score counts only the main story, each board keeps its own places', async ({ page }) => {
