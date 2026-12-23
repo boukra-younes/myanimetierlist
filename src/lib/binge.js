@@ -1,3 +1,5 @@
+import { isLong } from './chapter.js';
+
 // Binge time: how long a show takes to watch in one go. Episodes times the length of an episode, nothing guessed:
 // without both numbers there is no time. A show still airing without a known total counts the episodes aired so far.
 
@@ -23,7 +25,7 @@ export function formatBinge(minutes) {
 }
 
 // What is worth watching next to a show but not needed for its story: side stories, spin-offs, and the OVAs and
-// specials that come before or after it. Alternative versions and recaps repeat it, so they are not extra time.
+// short specials that come before or after it (a long one is part of the story). Alternative versions and recaps repeat it, so they are not extra time.
 const SIDE = new Set(['SIDE_STORY', 'SPIN_OFF']);
 const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
 const SHORT_FORMATS = new Set(['OVA', 'SPECIAL']);
@@ -39,7 +41,7 @@ export function optionalContent(relations, onPlan) {
   const unknown = [];
   for (const { type, show } of relations ?? []) {
     if (!show || seen.has(show.id)) continue;
-    const side = SIDE.has(type) || (CHAIN.has(type) && SHORT_FORMATS.has(show.format));
+    const side = SIDE.has(type) || (CHAIN.has(type) && SHORT_FORMATS.has(show.format) && !isLong(show));
     if (!side || show.format === 'MUSIC' || !onPlan(show.id)) continue;
     if (show.airing === 'NOT_YET_RELEASED' || show.airing === 'CANCELLED') continue;
     seen.add(show.id);

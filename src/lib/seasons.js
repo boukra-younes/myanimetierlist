@@ -2,12 +2,10 @@
 import { getSeriesRecords } from './anilist.js';
 import { bingeOf, formatBinge } from './binge.js';
 import { loadCards } from './cards.js';
+import { EXTRA_FORMATS as EXTRA, SERIES_FORMATS as SERIES, isChapter, isLong } from './chapter.js';
 
 const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
-const SERIES = new Set(['TV', 'TV_SHORT', 'ONA']);
-const EXTRA = new Set(['OVA', 'SPECIAL']);
 const RETOLD = new Set(['ALTERNATIVE', 'SUMMARY', 'COMPILATION', 'CONTAINS']);
-const FEATURE = 60; // minutes: a special this long at the end of a story is a chapter of it (Attack on Titan's Final Chapters)
 
 const chainOf = (records, id) => (records.get(id)?.e ?? []).filter(([type]) => CHAIN.has(type)).map(([, other]) => other);
 
@@ -46,11 +44,7 @@ export function wholeStory(id, records, cards) {
     || [...series].some((s) => records.get(s).e.some(([type, other]) => RETOLD.has(type) && other === x));
   const chapter = (x) => {
     const format = formatOf(x);
-    if (SERIES.has(format)) return true;
-    if (format === 'MOVIE') return !retold(x);
-    if (!EXTRA.has(format)) return false;
-    const types = new Set(records.get(x).e.map(([type]) => type));
-    return (types.has('SEQUEL') && types.has('PREQUEL')) || cards.get(x)?.duration >= FEATURE;
+    return !!format && isChapter(format, records.get(x).e.map(([type]) => type), isLong(cards.get(x))) && !(format === 'MOVIE' && retold(x));
   };
   const out = (x) => !['NOT_YET_RELEASED', 'CANCELLED'].includes(cards.get(x)?.airing);
   if (!chapter(id) && !(formatOf(id) === 'MOVIE' && retold(id))) return null;

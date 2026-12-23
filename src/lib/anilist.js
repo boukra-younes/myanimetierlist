@@ -1,6 +1,8 @@
 // All AniList requests share one queue, at most 30 a minute.
 import { followsOf } from './swipeDeck.js';
 import { cached, readMany, writeMany } from './cache.js';
+import { loadCards } from './cards.js';
+import { EXTRA_FORMATS, isLong } from './chapter.js';
 import { englishName, maybeSplit, mendSplit } from '../../shared/animeCard.js';
 
 const GAP = 2000;
@@ -238,6 +240,17 @@ export async function databaseGraph(ids) {
   return out;
 }
 
+/** Notes on the records of specials and OVAs in a sequel chain whether they are long: a long one is a chapter (chapter.js). */
+async function noteLength(ids) {
+  const ask = ids.filter((id) => {
+    const rec = seriesMemo.get(id);
+    return rec && rec.long === undefined && EXTRA_FORMATS.has(rec.f) && rec.e.some(([type]) => type === 'SEQUEL' || type === 'PREQUEL');
+  });
+  if (!ask.length) return;
+  const { cards } = await loadCards(ask);
+  for (const [id, card] of cards) seriesMemo.set(id, { ...seriesMemo.get(id), long: isLong(card) });
+}
+
 /** What each show is directly linked to (Map of id -> { f, e }), from the browser's store and this app's database only. */
 export async function getLinks(ids) {
   const wanted = [...new Set(ids.map(String))];
@@ -249,6 +262,8 @@ export async function getLinks(ids) {
     for (const [id, rec] of answered) seriesMemo.set(id, rec);
     await writeMany([...answered].map(([id, rec]) => [`series1:${id}`, rec]));
   }
+  // What comes before a show may be such a special too.
+  await noteLength([...new Set(wanted.flatMap((id) => [id, ...(seriesMemo.get(id)?.e ?? []).filter(([type]) => type === 'PREQUEL').map(([, other]) => other)]))]);
   return new Map(wanted.filter((id) => seriesMemo.has(id)).map((id) => [id, seriesMemo.get(id)]));
 }
 
@@ -415,6 +430,7 @@ export async function getSeriesRecords(ids, onProgress = () => {}, onLater) {
     }
     level = [...next].slice(0, 400);
   }
+  await noteLength([...asked]);
   if (onLater) topUp([...asked]).then((changed) => { if (changed.length) onLater(new Map(seriesMemo)); }, () => {});
   return new Map(seriesMemo);
 }

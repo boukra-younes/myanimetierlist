@@ -1,8 +1,8 @@
 // What to put in Up next: how well each Plan to Watch show fits the person, why, and whether something comes before it.
 import { bingeOf, formatBinge } from './binge.js';
+import { STORY_FORMATS, recordIsChapter } from './chapter.js';
 import { affinity } from './recommend.js';
 
-const STORY = new Set(['TV', 'TV_SHORT', 'ONA', 'MOVIE']);
 const HOUR = 60;
 const DAY = 86400000;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -40,7 +40,7 @@ export function genreTaste(list) {
  * { before: [ids] } earlier parts that are in Plan to Watch themselves, first one first; { unseen: true } it is nowhere. null: a beginning.
  */
 export function storyOf(id, records, items, watchlist) {
-  const earlier = (x) => (records?.get(x)?.e ?? []).filter(([type, , format]) => type === 'PREQUEL' && (!format || STORY.has(format))).map(([, other]) => other);
+  const earlier = (x) => (records?.get(x)?.e ?? []).filter(([type, other, format]) => type === 'PREQUEL' && (!format || STORY_FORMATS.has(format) || recordIsChapter(records.get(other)))).map(([, other]) => other);
   const direct = earlier(id);
   if (!direct.length) return null;
   const own = direct.map((x) => items[x]).filter(Boolean);

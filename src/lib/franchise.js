@@ -1,6 +1,7 @@
 // What else belongs to a show. AniList has no "canon" flag: the direct sequel and prequel chain of
 // series and movies counts as the main story; everything else is offered as a choice.
-const MAIN_FORMATS = ['TV', 'TV_SHORT', 'ONA', 'MOVIE'];
+import { STORY_FORMATS, isChapter, isLong } from './chapter.js';
+
 const EXTRA = { SIDE_STORY: 'Side story', SPIN_OFF: 'Spin-off', ALTERNATIVE: 'Alternative version', SUMMARY: 'Recap' };
 const MAX = 40;
 const isChain = (type) => type === 'SEQUEL' || type === 'PREQUEL';
@@ -30,18 +31,17 @@ export async function franchise(rootId, fetchLevel) {
         const chain = isChain(type) || bridge;
         if (!chain && !EXTRA[type]) continue;
         if (show.airing === 'NOT_YET_RELEASED') upcoming.set(show.id, show);
-        else if (chain && MAIN_FORMATS.includes(show.format)) main.set(show.id, show);
+        else if (chain && STORY_FORMATS.has(show.format)) main.set(show.id, show);
         else extras.set(show.id, { show, kind: bridge ? EXTRA.ALTERNATIVE : chain ? (type === 'SEQUEL' ? 'Sequel' : 'Prequel') : EXTRA[type] });
         if (chain && !seen.has(show.id)) { seen.add(show.id); next.push(show.id); }
       }
     }
     level = next;
   }
-  // A special or OVA with story on both sides of it is a chapter of the story, not an extra.
+  // Some specials and OVAs are chapters of the story, not extras.
   for (const [id, extra] of extras) {
     if (extra.kind !== 'Sequel' && extra.kind !== 'Prequel') continue;
-    const types = new Set(known.get(id)?.relations.map((r) => r.type));
-    if (types.has('SEQUEL') && types.has('PREQUEL')) main.set(id, extra.show);
+    if (known.has(id) && isChapter(extra.show.format, known.get(id).relations.map((r) => r.type), isLong(extra.show))) main.set(id, extra.show);
   }
   for (const id of main.keys()) extras.delete(id);
   // In story order: by year, then the order the chain reaches them.

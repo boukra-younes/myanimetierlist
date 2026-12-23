@@ -3,12 +3,11 @@
 // Sequels and prequels are the main story. Movies, specials and recaps hanging off it are extras:
 // they join the series, but its score only counts the main story.
 
+import { SERIES_FORMATS, STORY_FORMATS, isChapter, recordIsChapter } from './chapter.js';
 import { ringOf } from './same.js';
 
 const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
 const JOINS = new Set(['SEQUEL', 'PREQUEL', 'PARENT', 'SIDE_STORY', 'SUMMARY']);
-const SERIES_FORMATS = new Set(['TV', 'TV_SHORT', 'ONA']);
-const STORY_FORMATS = new Set([...SERIES_FORMATS, 'MOVIE']);
 
 function sets() {
   const up = new Map();
@@ -69,9 +68,7 @@ export function buildSeries(records, ids, same = []) {
     groupOf.set(id, series);
     const f = format.get(id);
     const inMain = chain.find(id) === main.get(series);
-    // A special or OVA with story on both sides of it is a chapter of the story.
-    const bothSides = sides.get(id)?.has('SEQUEL') && sides.get(id)?.has('PREQUEL');
-    if (inMain && (!f || STORY_FORMATS.has(f) || bothSides)) canon.add(id);
+    if (inMain && isChapter(f, sides.get(id) ?? [], records.get(id)?.long)) canon.add(id);
   }
   // Shows that count as one item are all main story, or none are.
   for (const g of same) if (g.some((id) => canon.has(id))) for (const id of g) if (groupOf.has(id)) canon.add(id);
@@ -212,7 +209,7 @@ export function unseenSequels(list, records, skip = new Set()) {
   for (const [from, item] of Object.entries(list.items)) {
     if (item.status !== 'completed' && item.status !== 'watching') continue;
     for (const [type, to, format] of records.get(from)?.e ?? []) {
-      if (type !== 'SEQUEL' || known.has(to) || named.has(to) || (format && !STORY_FORMATS.has(format))) continue;
+      if (type !== 'SEQUEL' || known.has(to) || named.has(to) || (format && !STORY_FORMATS.has(format) && !recordIsChapter(records.get(to)))) continue;
       named.add(to);
       out.push({ from, to });
     }
