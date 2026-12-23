@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getPosters } from '../lib/anilist.js';
-import { MAX_WIDTH, MIN_WIDTH, WIDTHS, biggest, fileName, loadPoster, posterFile, posters, saveFile, widthOf } from '../lib/poster.js';
+import { MAX_WIDTH, MIN_WIDTH, WIDTHS, biggest, fileName, loadPoster, posterFile, posters, widthOf } from '../lib/poster.js';
+import { saveFile } from '../lib/saveFile.js';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 
@@ -38,8 +39,7 @@ export default function Poster({ id, title, covers, onClose }) {
   const save = async () => {
     try {
       const blob = await posterFile(picture, width, type);
-      saveFile(blob, fileName(title, width, blob.type));
-      setNote(`Saved, ${width} × ${tall(width)} pixels.`);
+      setNote(await saveFile(blob, fileName(title, width, blob.type)));
     } catch (e) { setNote(e.message); }
   };
   const choice = (value, name, w) => (

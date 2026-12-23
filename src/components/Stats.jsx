@@ -18,6 +18,7 @@ import { recentActivity, tasteFacts } from '../lib/profile.js';
 import { accountFetch } from '../lib/session.js';
 import { reviewYears, yearReview } from '../lib/yearReview.js';
 import { THEMES, makeYearImage } from '../lib/tierImage.js';
+import { saveFile } from '../lib/saveFile.js';
 import { pref } from '../lib/storage.js';
 const COVERS = 'rank-covers list-none p-0 m-0 grid gap-1 [&_li]:relative [&_li]:min-w-0 [&_li]:pt-[150%] [&_button]:absolute [&_button]:inset-0 [&_button]:block [&_button]:w-full [&_button]:h-full [&_button]:p-0 [&_button]:border-0 [&_button]:[background:none] [&_button]:overflow-hidden [&_button]:rounded-md [&_img]:w-full [&_img]:h-full [&_img]:object-cover [&_img]:block [&_.nocover]:w-full [&_.nocover]:h-full [&_.nocover]:block [&_.nocover]:text-[.55rem] [&_.nocover]:overflow-hidden [&_.nocover]:[background:var(--raised)] [&_.nocover]:p-0.5';
 
@@ -499,12 +500,8 @@ function YearReview({ items, list, user, notify, onDetails }) {
   const save = () => {
     setBusy('Drawing…');
     makeYearImage(r, theme, user?.name, (done, total) => setBusy(`Loading cover ${done} of ${total}…`))
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        Object.assign(document.createElement('a'), { href: url, download: `anime-${r.year}.png` }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        notify(`Your ${r.year} picture is saved.`);
-      }, (e) => notify(e.message, true))
+      .then((blob) => saveFile(blob, `anime-${r.year}.png`))
+      .then((where) => where && notify(where), (e) => notify(e.message, true))
       .finally(() => setBusy(''));
   };
   const hours = Math.round(r.minutes / 60);

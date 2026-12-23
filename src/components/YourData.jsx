@@ -3,7 +3,7 @@ import { LIMITS, exportJSON, migrateAny, parseImport } from '../../shared/schema
 import * as api from '../lib/account.js';
 import { readSnapshots } from '../lib/snapshots.js';
 import { keyFor } from '../lib/storage.js';
-import { download } from '../lib/download.js';
+import { saveText } from '../lib/saveFile.js';
 import Dialog from './Dialog.jsx';
 
 function Backups({ user, onAdd, notify }) {
@@ -60,7 +60,7 @@ export default function YourData({ ws, user, dispatch, notify }) {
     <section aria-label="Your data">
       <h3>Your data</h3>
       <div className="row">
-        <button onClick={() => download('anime-tier-list.json', exportJSON(ws))}>Export</button>
+        <button onClick={() => saveText('anime-tier-list.json', exportJSON(ws), notify)}>Export</button>
         <label className="file">Import JSON
           <input type="file" accept=".json" onChange={async (e) => {
             const file = e.target.files[0];

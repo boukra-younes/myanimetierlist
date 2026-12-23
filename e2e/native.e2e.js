@@ -4,7 +4,7 @@ import { expect, nav, seed, test, workspace } from './helpers.js';
 
 // Inside the Android app, Capacitor's native side adds `androidBridge` and the plugin list before the page loads, and
 // plugin calls go through nativePromise and nativeCallback. This stands in for it and records the calls.
-const asAndroidApp = (page, build = '1') => page.addInitScript((appBuild) => {
+const asAndroidApp = (page, build = '1', files = null) => page.addInitScript(([appBuild, canSave]) => {
   window.nativeCalls = JSON.parse(sessionStorage.getItem('nativeCalls') ?? '[]'); // kept across reloads
   window.nativeListeners = {};
   window.androidBridge = { postMessage() {} };
@@ -14,10 +14,12 @@ const asAndroidApp = (page, build = '1') => page.addInitScript((appBuild) => {
       { name: 'Browser', methods: [{ name: 'open', rtype: 'promise' }, { name: 'close', rtype: 'promise' }] },
       { name: 'LocalNotifications', methods: ['checkPermissions', 'requestPermissions', 'getPending', 'cancel', 'schedule'].map((name) => ({ name, rtype: 'promise' })) },
       { name: 'App', methods: ['addListener', 'removeListener', 'minimizeApp', 'getInfo', 'getLaunchUrl'].map((name) => ({ name, rtype: name === 'addListener' ? 'callback' : 'promise' })) },
+      ...(canSave ? [{ name: 'Filesystem', methods: [{ name: 'writeFile', rtype: 'promise' }] }, { name: 'Share', methods: [{ name: 'share', rtype: 'promise' }] }] : []),
     ],
     nativePromise(plugin, method, options) {
       window.nativeCalls.push([plugin, method, options ?? {}]);
       sessionStorage.setItem('nativeCalls', JSON.stringify(window.nativeCalls));
+      if (method === 'writeFile') return canSave === 'refused' && options.directory === 'EXTERNAL_STORAGE' ? Promise.reject(new Error('denied')) : Promise.resolve({ uri: `file:///${options.path}` });
       if (method === 'checkPermissions') return Promise.resolve({ display: sessionStorage.getItem('notifPerm') ?? 'prompt' });
       if (method === 'requestPermissions') { sessionStorage.setItem('notifPerm', 'granted'); return Promise.resolve({ display: 'granted' }); }
       if (method === 'getPending') return Promise.resolve({ notifications: [] });
@@ -28,7 +30,7 @@ const asAndroidApp = (page, build = '1') => page.addInitScript((appBuild) => {
       return 'callback-1';
     },
   };
-}, build);
+}, [build, files]);
 const calls = (page) => page.evaluate(() => window.nativeCalls);
 const pressBack = async (page) => {
   await page.waitForFunction(() => window.nativeListeners.backButton);
@@ -220,4 +222,44 @@ test('episode alerts: the website says they come with the phone app, and older a
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Alerts are sent by the MyAnimeTierList phone app');
+});
+
+const openPoster = async (page) => {
+  await page.route('**/api/anime?pictures=*', (r) => r.fulfill({ json: { pictures: ['https://cdn.myanimelist.net/images/anime/1/11l.jpg'] } }));
+  await seed(page, workspace(3));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Show 1, / }).click();
+  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Save poster' });
+  await dialog.getByRole('button', { name: 'Save poster' }).click();
+  return dialog.getByRole('status');
+};
+const saves = async (page) => (await calls(page)).filter(([plugin]) => plugin === 'Filesystem' || plugin === 'Share');
+
+test('android app: a poster is written to the gallery, a backup to the Download folder', async ({ page }) => {
+  await asAndroidApp(page, '12', 'yes');
+  await expect(await openPoster(page)).toHaveText('Saved to your gallery, in the album “Tier List”.');
+  const [[, , picture]] = await saves(page);
+  expect(picture).toMatchObject({ directory: 'EXTERNAL_STORAGE', recursive: true });
+  expect(picture.path).toMatch(/^Pictures\/Tier List\/show-1-\d+px\.\w+$/);
+  expect(Buffer.from(picture.data, 'base64').length).toBeGreaterThan(50); // the picture itself, not an address
+  await page.getByRole('dialog', { name: 'Save poster' }).getByRole('button', { name: 'Close' }).last().click();
+  await expect(page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' })).toBeFocused(); // closed, and back where it was opened
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  await expect(page.getByText('Saved in your Download folder, under “Tier List”.')).toBeVisible();
+});
+
+test('android app: where the phone refuses the gallery, the share sheet offers a place', async ({ page }) => {
+  await asAndroidApp(page, '12', 'refused');
+  await expect(await openPoster(page)).toHaveText('Saved to the place you chose.');
+  expect((await saves(page)).at(-1)).toEqual(['Share', 'share', { files: [expect.stringMatching(/^file:\/\/\/show-1-/)] }]);
+});
+
+test('android app: an older version says it cannot save files', async ({ page }) => {
+  await asAndroidApp(page, '11');
+  await expect(await openPoster(page)).toContainText('Update the app');
 });

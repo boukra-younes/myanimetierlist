@@ -57,9 +57,3 @@ export async function posterFile(picture, width, type) {
   c.drawImage(picture.img, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the picture'))), type, 0.94));
 }
-
-export function saveFile(blob, name) {
-  const url = URL.createObjectURL(blob);
-  Object.assign(document.createElement('a'), { href: url, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-}

@@ -27,7 +27,7 @@ import AnimeCard from './components/AnimeCard.jsx';
 import { BoardDnd } from './components/BoardDnd.jsx';
 import logoIcon from './logos/MyAnimeTierList-Classic-Violet-icon.svg';
 import * as api from './lib/account.js';
-import { download } from './lib/download.js';
+import { saveText } from './lib/saveFile.js';
 import { createMalWriter } from './lib/malWrite.js';
 import { focusNeighbour } from './lib/keyboard.js';
 import { syncTargets } from './lib/malSync.js';
@@ -745,7 +745,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
         {first.unreadable && (
           <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
-            <button onClick={() => download(`unreadable-${Date.now()}.json`, first.unreadable)}>Download it</button>{' '}
+            <button onClick={() => saveText(`unreadable-${Date.now()}.json`, first.unreadable, notify)}>Download it</button>{' '}
             <button onClick={() => setOptions(true)}>See backups</button>
           </p>
         )}

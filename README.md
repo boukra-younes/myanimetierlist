@@ -52,6 +52,7 @@ For you has a spotlight pick, mood filters and themed shelves. Plan to Watch nev
 Titles are shown in English where MyAnimeList or AniList has one; the original name stays searchable.
 Adding a show or saving it for later shows the rest of its story (`src/lib/family.js`): the main story in watch order, ticked, and what is optional (other versions, side stories, spin-offs, recaps), not ticked. Everything chosen goes to Plan to Watch unless another status is picked. `GET /api/anime?story=ID` answers with the whole family at once.
 Save poster (in a show's details) saves any of its posters on MyAnimeList or AniList in a chosen width, as JPG or PNG (`src/lib/poster.js`). The originals are 400 to 460 pixels wide; larger sizes are enlarged.
+Saved pictures and backups go to the browser's downloads (`src/lib/saveFile.js`). The phone apps need build 12 (3.1): Android puts pictures in the gallery album "Tier List" and backups in Download/Tier List; the iPhone app opens the share sheet.
 The Library includes Plan to Watch; removing a show from it also removes a Plan to Watch entry from MyAnimeList.
 Visitors who are not logged in see a sign-in screen (with a guest option); account controls are in Settings.
 The avatar menu opens a profile page: your anime type (`src/lib/animeType.js`), a top five you can pin, goals, achievements and a comparison with a friend. MyAnimeList's own numbers, taste and activity are in Statistics, recommendations in Discover, game records in Play, and backups and data download in Settings.

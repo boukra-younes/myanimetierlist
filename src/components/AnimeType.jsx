@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { THEMES, makeTypeImage } from '../lib/tierImage.js';
+import { saveFile } from '../lib/saveFile.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
 import { Web } from './charts.jsx';
@@ -21,12 +22,8 @@ export default function AnimeType({ type, name, favourites, notify, onDetails })
   const save = () => {
     setBusy('Drawing…');
     makeTypeImage({ type, name, favourites }, THEMES[pref.get('image-theme')] ? pref.get('image-theme') : 'midnight', (done, total) => setBusy(`Loading cover ${done} of ${total}…`))
-      .then((blob) => {
-        const url = URL.createObjectURL(blob);
-        Object.assign(document.createElement('a'), { href: url, download: 'my-anime-type.png' }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        notify('Your anime type is saved as a picture.');
-      }, (e) => notify(e.message, true))
+      .then((blob) => saveFile(blob, 'my-anime-type.png'))
+      .then((where) => where && notify(where), (e) => notify(e.message, true))
       .finally(() => setBusy(''));
   };
   return (

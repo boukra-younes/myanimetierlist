@@ -1,7 +1,7 @@
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { STATUSES, STATUS_LABELS } from '../../shared/schema.js';
-import { download } from '../lib/download.js';
+import { saveText } from '../lib/saveFile.js';
 import { NO_FILTERS, SORTS, facets, filterItems, filterLabel, tierOfMap, toCSV } from '../lib/filters.js';
 import { fetchDetails } from '../lib/mal.js';
 import { pref } from '../lib/storage.js';
@@ -299,7 +299,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     <>
       <button disabled={!shown.length} onClick={use(() => setChecked((c) => new Set([...c, ...shown.map((i) => i.id)])))}>Select all</button>
       <button disabled={!shown.length} onClick={use(() => onDetails(shown[Math.floor(Math.random() * shown.length)].id))}>Surprise me</button>
-      <button disabled={!shown.length} onClick={use(() => download(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown)))}>Export CSV</button>
+      <button disabled={!shown.length} onClick={use(() => saveText(`${list.title.replace(/[^\w-]+/g, '_')}.csv`, toCSV(list, shown), notify))}>Export CSV</button>
     </>
   );
   const statusCount = (s) => all.filter((i) => i.status === s).length;

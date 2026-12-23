@@ -1,3 +1,4 @@
+import { saveFile } from '../lib/saveFile.js';
 import { useState } from 'react';
 import { wrappedImage } from '../lib/wrappedImage.js';
 import { wrapped } from '../lib/wrapped.js';
@@ -27,9 +28,8 @@ export default function Wrapped({ list, notify }) {
   async function save() {
     try {
       const blob = await wrappedImage(list.title, period, data, setProgress);
-      const url = URL.createObjectURL(blob);
-      Object.assign(document.createElement('a'), { href: url, download: 'anime-wrapped.png' }).click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const where = await saveFile(blob, 'anime-wrapped.png');
+      if (where) notify(where);
     } catch (error) { notify(error.message, true); }
     setProgress('');
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 import { KINDS, THEMES, makeImage } from '../lib/tierImage.js';
+import { saveFile } from '../lib/saveFile.js';
 import { pref } from '../lib/storage.js';
 
 /** Save the tier list as a picture, or its best shows as a wallpaper, in a colour theme. */
@@ -28,10 +29,7 @@ export default function ShareImage({ list, notify, onClose }) {
   }, [blob]);
 
   const choose = (setter, key, value) => { setter(value); pref.set(key, value); };
-  const save = () => {
-    const a = Object.assign(document.createElement('a'), { href: url, download: `${kind === 'tiers' ? 'tier-list' : `wallpaper-${kind}`}.png` });
-    a.click();
-  };
+  const save = () => saveFile(blob, `${kind === 'tiers' ? 'tier-list' : `wallpaper-${kind}`}.png`).then((where) => where && notify(where), (e) => notify(e.message, true));
 
   return (
     <Dialog title="Save as image" onClose={onClose} className="w-[min(720px,calc(100%-24px))]">
