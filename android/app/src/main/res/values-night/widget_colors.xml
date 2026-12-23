@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#1b1b1e</color>
+    <color name="widget_raised">#26262a</color>
+    <color name="widget_line">#333338</color>
+    <color name="widget_text">#ededef</color>
+    <color name="widget_muted">#a9a9b2</color>
+    <color name="widget_brand">#f4f4f5</color>
+    <color name="widget_on_brand">#111113</color>
+    <color name="widget_accent">#a98bff</color>
+    <color name="widget_danger">#ff6b7d</color>
+</resources>

@@ -39,6 +39,8 @@ import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
 import { useRoute } from './lib/route.js';
+import { useWidgets } from './lib/useWidgets.js';
+import { clearWidgets } from './lib/widgets.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
 import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken, wholeShows } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
@@ -100,6 +102,8 @@ export default function App() {
   });
   const [guest, setGuest] = useState(() => pref.get('guest') === '1');
   useEffect(() => preloadPages(), []);
+  const loggedOut = !!auth && !auth.user && !guest;
+  useEffect(() => { if (loggedOut) clearWidgets().catch(() => {}); }, [loggedOut]); // the phone's widgets show nothing of the account any more
   if (!auth) return <p className="loading" role="status">Loading…</p>;
   if (!auth.user && !guest) return <Login auth={auth} onGuest={() => { pref.set('guest', '1'); setGuest(true); }} />;
   // Each account has its own local workspace, so the editor is remounted per owner.
@@ -533,6 +537,25 @@ function Editor({ auth, onLogout, onSignIn }) {
     loading.current = false;
   }, [user, hasMal, malWriter, dispatch, notify, syncLists, aniExpired]);
   useEffect(() => { if (accountReady) loadMal(); }, [accountReady, loadMal, aniReady]);
+
+  // The Android app's home-screen widgets: they get a copy of the lists, and what is changed on them comes in here.
+  useWidgets({
+    ready: accountReady, loading: !!mal.busy, ws, list, queue: upNext, user, malIds,
+    edit: {
+      items: () => wsRef.current.lists[list.id]?.items ?? {},
+      watchlist: () => wsRef.current.watchlist,
+      write: editMal,
+      show: (id, patch, at) => { // MyAnimeList has it already
+        if (Date.now() - at < 60_000) malWriter.hold(id)(); // a list being read right now may not have it yet
+        const action = { type: 'malEntry', id, byList: Object.fromEntries(Object.values(wsRef.current.lists).filter((l) => l.items[id]).map((l) => [l.id, patch])) };
+        wsRef.current = storeReducer({ ws: wsRef.current, history: {} }, action).ws;
+        dispatch(action);
+      },
+      start: (show) => addToBoard(list.id, [{ ...show }], 'watching', show.id),
+      saveLater: (show) => saveLater(show),
+    },
+    open: ({ show, view: page }) => { if (show) setDetails(show); else if (VIEWS.includes(page)) { setDetails(null); setView(page); } },
+  });
 
   // Phone notifications: when the app opens, the next episodes of what is being watched are planned again.
   const watchingIds = Object.values(list.items).filter((i) => i.status === 'watching').map((i) => i.id).sort().join();

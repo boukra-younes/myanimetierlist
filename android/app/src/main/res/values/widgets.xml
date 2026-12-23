@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_watching">Watching</string>
+    <string name="widget_watching_about">Your shows with a +1 button and their status</string>
+    <string name="widget_one">Watching, one show</string>
+    <string name="widget_one_about">The cover and a +1 button</string>
+    <string name="widget_next">Up next</string>
+    <string name="widget_next_about">Your queue, with a button to start a show</string>
+    <string name="widget_both">Watching and Up next</string>
+    <string name="widget_both_about">The two together in one list</string>
+    <string name="widget_episodes">New episodes</string>
+    <string name="widget_episodes_about">What is out now and what airs next</string>
+    <string name="widget_tiers">Tier list</string>
+    <string name="widget_tiers_about">Your tiers with their covers</string>
+    <string name="widget_discover">Discover</string>
+    <string name="widget_discover_about">Suggestions you can save to Plan to Watch</string>
+    <string name="widget_stats">Statistics</string>
+    <string name="widget_stats_about">Shows, episodes, hours and average score</string>
+    <string name="widget_log_in">Open the app and log in again to save your changes</string>
+    <string name="widget_open_once">Open the app once to fill this widget</string>
+    <string name="widget_none_watching">You are not watching anything right now</string>
+    <string name="widget_none_next">Nothing is up next. Save shows to Plan to Watch in the app.</string>
+    <string name="widget_none_episodes">No new episodes on the way for the shows you are watching</string>
+    <string name="widget_none_tiers">Rank a show in the app to see your tiers here</string>
+    <string name="widget_none_discover">Open the app for new suggestions</string>
+    <string name="widget_episode">Episode %1$d</string>
+    <string name="widget_episode_of">Episode %1$d of %2$d</string>
+    <string name="widget_to_see">%1$d to watch</string>
+    <string name="widget_caught_up">Caught up</string>
+    <string name="widget_airs">episode %1$d %2$s</string>
+    <string name="widget_out_now">Episode %1$d is out</string>
+    <string name="widget_out_many">%1$d new episodes</string>
+    <string name="widget_coming">Episode %1$d · %2$s</string>
+    <string name="widget_finished">All episodes watched</string>
+    <string name="widget_plus_one">+1</string>
+    <string name="widget_plus_one_about">Count an episode of %1$s</string>
+    <string name="widget_start">Start</string>
+    <string name="widget_start_about">Start watching %1$s</string>
+    <string name="widget_finish">Finish</string>
+    <string name="widget_finish_about">Choose what to do with %1$s, now that you have watched it all</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_refreshing">Refreshing your list</string>
+    <string name="widget_another">Show another</string>
+    <string name="widget_save">Save</string>
+    <string name="widget_save_about">Save %1$s to Plan to Watch</string>
+    <string name="widget_saved">Saved to Plan to Watch</string>
+    <string name="widget_started">Added to Watching</string>
+    <string name="widget_moved">Moved to %1$s</string>
+    <string name="widget_more">+%1$d</string>
+    <string name="widget_empty_tier">Nothing here yet</string>
+    <string name="widget_open">Open in the app</string>
+    <string name="widget_one_less">One episode less</string>
+    <string name="widget_one_more">One episode more</string>
+    <string name="widget_section_next">Up next</string>
+    <string name="widget_section_saved">Saved for later</string>
+    <string name="widget_st_watching">Watching</string>
+    <string name="widget_st_completed">Completed</string>
+    <string name="widget_st_on_hold">On Hold</string>
+    <string name="widget_st_dropped">Dropped</string>
+    <string name="widget_st_plan_to_watch">Plan to Watch</string>
+    <dimen name="widget_radius">20dp</dimen>
+    <style name="WidgetTap" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+    <style name="WidgetDialog" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@drawable/widget_bg</item>
+        <item name="android:windowMinWidthMajor">320dp</item>
+        <item name="android:windowMinWidthMinor">88%</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:colorControlHighlight">@color/widget_line</item>
+    </style>
+    <style name="WidgetStatusRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textColor">@color/widget_text</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

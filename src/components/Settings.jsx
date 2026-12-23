@@ -9,6 +9,7 @@ import Importer from './Importer.jsx';
 import InstallApp from './Install.jsx';
 import { useInstall } from '../lib/install.js';
 import Logins from './Logins.jsx';
+import WidgetsSetting from './WidgetsSetting.jsx';
 import YourData from './YourData.jsx';
 import TabRow from './TabRow.jsx';
 import { usePhone } from '../lib/usePhone.js';
@@ -86,6 +87,10 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
       <section>
         <h3>Episode alerts</h3>
         <AlertsSetting on={alerts} onChange={onAlerts} notify={notify} />
+      </section>
+      <section>
+        <h3>Widgets</h3>
+        <WidgetsSetting notify={notify} />
       </section>
       <section>
         <h3>{user && !user.mal && user.ani ? 'Your list' : 'MyAnimeList'}</h3>

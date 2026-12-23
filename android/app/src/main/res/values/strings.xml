@@ -4,4 +4,5 @@
     <string name="title_activity_main">Tier List</string>
     <string name="package_name">com.myanimetierlist.app</string>
     <string name="custom_url_scheme">com.myanimetierlist.app</string>
+    <string name="site_url">https://myanimetierlist.vercel.app</string>
 </resources>

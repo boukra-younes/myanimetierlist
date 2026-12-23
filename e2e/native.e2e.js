@@ -4,22 +4,27 @@ import { expect, nav, seed, test, workspace } from './helpers.js';
 
 // Inside the Android app, Capacitor's native side adds `androidBridge` and the plugin list before the page loads, and
 // plugin calls go through nativePromise and nativeCallback. This stands in for it and records the calls.
-const asAndroidApp = (page, build = '1', files = null) => page.addInitScript(([appBuild, canSave]) => {
+const asAndroidApp = (page, build = '1', files = null, widgets = null) => page.addInitScript(([appBuild, canSave, edits]) => {
   window.nativeCalls = JSON.parse(sessionStorage.getItem('nativeCalls') ?? '[]'); // kept across reloads
   window.nativeListeners = {};
   window.androidBridge = { postMessage() {} };
   const answers = { getInfo: { id: 'com.myanimetierlist.app', name: 'Tier List', version: '1.1', build: appBuild }, getLaunchUrl: {} };
+  window.widgetEdits = edits;
   window.Capacitor = {
     PluginHeaders: [
       { name: 'Browser', methods: [{ name: 'open', rtype: 'promise' }, { name: 'close', rtype: 'promise' }] },
       { name: 'LocalNotifications', methods: ['checkPermissions', 'requestPermissions', 'getPending', 'cancel', 'schedule'].map((name) => ({ name, rtype: 'promise' })) },
       { name: 'App', methods: ['addListener', 'removeListener', 'minimizeApp', 'getInfo', 'getLaunchUrl'].map((name) => ({ name, rtype: name === 'addListener' ? 'callback' : 'promise' })) },
       ...(canSave ? [{ name: 'Filesystem', methods: [{ name: 'writeFile', rtype: 'promise' }] }, { name: 'Share', methods: [{ name: 'share', rtype: 'promise' }] }] : []),
+      ...(edits ? [{ name: 'Widgets', methods: ['set', 'take', 'done', 'pin', 'addListener', 'removeListener'].map((name) => ({ name, rtype: name === 'addListener' ? 'callback' : 'promise' })) }] : []),
     ],
     nativePromise(plugin, method, options) {
       window.nativeCalls.push([plugin, method, options ?? {}]);
       sessionStorage.setItem('nativeCalls', JSON.stringify(window.nativeCalls));
       if (method === 'writeFile') return canSave === 'refused' && options.directory === 'EXTERNAL_STORAGE' ? Promise.reject(new Error('denied')) : Promise.resolve({ uri: `file:///${options.path}` });
+      if (method === 'take') return Promise.resolve({ edits: window.widgetEdits, upTo: 9 });
+      if (method === 'done') window.widgetEdits = [];
+      if (method === 'pin') return Promise.resolve({ ok: options.kind !== 'stats' });
       if (method === 'checkPermissions') return Promise.resolve({ display: sessionStorage.getItem('notifPerm') ?? 'prompt' });
       if (method === 'requestPermissions') { sessionStorage.setItem('notifPerm', 'granted'); return Promise.resolve({ display: 'granted' }); }
       if (method === 'getPending') return Promise.resolve({ notifications: [] });
@@ -30,7 +35,7 @@ const asAndroidApp = (page, build = '1', files = null) => page.addInitScript(([a
       return 'callback-1';
     },
   };
-}, [build, files]);
+}, [build, files, widgets]);
 const calls = (page) => page.evaluate(() => window.nativeCalls);
 const pressBack = async (page) => {
   await page.waitForFunction(() => window.nativeListeners.backButton);
@@ -262,4 +267,50 @@ test('android app: where the phone refuses the gallery, the share sheet offers a
 test('android app: an older version says it cannot save files', async ({ page }) => {
   await asAndroidApp(page, '11');
   await expect(await openPoster(page)).toContainText('Update the app');
+});
+
+const given = async (page) => (await calls(page)).filter(([plugin, method]) => plugin === 'Widgets' && method === 'set').at(-1)?.[2].data;
+
+test('android app: widgets get the lists, and what was changed on them comes in', async ({ page }) => {
+  await page.route('https://graphql.anilist.co/**', (route) => route.fulfill({ json: { data: { Page: { media: [] } } } }));
+  const ws = workspace(6);
+  const list = Object.values(ws.lists)[0];
+  Object.assign(list.items['1'], { status: 'watching', progress: 2, episodes: 12 });
+  ws.watchlist = { 90: { id: '90', title: 'Queued', at: 1 } };
+  await asAndroidApp(page, '13', null, [
+    { id: '1', progress: 3, sent: true, n: 1, at: Date.now() },
+    { id: '90', status: 'watching', start: true, show: { title: 'Queued' }, n: 2 },
+  ]);
+  await seed(page, ws);
+  await page.goto('/');
+  await expect.poll(async () => (await given(page))?.watching.map((i) => [i.title, i.progress]).sort()).toEqual([['Queued', 0], ['Show 1', 3]]);
+  expect((await given(page)).upnext).toEqual([]);
+  expect(await calls(page)).toContainEqual(['Widgets', 'done', { upTo: 9 }]);
+
+  // A change made while the app is open, then a tap on a show.
+  await page.evaluate(() => { window.widgetEdits = [{ id: '1', progress: 4, sent: true, n: 3, at: Date.now() }]; window.nativeListeners.edited({}); });
+  await expect.poll(async () => (await given(page)).watching.find((i) => i.id === '1').progress).toBe(4);
+  await page.evaluate(() => window.nativeListeners.appUrlOpen({ url: 'com.myanimetierlist.app://open?show=1&t=1' }));
+  await expect(page.getByRole('dialog', { name: 'Show 1' })).toBeVisible();
+  await page.evaluate(() => window.nativeListeners.appUrlOpen({ url: 'com.myanimetierlist.app://open?view=stats&t=2' }));
+  await expect(page.locator('main')).toHaveAttribute('data-view', 'stats');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('android app: Settings puts widgets on the home screen; an older app and the website say what is needed', async ({ page, context }) => {
+  await asAndroidApp(page, '13', null, []);
+  await seed(page, workspace(6));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add the widget Tier list' }).click();
+  await expect.poll(() => calls(page)).toContainEqual(['Widgets', 'pin', { kind: 'tiers' }]);
+  await page.getByRole('button', { name: 'Add the widget Statistics' }).click();
+  await expect(page.getByText('Hold an empty spot on it', { exact: false })).toBeVisible();
+
+  const old = await context.newPage();
+  await asAndroidApp(old, '12');
+  await seed(old, workspace(6));
+  await old.goto('/');
+  await old.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await expect(old.getByText('Home-screen widgets need version 3.2')).toBeVisible();
 });

@@ -68,6 +68,18 @@ restrict the 6 MB workspace cap. The browser's own local storage (often about 5 
 
 The Currently watching shelf shows how many new episodes of an airing show are out. In the phone app (build 3, version 1.2, and later) Settings has "Episode alerts": it plans local notifications for the next episodes of shows with the status Watching, two weeks ahead, and plans them again each time the app opens. Nothing is sent from a server. The website cannot send notifications; it only shows the count.
 
+## Home-screen widgets (Android)
+
+Build 13 (3.2) of the Android app has eight widgets: Watching, Watching (one show), Up next, the two together, New episodes, Tier list, Discover and Statistics. Settings > Widgets puts one on the home screen.
+
+- The page gives the widgets a copy of what they show through the `Widgets` plugin (`src/lib/widgets.js`, `src/lib/useWidgets.js`; native side in `android/app/src/main/java/com/myanimetierlist/app/widgets/`).
+- A change made on a widget shows at once and is sent by `WidgetSync` to `POST /api/mallist` with the app's own login, also with the app closed; without a connection it waits. `ani: true` makes the server save it to AniList too. When AniList counts the show in parts, or the login has run out, it waits for the app to open.
+- Changes stay in a list until the page has taken them (`applyEdits`), so the board, the activity and the queue have them too.
+- Every two hours, and on Refresh, the widgets ask `GET /api/mal?me=1&status=watching` what is being watched.
+- `cd android && ./gradlew testDebugUnitTest` tests them without a phone; with `PICTURES=<folder>` it also draws them. The previews in `res/drawable-nodpi` and `res/drawable-night-nodpi` are those pictures.
+
+An iPhone has no widgets yet: they need a WidgetKit extension made in Xcode on a Mac.
+
 ## AniList
 
 - Log in with MyAnimeList or AniList. AniList uses its browser login with the public client id `60445` (redirect URL

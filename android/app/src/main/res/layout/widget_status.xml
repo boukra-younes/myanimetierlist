@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp">
+    <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="18sp" android:textColor="@color/widget_text" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+    <LinearLayout android:id="@+id/episodes" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginTop="12dp" android:layout_marginBottom="8dp">
+        <TextView android:id="@+id/line" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="15sp" android:textColor="@color/widget_muted" />
+        <ImageView android:id="@+id/less" android:layout_width="48dp" android:layout_height="48dp" android:background="@drawable/widget_button" android:scaleType="center" android:src="@drawable/widget_ic_minus" android:contentDescription="@string/widget_one_less" />
+        <ImageView android:id="@+id/more" android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="8dp" android:background="@drawable/widget_button" android:scaleType="center" android:src="@drawable/widget_ic_plus" android:contentDescription="@string/widget_one_more" />
+    </LinearLayout>
+    <TextView android:id="@+id/st_watching" style="@style/WidgetStatusRow" android:text="@string/widget_st_watching" android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/st_completed" style="@style/WidgetStatusRow" android:text="@string/widget_st_completed" android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/st_on_hold" style="@style/WidgetStatusRow" android:text="@string/widget_st_on_hold" android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/st_dropped" style="@style/WidgetStatusRow" android:text="@string/widget_st_dropped" android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/st_plan_to_watch" style="@style/WidgetStatusRow" android:text="@string/widget_st_plan_to_watch" android:layout_marginTop="4dp" />
+    <TextView android:id="@+id/open" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="12dp" android:gravity="center" android:background="@drawable/widget_button_main" android:text="@string/widget_open" android:textSize="15sp" android:textColor="@color/widget_on_brand" android:textStyle="bold" />
+</LinearLayout>
+</ScrollView>

@@ -1,4 +1,5 @@
 // Public MAL list import, one page per request so the browser can show progress.
+import { STATUSES } from '../shared/schema.js';
 import { json } from './http.js';
 import { EXPIRED, malSession } from './maltoken.js';
 import { currentUser } from './session.js';
@@ -10,8 +11,9 @@ export async function mal(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   const mine = params.get('me') === '1'; // the logged-in person's own list, private or not
   const username = mine ? '@me' : params.get('username') ?? '';
+  const status = params.get('status'); // only shows with this status: what the phone widgets ask for
   const offset = Number(params.get('offset') ?? 0);
-  if ((!mine && !USERNAME.test(username)) || !Number.isInteger(offset) || offset < 0 || offset > 20000) return json({ error: 'invalid username' }, 400);
+  if ((!mine && !USERNAME.test(username)) || !Number.isInteger(offset) || offset < 0 || offset > 20000 || (status && !STATUSES.includes(status))) return json({ error: 'invalid username' }, 400);
   if (!env.MAL_CLIENT_ID) return json({ error: 'MAL_CLIENT_ID is not configured on the server' }, 503);
   let session = null;
   if (mine) {
@@ -21,7 +23,7 @@ export async function mal(request, env, fetchImpl = fetch) {
   }
   const reply = session?.reply ?? json;
   const url = `https://api.myanimelist.net/v2/users/${username}/animelist?${new URLSearchParams({
-    fields: 'list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date,num_times_rewatched},alternative_titles,num_episodes', limit: PAGE, offset, nsfw: 'true',
+    fields: 'list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date,num_times_rewatched},alternative_titles,num_episodes', limit: PAGE, offset, nsfw: 'true', ...(status && { status }),
   })}`;
   try {
     if (session?.stale() && !(await session.renew())) return reply({ error: EXPIRED }, 401);

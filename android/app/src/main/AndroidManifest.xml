@@ -36,6 +36,72 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- The home-screen widgets (widgets/Widgets.java). -->
+        <receiver android:name=".widgets.Widgets$Watching" android:label="@string/widget_watching" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_watching" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$One" android:label="@string/widget_one" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_one" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Next" android:label="@string/widget_next" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Both" android:label="@string/widget_both" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_both" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Episodes" android:label="@string/widget_episodes" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_episodes" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Tiers" android:label="@string/widget_tiers" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_tiers" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Discover" android:label="@string/widget_discover" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_discover" />
+        </receiver>
+        <receiver android:name=".widgets.Widgets$Stats" android:label="@string/widget_stats" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stats" />
+        </receiver>
+        <service android:name=".widgets.WidgetRows" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
+        <receiver android:name=".widgets.WidgetTap$Receiver" android:exported="false" />
+        <activity
+            android:name=".widgets.WidgetTap"
+            android:theme="@style/WidgetTap"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
+        <activity
+            android:name=".widgets.WidgetStatus"
+            android:theme="@style/WidgetDialog"
+            android:label="@string/app_name"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="false" />
     </application>
 
     <!-- Permissions -->

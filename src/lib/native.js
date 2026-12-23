@@ -70,6 +70,22 @@ export function goBack(win, leave) {
   return leave();
 }
 
+const linked = []; // who wants to know what a widget opened
+let missed = null; // a link that came before anyone did
+/** Calls `run(url)` for links into the app, also one that opened it a moment ago. Returns how to stop. */
+export function onAppLink(run) {
+  linked.push(run);
+  if (missed) { const url = missed; missed = null; run(url); }
+  return () => { linked.splice(linked.indexOf(run), 1); };
+}
+const LINK_SEEN = 'atl:app-link';
+function openedBy(win, url) {
+  if (!url?.startsWith(`${APP_SCHEME}://open`)) return;
+  // The app keeps telling which link opened it, also after a reload: each one counts once.
+  try { if (win.sessionStorage.getItem(LINK_SEEN) === url) return; win.sessionStorage.setItem(LINK_SEEN, url); } catch { /* storage blocked */ }
+  if (linked.length) linked.forEach((run) => run(url)); else missed = url;
+}
+
 export async function startNativeApp(win = window) {
   if (!isNativeApp(win)) return;
   const [{ Browser }, { App }] = await Promise.all([import('@capacitor/browser'), import('@capacitor/app')]);
@@ -83,7 +99,7 @@ export async function startNativeApp(win = window) {
     win.localStorage.setItem(LOGIN_KEY, verifier);
     await Browser.open({ url: `${win.location.origin}/api/login?app=${await sha256(win, verifier)}${link ? '&link=1' : ''}` });
   };
-  const finish = (url) => finishAppLogin(win, url, () => Browser.close().catch(() => {}));
+  const finish = (url) => { openedBy(win, url); return finishAppLogin(win, url, () => Browser.close().catch(() => {})); };
   await App.addListener('appUrlOpen', ({ url }) => finish(url));
   const launch = await App.getLaunchUrl().catch(() => null); // the app was closed while the browser was open
   if (launch?.url) await finish(launch.url);
