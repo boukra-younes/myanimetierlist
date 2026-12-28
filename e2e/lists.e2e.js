@@ -105,3 +105,26 @@ test('save a poster: pick one, a size and a kind of file', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Close' }).last().click();
   await expect(page.getByRole('dialog', { name: 'Show 1' })).toBeVisible();
 });
+
+test('Unranked waits for a score before it shows what is on hold or dropped', async ({ page }) => {
+  const ws = workspace(10, { pooled: 5 }); // 6 to 10 are unranked, 1 to 5 in tiers
+  const { items } = Object.values(ws.lists)[0];
+  for (const [id, status, score] of [['1', 'on_hold', 0], ['6', 'on_hold', 0], ['7', 'on_hold', 8], ['8', 'dropped', 0], ['9', 'watching', 0]]) Object.assign(items[id], { status, score });
+  await seed(page, ws);
+  await page.goto('/');
+  const tray = page.getByRole('region', { name: 'Unranked' });
+  await expect(tray.getByRole('heading', { name: 'Unranked (3)' })).toBeVisible();
+  await expect(tray.locator('.card')).toHaveCount(3);
+  await expect(tray.locator('.card[data-id="6"], .card[data-id="8"]')).toHaveCount(0);
+  await expect(page.locator('.card[data-id="1"]')).toBeVisible(); // it has a tier
+  await expect(page.getByText('10 anime · 5 ranked · 3 unranked')).toBeVisible();
+
+  // Moving with the keyboard skips what is not there.
+  await tray.locator('.card[data-id="7"]').focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => tray.locator('.card').evaluateAll((all) => all.map((c) => c.dataset.id))).toEqual(['9', '7', '10']);
+
+  // The Library still has them; with a score one joins Unranked.
+  await tray.getByRole('button', { name: '1 on hold' }).click();
+  await expect(page.getByText('1 of 10 anime match')).toBeVisible();
+});

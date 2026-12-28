@@ -44,7 +44,7 @@ import { clearWidgets } from './lib/widgets.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
 import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList, getToken, setToken, wholeShows } from './lib/anilistSync.js';
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
-import { locationOf } from './lib/tierState.js';
+import { locationOf, restingIn } from './lib/tierState.js';
 import { useAiringOf } from './lib/ongoing.js';
 
 // Everything but the tier list itself is downloaded after it, in this order (see preloadPages).
@@ -179,6 +179,9 @@ function Editor({ auth, onLogout, onSignIn }) {
   useAiringOf(useMemo(() => [...new Set([...Object.values(ws.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(ws.watchlist)])], [ws.lists, ws.watchlist]));
   const { series, records: seriesRecords, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
+  // What the Unranked tray shows. A card for a series is there as long as one of its shows is.
+  const resting = useMemo(() => restingIn(list), [list]);
+  const tray = resting.size ? board.pool.filter((id) => !(board.items[id].members ?? [id]).every((m) => resting.has(m))) : board.pool;
   // How many parts of its series are on the list, for the shows being watched.
   // Sequels of finished shows that are nowhere on the list: only told about, never added without asking.
   const [seenSequels, setSeenSequels] = useState(() => pref.get('seq-seen') ?? '');
@@ -229,7 +232,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     else notify(params.get('why')?.slice(0, 200) || 'Linking did not finish. Please try again.', true);
   }, [notify]);
   const live = useRef({});
-  live.current = { ws, list: board, selected, details, help, view, grouped: board !== list };
+  live.current = { ws, list: board, tray, selected, details, help, view, grouped: board !== list };
   const searchRef = useRef(null);
   const boardRef = useRef(null);
   const engine = useRef(null);
@@ -429,7 +432,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const addShow = (item, status = 'completed', after = '') => { // after: 'back' to its details, or 'quiet' while swiping
     if (list.items[item.id]) return notify('Already in this list');
     addToBoard(list.id, [item], status, item.id);
-    notify(`Added “${item.title}” to Unranked as ${STATUS_LABELS[status]}`);
+    notify(`Added “${item.title}” ${['on_hold', 'dropped'].includes(status) && !item.score ? '' : 'to Unranked '}as ${STATUS_LABELS[status]}`);
     offerRelatives(item, list.id, status, after === 'quiet', after === 'back');
   };
 
@@ -652,7 +655,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       if (!key.startsWith('arrow')) return;
       e.preventDefault();
       if (!e.shiftKey) return focusNeighbour(card, e.key);
-      const ids = here === 'pool' ? l.pool : l.tiers.find((t) => t.id === here).items;
+      const ids = here === 'pool' ? live.current.tray : l.tiers.find((t) => t.id === here).items;
       const i = ids.indexOf(id);
       if (key === 'arrowleft' && i > 0) onMove([id], here, ids[i - 1]);
       else if (key === 'arrowright' && i < ids.length - 1) onMove([id], here, ids[i + 2] ?? null);
@@ -672,7 +675,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const total = Object.keys(list.items).length;
   const ranked = rankedCount(list);
   const q = search.trim().toLowerCase();
-  const found = q ? board.pool.filter((id) => board.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : board.pool;
+  const found = q ? tray.filter((id) => board.items[id].title.toLowerCase().includes(q) || `#${id}` === q) : tray;
   const POOL_SORTS = {
     title: (a, b) => board.items[a].title.localeCompare(board.items[b].title),
     score: (a, b) => board.items[b].score - board.items[a].score,
@@ -807,10 +810,10 @@ function Editor({ auth, onLogout, onSignIn }) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:mt-0 max-tab:mb-2 max-tab:gap-1.5">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
                 <button className="group inline-flex items-center gap-2.5 max-tab:gap-1.5 min-w-0 p-0 border-0 bg-transparent text-muted text-[.85rem] font-normal hover:text-fg" aria-expanded={numbers} aria-controls="tier-numbers" title="Numbers of this tier list" disabled={!total} onClick={() => setNumbers(!numbers)}>
-                <span>{phone ? `${ranked} of ${total} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked} unranked`}</span>
+                <span>{phone ? `${ranked} of ${total - resting.size} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked - resting.size} unranked`}</span>
                 {/* How the shows are spread over the tiers. */}
-                <span className="flex w-[130px] max-tab:w-9 max-[370px]:hidden h-2 rounded-full overflow-hidden bg-raised" role="img" aria-label={`${Math.round((ranked / (total || 1)) * 100)}% ranked`}>
-                  {list.tiers.map((t) => <i key={t.id} style={{ width: `${(t.items.length / (total || 1)) * 100}%`, background: t.color }} />)}
+                <span className="flex w-[130px] max-tab:w-9 max-[370px]:hidden h-2 rounded-full overflow-hidden bg-raised" role="img" aria-label={`${Math.round((ranked / (total - resting.size || 1)) * 100)}% ranked`}>
+                  {list.tiers.map((t) => <i key={t.id} style={{ width: `${(t.items.length / (total - resting.size || 1)) * 100}%`, background: t.color }} />)}
                 </span>
                 <span className={`transition-transform ${numbers ? '-rotate-90' : 'rotate-90'}`}><Icon name="chevronRight" /></span>
                 </button>
@@ -862,14 +865,21 @@ function Editor({ auth, onLogout, onSignIn }) {
                   </div>
                 )}
                 <div className={`row ${POOL_ROW} ${tall ? POOL_ROW_TALL : POOL_ROW_SHORT}`}>
-                  <h2>Unranked ({board.pool.length})</h2>
+                  <h2>Unranked ({tray.length})</h2>
                   <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
                   <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
                     <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
                   </select>
-                  <button className="order-1 max-tab:inline-flex max-tab:items-center max-tab:justify-center max-tab:order-0" disabled={!list.pool.length} onClick={() => setDetails(list.pool[Math.floor(Math.random() * list.pool.length)])}>Random pick</button>
+                  <button className="order-1 max-tab:inline-flex max-tab:items-center max-tab:justify-center max-tab:order-0" disabled={!tray.length} onClick={() => { const from = list.pool.filter((id) => !resting.has(id)); setDetails(from[Math.floor(Math.random() * from.length)]); }}>Random pick</button>
                   <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
                 </div>
+                {resting.size > 0 && (
+                  <p className={`muted text-[.8rem] m-0 mb-2 ${tall ? '' : 'max-tab:hidden'}`}>
+                    Not here until you score them: {[['on_hold', 'on hold'], ['dropped', 'dropped']].map(([status, name]) => [status, name, [...resting].filter((id) => list.items[id].status === status).length]).filter(([, , n]) => n).map(([status, name, n], i) => (
+                      <span key={status}>{i > 0 && ', '}<button className="link" onClick={() => drill({ status, ranked: 'no', score: 'none' })}>{n} {name}</button></span>
+                    ))}
+                  </p>
+                )}
                 <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
                   empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
               </section>

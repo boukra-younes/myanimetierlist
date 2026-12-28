@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LIMITS } from '../../shared/schema.js';
+import { restingIn } from '../lib/tierState.js';
 import { Cover } from './AnimeCard.jsx';
 import { Confirm } from './Dialog.jsx';
 
@@ -38,7 +39,8 @@ export function Templates({ list, templates, dispatch, act }) {
 export function RandomPick({ list, onJump }) {
   const [scope, setScope] = useState('pool');
   const [picked, setPicked] = useState(null);
-  const ids = scope === 'pool' ? list.pool : Object.keys(list.items);
+  const resting = restingIn(list); // not on the page, so there is nothing to jump to
+  const ids = (scope === 'pool' ? list.pool : Object.keys(list.items)).filter((id) => !resting.has(id));
   const roll = () => {
     const others = ids.length > 1 ? ids.filter((id) => id !== picked) : ids;
     setPicked(others[Math.floor(Math.random() * others.length)] ?? null);

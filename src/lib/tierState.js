@@ -1,8 +1,19 @@
 // Pure board reducer for ONE list. Returns the same object when nothing changes.
 import { LIMITS, PALETTE, newId, sanitizeItem, sanitizeSeriesTiers } from '../../shared/schema.js';
-import { twinsOf } from './same.js';
+import { ringOf, twinsOf } from './same.js';
 
 export const locationOf = (list, id) => list.tiers.find((t) => t.items.includes(id))?.id ?? 'pool';
+
+/**
+ * Shows the tier list page leaves out of Unranked: on hold or dropped, not in a tier and without a score. There is
+ * nothing to rank about them yet. They stay on the list, so the Library and everything else has them as before.
+ */
+export function restingIn(list) {
+  const rests = (id) => ['on_hold', 'dropped'].includes(list.items[id]?.status) && !(list.items[id].score > 0);
+  const ring = ringOf(list.same);
+  // Shows that count as one item come and go together.
+  return new Set(list.pool.filter((id) => (ring.get(id) ?? [id]).every((t) => !list.items[t] || rests(t))));
+}
 
 const isLocked = (list, id) => !!list.tiers.find((t) => t.id === id)?.locked;
 const mapTiers = (list, fn) => ({ ...list, tiers: list.tiers.map(fn) });
