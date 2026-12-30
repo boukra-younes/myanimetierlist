@@ -113,12 +113,15 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
 
 export default function Library({ top, tools, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, collections = [], onCollections, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
   // Asked for by the address or by the page that led here; otherwise as they were left.
-  const [asked] = useState(() => readLibrary(window.location.search) ?? (preset ? { query: '', filters: { ...NO_FILTERS, ...preset } } : null));
+  const [asked] = useState(() => readLibrary(window.location.search) ?? (preset && !window.history.state?.usr?.used ? { query: '', filters: { ...NO_FILTERS, ...preset } } : null));
   const [query, setQuery] = useKept('library-query', '', asked?.query);
   const [filters, setFilters] = useKept('library-filters', NO_FILTERS, asked?.filters);
   useEffect(() => {
     const write = () => { // also after a step back, which may land on an older address of this page
-      if (window.location.pathname === PATHS.library) window.history.replaceState(window.history.state, '', PATHS.library + libraryQuery(query, filters));
+      if (window.location.pathname !== PATHS.library) return;
+      // From here on the address says what is shown, not what the page that led here asked for.
+      const at = window.history.state;
+      window.history.replaceState(at?.usr ? { ...at, usr: { ...at.usr, used: true } } : at, '', PATHS.library + libraryQuery(query, filters));
     };
     write();
     window.addEventListener('popstate', write);

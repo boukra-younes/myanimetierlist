@@ -109,6 +109,20 @@ test('filters chosen in Statistics come back with the back button', async ({ pag
   await expect(count).not.toHaveText(text);
 });
 
+test('filters from Statistics that were cleared stay cleared after a reload', async ({ page }) => {
+  await seed(page, workspace(40));
+  await page.goto('/stats');
+  await page.getByTitle('Show S in the Library').first().click();
+  await view(page, 'library');
+  const count = page.getByText(/ match/).first();
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  const everything = await count.textContent();
+  await page.reload();
+  await view(page, 'library');
+  await expect(count).toHaveText(everything);
+});
+
 test('addresses from before still work, and one that names nothing shows the tier list', async ({ page }) => {
   await seed(page, workspace(6));
   await page.goto('/#library');
