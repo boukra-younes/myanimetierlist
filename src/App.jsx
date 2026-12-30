@@ -19,7 +19,7 @@ import Importer from './components/Importer.jsx';
 import InstallApp from './components/Install.jsx';
 import { promptInstall, useInstall } from './lib/install.js';
 import Watching from './components/Watching.jsx';
-import { byItem, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
+import { byItem, cardOf, collect, keepTogether, moveSeries, seriesBoard, unseenSequels } from './lib/series.js';
 import { useSeries } from './lib/useSeries.js';
 import TierBoard from './components/TierBoard.jsx';
 import Zone from './components/Zone.jsx';
@@ -46,6 +46,7 @@ import { aniDeleteBatch, aniIds, aniRemove, aniSaveBatch, aniWrite, fetchAniList
 import { applySync, planSync, readPaired, savePaired } from './lib/listSync.js';
 import { locationOf, restingIn } from './lib/tierState.js';
 import { useAiringOf } from './lib/ongoing.js';
+import { Sites, siteNames } from './lib/sites.js';
 
 // Everything but the tier list itself is downloaded after it, in this order (see preloadPages).
 const WAIT = <p className="muted" role="status">Loading…</p>;
@@ -272,7 +273,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     const { grouped: byseries, list: shown } = live.current;
     if (!byseries) act({ type: 'move', ids, to, before });
     else {
-      const layout = moveSeries(shown, ids, to, before);
+      const layout = moveSeries(shown, ids.map((id) => cardOf(shown, id)), to, before); // a part moves its whole series
       if (layout) act({ type: 'seriesLayout', layout });
     }
     setSelected(null);
@@ -439,7 +440,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const watchLater = useCallback((show, ask = true) => {
     if (wsRef.current.watchlist[show.id]) {
       unsave(show.id);
-      notify(user ? `Removed “${show.title}” from Plan to Watch and ${[user.mal && 'MyAnimeList', user.ani && 'AniList'].filter(Boolean).join(' and ')}` : `Removed “${show.title}” from Plan to Watch`);
+      notify(user ? `Removed “${show.title}” from Plan to Watch and ${siteNames(user)}` : `Removed “${show.title}” from Plan to Watch`);
       if (ask) offerRemoval([show]);
       return;
     }
@@ -629,7 +630,9 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => {
     function onKey(e) {
       const { list: l, selected: picked, details: d, help: h, view: v } = live.current;
-      if ((v !== 'editor' && v !== 'library' && !(v === 'discover' && e.key === '/')) || d || h || document.querySelector('.dlg') || e.target.closest?.('input, textarea, select')) return;
+      if (d || h || document.querySelector('.dlg') || e.target.closest?.('input, textarea, select')) return;
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) return setHelp(true); // from every page
+      if (v !== 'editor' && v !== 'library' && !(v === 'discover' && e.key === '/')) return;
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && (key === 'z' || key === 'y')) {
         e.preventDefault();
@@ -637,7 +640,6 @@ function Editor({ auth, onLogout, onSignIn }) {
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (key === '/') { e.preventDefault(); return searchRef.current?.focus(); }
-      if (key === '?') return setHelp(true);
       if (v !== 'editor') return;
       if (key === 'escape') return setSelected(null);
       const card = e.target.closest?.('.card');
@@ -700,19 +702,24 @@ function Editor({ auth, onLogout, onSignIn }) {
       ))}
     </span>
   );
-  const jump = (id) => {
+  const jump = (id) => { // to a card on the board, from whichever page
     setSearch('');
-    requestAnimationFrame(() => {
-      const card = boardRef.current?.querySelector(`.card[data-id="${id}"]`);
-      card?.scrollIntoView({ block: 'center' });
-      card?.focus();
-    });
+    if (view !== 'editor') setView('editor');
+    let tries = 0;
+    const find = () => { // the board may take a moment to be drawn
+      const card = boardRef.current?.querySelector(`.card[data-id="${cardOf(live.current.list, id)}"]`);
+      if (!card) { if (tries++ < 30) requestAnimationFrame(find); return; }
+      card.scrollIntoView({ block: 'center' });
+      card.focus();
+    };
+    requestAnimationFrame(find);
   };
 
   const drill = (filters) => { setSelected(null); setView('library', filters); };
-  const account = { user, onProfile: () => setView('profile'), onShortcuts: () => setHelp(true), onLogout, onSignIn };
+  const account = { user, onProfile: () => setView('profile'), onSettings: () => setOptions(true), onShortcuts: () => setHelp(true), onLogout, onSignIn };
 
   return (
+    <Sites.Provider value={siteNames(user)}>
     <div className={SHELL}>
       <header className={TOP}>
         <img className="hidden size-[30px] flex-none max-tab:block" src={logoIcon} alt="MyAnimeTierList" />
@@ -889,10 +896,10 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
       </main>
 
-      {details && <Details key={details} collections={collections} onCollections={saveCollections} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, 'back')} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} collections={collections} onCollections={saveCollections} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, 'back')} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(cardOf(board, id)); setView('editor'); }} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
-          <p>Mark it Completed on MyAnimeList? You can score it next.</p>
+          <p>Mark it Completed on {siteNames(user)}? You can score it next.</p>
           <div className="row end">
             <button onClick={() => setFinished(null)}>Not yet</button>
             <button className="primary" onClick={() => { editMal(finished.id, { status: 'completed' }); setDetails(finished.id); setFinished(null); }}>Mark Completed</button>
@@ -954,5 +961,6 @@ function Editor({ auth, onLogout, onSignIn }) {
       <Toaster position="top-center" offset={84} mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 8px)' }} closeButton duration={6000} visibleToasts={3} theme="system"
         toastOptions={{ classNames: { toast: '!bg-raised !text-fg !border-line !rounded-full !shadow-card', error: '!border-danger', closeButton: '!bg-raised !text-fg !border-line' } }} />
     </div>
+    </Sites.Provider>
   );
 }

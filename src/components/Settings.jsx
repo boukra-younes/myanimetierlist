@@ -110,7 +110,7 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
       </section>
       <section>
         <h3>Display</h3>
-        <div className="row">{toggle('titles', 'Show titles')}{toggle('scores', 'Show my MAL score')}</div>
+        <div className="row">{toggle('titles', 'Show titles')}{toggle('scores', 'Show my scores')}</div>
         <span className="segmented" role="group" aria-label="Card size">
           {DENSITIES.map((d) => <button key={d} aria-pressed={settings.density === d} onClick={() => setting({ density: d })}>{d[0].toUpperCase() + d.slice(1)}</button>)}
         </span>

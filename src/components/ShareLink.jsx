@@ -36,14 +36,14 @@ export default function ShareLink({ list, user, onSignIn, notify, onClose }) {
     <Dialog title="Share a link" onClose={onClose}>
       {!user ? (
         <>
-          <p>A link needs your MyAnimeList login, so it stays yours to update or remove.</p>
+          <p>A link needs a login, so it stays yours to update or remove.</p>
           <div className="row end"><button onClick={onClose}>Close</button><button className="primary" onClick={() => { onClose(); onSignIn(); }}>Log in</button></div>
         </>
       ) : loading ? <p className="muted" role="status">Checking…</p> : (
         <>
           <p>Anyone with the link can see <strong>{list.title}</strong>: your tiers, and the titles and covers in them ({ranked} ranked). They do not need an account, and can re-rank it for themselves.</p>
           <label><input type="checkbox" checked={scores} onChange={(e) => setScores(e.target.checked)} /> Show my scores</label>
-          <label><input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} /> Show my MyAnimeList name ({user.name})</label>
+          <label><input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} /> Show my name ({user.name})</label>
           <p className="muted">It is a snapshot. Press Update after you change your list. Shows not placed in a tier are not shared.</p>
           {id && (
             <div className="row my-2.5 [&_input]:flex-[1_1_220px] [&_input]:min-w-0">

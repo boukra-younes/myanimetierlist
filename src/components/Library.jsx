@@ -13,6 +13,7 @@ import { AddToList, ManageLists } from './Lists.jsx';
 import { SheetDone, SheetFields, SheetGroup } from './Options.jsx';
 import TabRow from './TabRow.jsx';
 import { PAGE_TITLE } from '../lib/ui.js';
+import { NOT_LOGGED_IN, useSites } from '../lib/sites.js';
 import { usePhone } from '../lib/usePhone.js';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
@@ -265,6 +266,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
     </label>
   );
   const phone = usePhone();
+  const sites = useSites();
   const sortControls = (
     <>
       <select value={sort} onChange={(e) => { setSort(e.target.value); pref.set('lib-sort', e.target.value); }} aria-label="Sort">{Object.entries(SORTS).map(([v, t]) => <option key={v} value={v}>Sort: {t}</option>)}</select>
@@ -374,7 +376,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       {selected.length > 0 && (
         <div className="sticky bottom-2.5 z-3 flex flex-wrap gap-2 items-center my-3 py-3 px-4 bg-[color-mix(in_srgb,var(--surface)_96%,transparent)] border border-line rounded-card shadow-card max-tab:bottom-[calc(var(--tabbar)+8px)] max-tab:[&_:is(select,button)]:text-[.8rem] max-tab:[&_:is(select,button)]:py-1 max-tab:[&_:is(select,button)]:px-2.5" role="group" aria-label="Selected anime">
           <strong role="status">{selected.length} selected{hidden > 0 ? ` (${hidden} hidden by filters)` : ''}</strong>
-          <select value="" aria-label="Move selected to tier" onChange={(e) => act({ type: 'move', ids: onBoard, to: e.target.value })}>
+          <select value="" aria-label="Move selected to tier" disabled={!onBoard.length} onChange={(e) => act({ type: 'move', ids: onBoard, to: e.target.value })}>
             <option value="" disabled>Move to tier…</option>
             {open.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             <option value="pool">Unranked</option>
@@ -383,7 +385,7 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
           {onQueue && plannedSelected.some((id) => watchlist[id]) && (
             <button onClick={() => { onQueue(plannedSelected.filter((id) => watchlist[id])); setChecked(new Set()); }}>Add to Up next</button>
           )}
-          {onEdit && (
+          {onEdit && onBoard.length > 0 && (
             <>
               <select value="" aria-label="Set MAL status of selected" onChange={(e) => setMalBulk({ status: e.target.value })}>
                 <option value="" disabled>Set status…</option>
@@ -405,8 +407,9 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       {managing && <ManageLists lists={collections} onChange={onCollections} onShow={(id) => setFilters((f) => ({ ...f, collection: id }))} onClose={() => setManaging(false)} />}
 
       {malBulk && (
-        <Dialog title={`Change ${selected.length} anime on MyAnimeList?`} onClose={() => setMalBulk(null)}>
+        <Dialog title={`Change ${onBoard.length} anime on ${sites}?`} onClose={() => setMalBulk(null)}>
           <p>{malBulk.status ? `Status becomes “${STATUS_LABELS[malBulk.status]}”.` : `Score becomes ${malBulk.score || 'empty'}.`} This edits your real list and Undo does not reverse it.</p>
+          {plannedSelected.length > 0 && <p className="muted">{plannedSelected.length === 1 ? 'The selected Plan to Watch show is' : `The ${plannedSelected.length} selected Plan to Watch shows are`} left as {plannedSelected.length === 1 ? 'it is' : 'they are'}.</p>}
           <div className="row end">
             <button onClick={() => setMalBulk(null)}>Cancel</button>
             <button className="primary" onClick={() => { onBoard.forEach((id) => onEdit(id, malBulk)); setMalBulk(null); }}>Change them</button>
@@ -415,14 +418,11 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
       )}
       {removeOne && (
         <Dialog title={`Remove “${removeOne.title}”?`} onClose={() => setRemoveOne(null)}>
-          <p>{removeOne.planned
-            ? 'It is removed from Plan to Watch and from your MyAnimeList, and that cannot be undone.'
-            : 'It comes off your tier list but stays on your MyAnimeList. You can undo this in the Editor.'}</p>
+          <p>{onRemoveMal ? `It is removed from Plan to Watch and from your ${sites}, and that cannot be undone.` : `It is removed from Plan to Watch. ${NOT_LOGGED_IN}`}</p>
           <div className="row end">
             <button onClick={() => setRemoveOne(null)}>Cancel</button>
             <button className="danger" onClick={() => {
-              if (removeOne.planned) onLater(removeOne, false);
-              else act({ type: 'remove', ids: [removeOne.id] });
+              onLater(removeOne, false); // only Plan to Watch shows have the button
               onRemoved([removeOne]);
               setChecked((c) => { const n = new Set(c); n.delete(removeOne.id); return n; });
               setRemoveOne(null);
@@ -434,8 +434,8 @@ export default function Library({ top, tools, series, seriesBusy, bySeries, onBy
         <Dialog title={`Remove ${selected.length - lockedSelected} anime?`} onClose={() => setRemoving(false)}>
           <ul className="scroll">{selected.filter((id) => !tierOf.get(id)?.locked).map((id) => <li key={id}>{list.items[id].title}</li>)}</ul>
           <p>{onRemoveMal
-            ? 'They are also deleted from your MyAnimeList, with their status and score. That cannot be undone: Undo in the Editor only brings them back here.'
-            : plannedSelected.length > 0 ? 'Plan to Watch shows are also removed from your MyAnimeList, and that cannot be undone.' : 'You are not logged in with MyAnimeList, so their entries there stay. You can undo this.'}</p>
+            ? `They are also deleted from your ${sites}, with their status and score. That cannot be undone: Undo in the Editor only brings shows on your tier list back here.`
+            : `${NOT_LOGGED_IN} ${plannedSelected.length > 0 ? 'Undo brings back the shows on your tier list, not the Plan to Watch ones.' : 'You can undo this.'}`}</p>
           <div className="row end">
             <button onClick={() => setRemoving(false)}>Cancel</button>
             <button className="danger" onClick={() => {

@@ -174,7 +174,7 @@ function Overview({ items, all, data, list, drill, onDetails, tiers, mal }) {
   const most = ranked ? tiers.filter((t) => t.count === Math.max(...tiers.map((x) => x.count))).map((t) => t.name) : [];
   return (
     <div className="stat-grid">
-      <Panel title="Watching status" about="Your MyAnimeList status for each show."><Donut statuses={data.statuses} total={data.statuses.reduce((n, s) => n + s.count, 0) || 1} drill={drill} /></Panel>
+      <Panel title="Watching status" about="The list status of each show."><Donut statuses={data.statuses} total={data.statuses.reduce((n, s) => n + s.count, 0) || 1} drill={drill} /></Panel>
       <Panel title="Anime per tier" about="Count and share of ranked shows in each tier.">
         <Bars label="Anime per tier" rows={tiers.map((t) => ({ key: t.id, label: t.name, value: t.count, color: t.color, text: `${t.count} (${percent(t.count, ranked)})` }))} onPick={(id) => drill({ tier: id })} />
         {ranked > 0 && <p>Most shows: {most.join(', ')}{most.length > 1 && ' (tie)'}.</p>}

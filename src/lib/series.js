@@ -178,6 +178,9 @@ export function seriesBoard(list, series) {
   };
 }
 
+/** The card of a board that shows `id`: its own, or its series'. */
+export const cardOf = (board, id) => (board.items[id] ? id : Object.values(board.items).find((g) => g.members?.includes(id))?.id ?? id);
+
 /** The layout to store after moving series `keys` (in the board from seriesBoard) to `to`, before `before`. */
 export function moveSeries(board, keys, to, before) {
   const locked = new Set(board.tiers.filter((t) => t.locked).map((t) => t.id));

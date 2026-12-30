@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CARD, LABEL, TAGS } from '../lib/ui.js';
 import { MAX_IN_LIST, MAX_LISTS, NAME_MAX, addToList, createList, deleteList, listsOf, removeFromList, renameList } from '../lib/collections.js';
-import Dialog from './Dialog.jsx';
+import Dialog, { Confirm } from './Dialog.jsx';
 import Icon from './Icon.jsx';
 
 /** A box for a new list's name. onCreated(lists, newId) follows onChange(lists). */
@@ -51,6 +51,7 @@ export function AddToList({ lists, ids, onChange, onClose, notify }) {
 export function ManageLists({ lists, onChange, onShow, onClose }) {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
+  const [deleting, setDeleting] = useState(null);
   const save = () => { onChange(renameList(lists, editing, draft)); setEditing(null); };
   return (
     <Dialog title="Your lists" onClose={onClose}>
@@ -69,7 +70,7 @@ export function ManageLists({ lists, onChange, onShow, onClose }) {
                 <>
                   <button className="link flex-auto justify-start text-left" onClick={() => { onShow(l.id); onClose(); }}>{l.name} <span className="muted">· {l.ids.length}</span></button>
                   <button onClick={() => { setEditing(l.id); setDraft(l.name); }} aria-label={`Rename ${l.name}`}>Rename</button>
-                  <button className="danger" onClick={() => onChange(deleteList(lists, l.id))} aria-label={`Delete ${l.name}`}><Icon name="x" /> Delete</button>
+                  <button className="danger" onClick={() => setDeleting(l)} aria-label={`Delete ${l.name}`}><Icon name="x" /> Delete</button>
                 </>
               )}
           </li>
@@ -78,6 +79,8 @@ export function ManageLists({ lists, onChange, onShow, onClose }) {
       </ul>
       <NewList lists={lists} onChange={onChange} />
       <p className="muted">Deleting a list never deletes the shows in it.</p>
+      {deleting && <Confirm title={`Delete the list “${deleting.name}”?`} message="The shows in it stay where they are." action="Delete list"
+        onConfirm={() => onChange(deleteList(lists, deleting.id))} onClose={() => setDeleting(null)} />}
     </Dialog>
   );
 }

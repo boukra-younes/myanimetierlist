@@ -11,7 +11,7 @@ export const Face = ({ user }) => (
 const ITEM = 'flex min-h-[34px] cursor-pointer items-center rounded-lg px-3 py-1.5 text-[.85rem] outline-none data-[highlighted]:bg-raised';
 
 // The account button and its menu (a Radix dropdown: arrow keys, Esc and a click outside all work).
-export default function AvatarMenu({ user, className = 'inline-flex', onProfile, onShortcuts, onLogout, onSignIn }) {
+export default function AvatarMenu({ user, className = 'inline-flex', onProfile, onSettings, onShortcuts, onLogout, onSignIn }) {
   const install = useInstall();
   const item = (label, run) => <Menu.Item className={ITEM} onSelect={run}>{label}</Menu.Item>;
   return (
@@ -25,6 +25,7 @@ export default function AvatarMenu({ user, className = 'inline-flex', onProfile,
             className="avatar-menu z-50 flex min-w-[200px] flex-col gap-1 rounded-card border border-line bg-surface p-2.5 text-fg shadow-card">
             <Menu.Label className="px-3 py-1 font-bold">{user?.name ?? 'Guest'}</Menu.Label>
             {item('Profile', onProfile)}
+            {item('Settings', onSettings)}
             {item('Keyboard shortcuts', onShortcuts)}
             {install === 'prompt' && item('Install app', promptInstall)}
             {user ? item('Log out', onLogout) : item('Log in', onSignIn)}

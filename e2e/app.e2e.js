@@ -1021,7 +1021,7 @@ test('remove: only Plan to Watch cards have the corner button, with a confirmati
   const entry = page.locator('.library .entry').filter({ hasText: 'Saga 8000' });
   await entry.getByRole('button', { name: 'Remove Saga 8000 from your list' }).click();
   const confirm = page.getByRole('dialog', { name: 'Remove “Saga 8000”?' });
-  await expect(confirm).toContainText('from your MyAnimeList');
+  await expect(confirm).toContainText('You are not logged in, so nothing changes on MyAnimeList or AniList.');
   await confirm.getByRole('button', { name: 'Cancel' }).click();
   await expect(entry).toBeVisible();
   await entry.getByRole('button', { name: 'Remove Saga 8000 from your list' }).click();

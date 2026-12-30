@@ -41,7 +41,7 @@ test('share link: a guest is asked to log in first', async ({ page }) => {
   await seed(page, workspace(12));
   await page.goto('/');
   await page.getByRole('button', { name: 'Share link' }).click();
-  await expect(page.getByRole('dialog', { name: 'Share a link' })).toContainText('needs your MyAnimeList login');
+  await expect(page.getByRole('dialog', { name: 'Share a link' })).toContainText('needs a login');
 });
 
 test('a shared list opens without logging in, and can be remixed and saved as an image', async ({ page }) => {

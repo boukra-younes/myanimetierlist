@@ -15,6 +15,7 @@ import Icon from './Icon.jsx';
 import Options from './Options.jsx';
 import TabRow from './TabRow.jsx';
 import { usePhone } from '../lib/usePhone.js';
+import { useSites } from '../lib/sites.js';
 import { MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, STORY, STORY_TONE } from '../lib/ui.js';
 
 const RANKINGS = {
@@ -55,6 +56,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const [recent, setRecent] = useState(recentSearches);
   const [attempt, setAttempt] = useState(0);
   const phone = usePhone();
+  const sites = useSites() || 'MyAnimeList'; // logged out, a list loaded by username is MyAnimeList's
   const [sheet, setSheet] = useState(false); // phones: the filters
   const [result, setResult] = useState({ shows: [], next: null, loading: true });
   const current = useRef(0);
@@ -169,7 +171,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
     const saved = !!ws.watchlist[s.id];
     return (
       <>
-        {have(s.id) && <span className="tag">On your MyAnimeList</span>}
+        {have(s.id) && <span className="tag">On your {sites}</span>}
         <button className={saved ? '' : 'primary'} aria-pressed={saved} onClick={() => onLater(s)}>{saved ? <><Icon name="check" /> Saved</> : 'Watch later'}</button>
         <SeenIt onPick={(status) => onAdd(toItem(s), status)} />
       </>

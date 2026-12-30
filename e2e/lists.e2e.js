@@ -37,6 +37,7 @@ test('custom lists: make one from the details, add shows in bulk, filter by it, 
   await manage.getByRole('button', { name: 'Save' }).click();
   await expect(manage).toContainText('Cozy');
   await manage.getByRole('button', { name: 'Delete Cozy' }).click();
+  await page.getByRole('dialog', { name: 'Delete the list “Cozy”?' }).getByRole('button', { name: 'Delete list' }).click();
   await expect(manage).toContainText('No lists yet');
 });
 

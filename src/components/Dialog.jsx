@@ -7,15 +7,21 @@ import Icon from './Icon.jsx';
 export default function Dialog({ title, onClose, className, children }) {
   // Many dialogs open from a shortcut or a card, not from a trigger Radix knows, so remember what had focus.
   const [opener] = useState(() => document.activeElement);
+  // A fullscreen board only shows what is inside it, so the dialog goes there, and stays for as long as it is open.
+  const [container] = useState(() => document.fullscreenElement ?? undefined);
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => openDialog(() => close.current()), []); // Back closes it
   return (
     <RadixDialog.Root open onOpenChange={(open) => !open && onClose()}>
-      <RadixDialog.Portal>
+      <RadixDialog.Portal container={container}>
         <RadixDialog.Overlay className="dlg-overlay" />
         <RadixDialog.Content className={['dlg', className].filter(Boolean).join(' ')} aria-label={title} aria-describedby={undefined}
-          onCloseAutoFocus={(e) => { if (opener?.isConnected) { e.preventDefault(); opener.focus(); } }}>
+          onCloseAutoFocus={(e) => {
+            const now = document.activeElement; // taken on purpose meanwhile, as by "Jump to it"? Then it stays there.
+            if (now && now !== document.body && !now.contains(opener)) e.preventDefault();
+            else if (opener?.isConnected) { e.preventDefault(); opener.focus(); }
+          }}>
           <div className="dialog-body">
             <header>
               <RadixDialog.Title asChild><h2>{title}</h2></RadixDialog.Title>

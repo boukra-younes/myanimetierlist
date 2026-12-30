@@ -75,6 +75,7 @@ test('profile: the top five is chosen in order, kept, and can follow the tiers a
   await pick.getByRole('button', { name: 'Save', exact: true }).click();
   const names = () => top.getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
   expect(await names()).toEqual(['Details of Show 8', 'Details of Show 2']);
+  await page.waitForFunction(() => !history.state?.dialog); // the closed dialog has stepped back in the history
   await page.reload();
   await expect(top.getByRole('listitem')).toHaveCount(2);
   expect(await names()).toEqual(['Details of Show 8', 'Details of Show 2']);

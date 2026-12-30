@@ -1,8 +1,9 @@
 // Pure search, filter and sort for the Library.
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { decadeOf } from './stats.js';
+import { staleWatching } from './profile.js';
 
-export const NO_FILTERS = { score: '', status: '', genre: '', year: '', tier: '', ranked: '', format: '', studio: '', decade: '', collection: '' };
+export const NO_FILTERS = { score: '', status: '', genre: '', year: '', tier: '', ranked: '', format: '', studio: '', decade: '', collection: '', stale: '' };
 export const SORTS = { title: 'Title A–Z', score: 'Score', year: 'Year', added: 'Recently added', ranked: 'Recently ranked', popularity: 'Popularity' };
 
 export const tierOfMap = (list) => new Map(list.tiers.flatMap((t) => t.items.map((id) => [id, t])));
@@ -10,6 +11,7 @@ export const tierOfMap = (list) => new Map(list.tiers.flatMap((t) => t.items.map
 export function filterItems(list, query, filters, sort, reverse = false, inCollection = null) {
   const tierOf = tierOfMap(list);
   const q = query.trim().toLowerCase();
+  const stale = filters.stale ? new Set(staleWatching(Object.values(list.items), list).map((i) => i.id)) : null;
   const matches = (it) => {
     if (q) {
       if (q.startsWith('#')) { if (it.id !== q.slice(1)) return false; }
@@ -26,8 +28,10 @@ export function filterItems(list, query, filters, sort, reverse = false, inColle
     if (f.status && it.status !== f.status) return false;
     if (f.genre && !it.genres?.includes(f.genre)) return false;
     if (f.year && String(it.year) !== f.year) return false;
-    if (f.tier && tier !== f.tier) return false;
-    if (f.ranked && (tier !== 'pool') !== (f.ranked === 'yes')) return false;
+    // Plan to Watch never goes onto a board, so it is neither in a tier nor waiting for one.
+    if (f.tier && (it.planned || tier !== f.tier)) return false;
+    if (f.ranked && (it.planned || (tier !== 'pool') !== (f.ranked === 'yes'))) return false;
+    if (stale && !stale.has(it.id)) return false;
     if (f.collection && !inCollection?.has(it.id)) return false;
     return true;
   };
@@ -64,6 +68,7 @@ export function filterLabel(key, value, list, collections = []) {
   if (key === 'status') return STATUS_LABELS[value];
   if (key === 'tier') return value === 'pool' ? 'Unranked' : `Tier ${list.tiers.find((t) => t.id === value)?.name ?? '?'}`;
   if (key === 'ranked') return value === 'yes' ? 'Ranked' : 'Not ranked';
+  if (key === 'stale') return 'Not moved in 60 days';
   return value;
 }
 

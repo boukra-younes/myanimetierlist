@@ -27,6 +27,20 @@ describe('library filters', () => {
     expect(ids(l, '', { tier: 'pool' })).toEqual(['2']);
     expect(ids(l, '', {}, 'score')).toEqual(['1', '3', '2']);
   });
+  it('keeps Plan to Watch out of the tier and ranked filters', () => {
+    const l = filled();
+    const withPlanned = { ...l, items: { ...l.items, 9: { id: '9', title: 'Later', status: 'plan_to_watch', planned: true } } };
+    expect(ids(withPlanned, '', { tier: 'pool' })).toEqual(['2']);
+    expect(ids(withPlanned, '', { ranked: 'no' })).toEqual(['2']);
+    expect(ids(withPlanned, '', { status: 'plan_to_watch' })).toEqual(['9']);
+  });
+  it('finds only the shows that have not moved in two months', () => {
+    const l = filled();
+    const now = Date.now();
+    const old = { ...l, activity: [], items: { ...l.items, 2: { ...l.items['2'], addedAt: now - 90 * 86400000 }, 4: { id: '4', title: 'Delta', status: 'watching', addedAt: now } } };
+    expect(ids(old, '', { stale: 'yes' })).toEqual(['2']);
+    expect(ids(old, '', { status: 'watching' })).toEqual(['2', '4']);
+  });
   it('maps AniList details without inventing values', () => {
     expect(toDetails({ genres: [], title: {}, synonyms: [] })).toEqual({ genres: [], altTitles: [] });
   });

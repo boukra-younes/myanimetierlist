@@ -159,7 +159,7 @@ export default function Profile({ ws, list, user, badge, notify, onDetails, onLo
   const todo = [
     unranked > 0 && [`${unranked} unranked`, () => onDrill({ ranked: 'no' })],
     unscored > 0 && [`${unscored} finished without a score`, () => onDrill({ score: 'none', status: 'completed' })],
-    stale.length > 0 && [`${stale.length} not moved in 60 days`, () => onDrill({ status: 'watching' })],
+    stale.length > 0 && [`${stale.length} not moved in 60 days`, () => onDrill({ stale: 'yes' })],
   ].filter(Boolean);
   const number = (label, value, run) => (
     <li key={label}><button onClick={run}><strong>{value}</strong><span>{label}</span></button></li>

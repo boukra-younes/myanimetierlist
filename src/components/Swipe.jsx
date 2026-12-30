@@ -16,6 +16,7 @@ import Options from './Options.jsx';
 import TabRow from './TabRow.jsx';
 import { ICON_BUTTON } from '../lib/ui.js';
 import { usePhone } from '../lib/usePhone.js';
+import { useSites } from '../lib/sites.js';
 
 const DECKS = { foryou: ['foryou', 'For you'], popular: ['fire', 'Popular'], season: ['seasonal', 'This season'], top: ['trophy', 'Top rated'], movies: ['film', 'Movies'] };
 const GENRES = ['Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance', 'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller'];
@@ -52,6 +53,7 @@ async function loadDeck(deck, { genre, year, format }, cursor, { list, seeds }) 
 }
 
 export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, onDetails, notify }) {
+  const sites = useSites();
   const [seeds] = useState(() => pickSeeds(list));
   const [source, setSource] = useState(() => {
     const saved = pref.get('swipe-deck');
@@ -162,7 +164,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     if (last.kind === 'skip') { const next = { ...skipped }; delete next[id]; saveSkipped(next); }
     if (last.kind === 'seen' && last.added && list.items[id]) {
       act({ type: 'remove', ids: [id] });
-      notify(synced ? `Removed “${title}” from your tier list. MyAnimeList keeps its entry.` : `Removed “${title}” from your tier list`);
+      notify(synced ? `Removed “${title}” from your tier list. Your ${sites} keeps its entry.` : `Removed “${title}” from your tier list`);
     }
     setHistory((h) => h.slice(0, -1));
     reset();

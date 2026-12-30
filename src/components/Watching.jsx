@@ -104,7 +104,7 @@ export function Tracker({ item, onEdit, onFinished }) {
             <button disabled={jump === ''}>Set</button>
           </form>
         </div>
-      ) : <p className="muted">Log in with MyAnimeList to count episodes.</p>}
+      ) : <p className="muted">Log in to count episodes.</p>}
     </section>
   );
 }
@@ -160,7 +160,7 @@ export default function Watching({ list, parts = {}, seriesOf = {}, onEdit, onDe
     <section className="panel tab:py-3 tab:px-4 tab:mt-1 max-tab:p-0 max-tab:mt-0 max-tab:mb-2 max-tab:border-0 max-tab:bg-transparent max-tab:shadow-none max-tab:[&_h2]:text-[1rem] [&_h2_.muted]:text-[.9rem] [&_h2_.muted]:font-medium" aria-label="Currently watching">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 max-tab:mb-1.5">
       <h2 className="m-0">Currently watching <span className="muted">{shows.length}</span>{newCount > 0 && <span className="chip inline-flex items-center gap-[5px] bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] border-accent font-bold ml-2.5 text-[.78rem] align-middle" role="status"><Icon name="fire" /> {newCount} with new episodes</span>}</h2>
-        {!onEdit && <span className="muted text-[.85rem] max-tab:hidden">Log in with MyAnimeList to count episodes from here.</span>}
+        {!onEdit && <span className="muted text-[.85rem] max-tab:hidden">Log in to count episodes from here.</span>}
         {cards.length > few && (
           <button className="ml-auto py-1 px-3 min-h-8 text-[.82rem] pointer-coarse:hidden" aria-expanded={all} onClick={() => setAll((a) => !a)}>{all ? 'Show fewer' : `Show all ${cards.length}`}</button>
         )}

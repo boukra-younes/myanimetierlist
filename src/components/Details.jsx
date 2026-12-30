@@ -15,6 +15,7 @@ import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
 import { words } from '../lib/words.js';
 import { lazyPage } from '../lib/lazyPage.jsx';
+import { NOT_LOGGED_IN, useSites } from '../lib/sites.js';
 import { Timeline, Tracker } from './Watching.jsx';
 import { SameToggle } from './Alternatives.jsx';
 import { ListsCard } from './Lists.jsx';
@@ -59,6 +60,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
   const [removing, setRemoving] = useState(false);
   const [removingSaved, setRemovingSaved] = useState(false);
   const [savingPoster, setSavingPoster] = useState(false);
+  const sites = useSites();
 
   useEffect(() => {
     let live = true;
@@ -173,7 +175,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
           {item && <p className="m-0 font-semibold">{STATUS_LABELS[item.status]} · {item.score ? `Your score ${item.score}/10` : 'Not scored'}</p>}
           {item && (onEdit
             ? <div className="row"><MalControls item={item} onEdit={onEdit} /></div>
-            : <p className="muted">Log in with MyAnimeList to change status or score.</p>)}
+            : <p className="muted">Log in to change status or score.</p>)}
           {item ? (
             <>
               <h4 className={SUB}>Place in</h4>
@@ -291,16 +293,16 @@ export default function Details({ list, id: startId, watchlist, collections = []
     </Dialog>
     {savingPoster && <Poster id={id} title={title} covers={[item?.img, data?.img, watchlist[id]?.img]} onClose={() => setSavingPoster(false)} />}
     {removingSaved && (
-      <Confirm title={`Remove “${title}” from Plan to Watch${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove" onClose={() => setRemovingSaved(false)} onConfirm={() => { onLater({ ...show, id, title }); onClose(); }}
+      <Confirm title={`Remove “${title}” from Plan to Watch${onEdit ? ` and ${sites}` : ''}?`} action="Remove" onClose={() => setRemovingSaved(false)} onConfirm={() => { onLater({ ...show, id, title }); onClose(); }}
         message={onEdit
-          ? 'It is taken off your Plan to Watch shelf and deleted from your MyAnimeList list. That cannot be undone.'
-          : 'It is taken off your Plan to Watch shelf. You are not logged in with MyAnimeList, so its entry there stays.'} />
+          ? `It is taken off your Plan to Watch shelf and deleted from your ${sites} list. That cannot be undone.`
+          : `It is taken off your Plan to Watch shelf. ${NOT_LOGGED_IN}`} />
     )}
     {removing && (
-      <Confirm title={`Remove “${title}” from your list${onEdit ? ' and MyAnimeList' : ''}?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
+      <Confirm title={`Remove “${title}” from your list${onEdit ? ` and ${sites}` : ''}?`} action="Remove from list" onClose={() => setRemoving(false)} onConfirm={() => onRemove({ ...item, title })}
         message={onEdit
-          ? 'It comes off your tier list and is deleted from your MyAnimeList, with its status, score and episode count. That cannot be undone: Undo in the Editor only brings it back here.'
-          : 'It comes off your tier list. You are not logged in with MyAnimeList, so its entry there stays. You can undo this in the Editor.'} />
+          ? `It comes off your tier list and is deleted from your ${sites}, with its status, score and episode count. That cannot be undone: Undo in the Editor only brings it back here.`
+          : `It comes off your tier list. ${NOT_LOGGED_IN} You can undo this in the Editor.`} />
     )}
     </>
   );

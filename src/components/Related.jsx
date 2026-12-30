@@ -4,6 +4,7 @@ import { words } from '../lib/words.js';
 import { Cover } from './AnimeCard.jsx';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
+import { useSites } from '../lib/sites.js';
 
 const LATER = 'plan_to_watch';
 const about = (s) => [words(s.format), s.year, s.airing === 'NOT_YET_RELEASED' && 'Not aired yet'].filter(Boolean).join(' · ');
@@ -98,12 +99,13 @@ export default function Related({ found, onConfirm, onClose }) {
 export function RemoveRelated({ found, onConfirm, onClose }) {
   const { root, story, optional } = found;
   const [picked, setPicked] = useState(() => new Set(ticked(story)));
+  const sites = useSites();
   const rows = [...story, ...optional].filter((r) => picked.has(r.show.id));
   return (
     <Dialog title={`Also remove from “${root.title}”?`} className={WIDE} onClose={onClose}>
       <p>Remove these from Plan to Watch too?</p>
       <Family story={story} optional={optional} picked={picked} onChange={setPicked} />
-      <p className="muted">They are also removed from your MyAnimeList.</p>
+      {sites && <p className="muted">They are also removed from your {sites}.</p>}
       <div className="row end">
         <button onClick={onClose}>Keep them</button>
         <button className="danger" disabled={!rows.length} onClick={() => { onConfirm(rows); onClose(); }}>Remove {rows.length || ''} selected</button>

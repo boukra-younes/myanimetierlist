@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSeries, collect, moveSeries, seriesBoard, seriesScore } from '../src/lib/series.js';
+import { buildSeries, cardOf, collect, moveSeries, seriesBoard, seriesScore } from '../src/lib/series.js';
 import { newList, sanitizeList } from '../shared/schema.js';
 import { tierReducer } from '../src/lib/tierState.js';
 
@@ -82,6 +82,13 @@ describe('series board', () => {
     // A placement saved under any part still finds its series.
     const byMember = { ...list, seriesTiers: { [list.tiers[4].id]: ['6'] } };
     expect(seriesBoard(byMember, series).tiers[4].items).toEqual(['1']);
+  });
+
+  it('finds the card a part is shown by', () => {
+    const board = seriesBoard(make(), series);
+    expect(cardOf(board, '6')).toBe('1');
+    expect(cardOf(board, '20')).toBe('20');
+    expect(cardOf(board, 'nope')).toBe('nope');
   });
 
   it('does not move into or out of a locked tier', () => {
