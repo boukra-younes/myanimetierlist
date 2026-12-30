@@ -6,7 +6,7 @@
 // other, the way two versions of a text are compared: every episode is paired with the next row, and leaving out a row, an episode,
 // a whole season or a whole entry each has a price. The cheapest way through is the answer.
 
-const EXTRA = /^(?:ova|oad|sp|special|extra|bonus|recap|preview|digression)(?:\s+(?:episode|story|stage|disc|program))?(?:\s*#?\d+)?\s*(?:$|[:(\-–—])|\b(?:OVA|OAD)\b|\((?:recap|special|extra)\)|\b(?:recap|special|extra|bonus) episode\b|\bpicture drama\b/i;
+const EXTRA = /^(?:ova|oad|sp|special|extra|bonus|recap|preview|digression|intermission)(?:\s+(?:episode|story|stage|disc|program))?(?:[\s_]*#?\d+)?\s*(?:$|[:(\-–—])|\b(?:OVA|OAD)\b|\((?:recap|special|extra)\)|\b(?:recap|special|extra|bonus) episode\b|\bpicture drama\b/i;
 /** An episode 0, an OVA, a recap: on IMDb often listed with a season, on MyAnimeList not part of it. */
 export const looksExtra = (r) => r.episode === 0 || EXTRA.test(r.title ?? '');
 /** "Episode #1.5", "Episode 12": no name at all. */
@@ -88,6 +88,20 @@ function sameNames(eps, cells) {
 const FAR = 1e6;
 const LONG = 60; // an entry with more episodes than this runs over several IMDb seasons as a matter of course
 
+/** The year each cell aired in, as far as IMDb says: a row without one goes by the rows beside it in its season. */
+function yearsOf(cells) {
+  const years = cells.map((c) => c.row?.year ?? null);
+  for (let j = 1; j < cells.length; j++) if (years[j] === null && !cells[j].first) years[j] = years[j - 1];
+  for (let j = cells.length - 2; j >= 0; j--) if (years[j] === null && !cells[j + 1].first) years[j] = years[j + 1];
+  return years;
+}
+const EARLY = 12; // the episodes that tell when a show started; the later ones of an entry may follow years after
+/** How many years a row of `year` is away from when episode `k` of an entry can have aired. OVAs come out slowly. */
+function yearsOff(e, k, year) {
+  if (!e.year || year === null) return 0;
+  return Math.max(0, e.year - 1 - year, k > EARLY ? 0 : year - (e.year + 1 + (e.slow ? Math.floor(k / 1.5) : 0)));
+}
+
 /** One way through, for these entries: [Map of episode number -> cell index] in their order. */
 function lay(entries, cells, special) {
   const M = cells.length;
@@ -95,13 +109,22 @@ function lay(entries, cells, special) {
   entries.forEach((e, x) => { const n = e.n ?? M; for (let k = 1; k <= n; k++) eps.push({ x, k, e, name: e.names?.get(k) }); });
   const N = eps.length;
   const same = sameNames(eps, cells);
+  const years = yearsOf(cells);
   const hinted = new Set(entries.map((e) => e.season));
+  // The season the link list has: surer when it has just the episodes of the entry.
+  const counts = new Map();
+  for (const c of cells) if (c.row && !special(c.row)) counts.set(c.season, (counts.get(c.season) ?? 0) + 1);
+  const astray = entries.map((e) => (e.season && counts.get(e.season) === e.n ? 4 : 1));
+
+  const mostlyRated = ratedSeasons(cells.map((c) => c.row).filter(Boolean));
 
   // Leaving out rows. A gap costs more to open than to go on: a disc of OVAs, or an entry nobody linked, is one difference, not six.
   const extra = cells.map((c) => !!c.row && special(c.row));
   const unrated = cells.map((c) => c.row?.rating == null);
   const open = cells.map((c, j) => (!c.row ? 0.05 : extra[j] ? 0.2 : unrated[j] ? 0.4 : 1));
   const more = cells.map((c, j) => (!c.row ? 0.02 : extra[j] || unrated[j] ? 0.05 : 0.2));
+  // One row without a rating in the middle of others says something. Where most have none, it is as good as any.
+  const bare = cells.map((c, j) => !!c.row && !extra[j] && unrated[j] && !mostlyRated.has(c.season));
   // A whole season at once: at its last cell, where it began and what that costs.
   const seasonFrom = new Array(M + 1).fill(-1), seasonOff = new Array(M + 1).fill(0);
   const opens = new Array(M).fill(false), closes = new Array(M).fill(false); // a season's first and last real episode
@@ -123,7 +146,7 @@ function lay(entries, cells, special) {
     let k = i;
     while (k < N && eps[k].x === x) k++;
     entryFrom[k] = i;
-    entryOff[k] = (e.open ? 0.3 : 1.2 + 0.2 * (k - i)) + (e.own ? 4 : 0);
+    entryOff[k] = ((e.open ? 0.3 : 1.2 + 0.2 * (k - i)) + (e.own ? 4 : 0)) * (e.spare ? 0.75 : 1);
     i = k;
   }
 
@@ -156,23 +179,28 @@ function lay(entries, cells, special) {
         if (e.open && !first && l === 2) { // of a season on air the last episodes are missing, none between two others
           const other = cost[1][before] < cost[0][before] - 1e-4 ? 1 : 0;
           if (cost[other][before] < cost[2][before] + 1.2) l = other; else p += 1.2;
-        }
+        } else if (l === 2 && !first && !c.first && cells[j - 2]?.row && !same[i - 1]?.has(j - 1)) p += 0.15; // no number is missing there: the last episodes are, more likely
         if (first) {
           if (opens[j - 1]) p -= 0.3;
           else p += l === 0 && i > 1 ? 0.1 : 2; // right after the entry before it, or from somewhere inside a season
           if (long && e.season && e.season !== c.season) p += 1;
         } else if (c.first) p += cross;
-        if (!long && e.season && e.season !== c.season) p += 1 / e.n; // not the season the link list has
+        if (!long && e.season && e.season !== c.season) p += astray[ep.x] / e.n; // not the season the link list has
         if (last && closes[j - 1] && !e.open) p -= 0.1;
         if (same[i - 1]?.has(j - 1)) p -= 0.5;
+        if (ep.k <= EARLY) p += Math.min(2, 0.5 * yearsOff(e, ep.k, years[j - 1])) / Math.min(e.n || EARLY, EARLY); // IMDb's dates are sometimes those of a dub
         cost[0][at] = cost[l][before] + p;
         from[0][at] = l;
       }
       if (j) {
         const before = at - 1, c = cells[j - 1];
         const l = c.first ? best(before) : cost[0][before] <= cost[2][before] ? 0 : 2;
-        let v = cost[l][before] + open[j - 1] + (inside ? 0.15 + (c.first ? cross : 0) : 0), how = l;
-        const on = cost[1][before] + (c.first ? FAR : more[j - 1]);
+        const plainly = inside && bare[j - 1];
+        const opening = (plainly ? 1 : open[j - 1]) + (inside ? 0.15 + (c.first ? cross : 0) : 0);
+        let v = cost[l][before] + opening, how = l;
+        // A recap and then other episodes: two things that are missing.
+        const turn = extra[j - 2] !== extra[j - 1];
+        const on = cost[1][before] + (c.first ? FAR : inside ? (turn ? opening : more[j - 1] === 0.2 || plainly ? 0.35 : more[j - 1]) : more[j - 1] + (turn && !extra[j - 1] ? 0.3 : 0));
         if (on < v - 1e-4) { v = on; how = 1; }
         if (seasonFrom[j] >= 0) {
           const start = i * W + seasonFrom[j], k = best(start);
@@ -211,15 +239,60 @@ function lay(entries, cells, special) {
   return got;
 }
 
-/** Too little of an entry to be it: its episodes are somewhere else on IMDb, or nowhere. */
-function weak(e, got, cells) {
-  const real = [...got.values()].filter((j) => cells[j].row).length;
+/** The seasons of these rows that have a rating for (nearly) all of their episodes. */
+function ratedSeasons(rows) {
+  const count = new Map();
+  for (const r of rows) { if (!count.has(r.season)) count.set(r.season, [0, 0]); const c = count.get(r.season); c[0]++; if (r.rating != null) c[1]++; }
+  return new Set([...count].filter(([, [all, rated]]) => rated >= all * 0.75).map(([season]) => season));
+}
+/** Rows without a rating where just as many have one as the entries have episodes: those are listed twice, or were never shown. */
+function oddOnes(entries, cells) {
+  const real = cells.map((c) => c.row).filter((r) => r && !looksExtra(r));
+  const mostly = ratedSeasons(real);
+  const odd = new Set();
+  const check = (list, those) => {
+    const bare = list.filter((r) => r.rating == null);
+    if (!bare.length || !those.length || those.some((e) => e.open || !e.n) || bare.some((r) => !mostly.has(r.season))) return;
+    if (list.length - bare.length === those.reduce((n, e) => n + e.n, 0)) for (const r of bare) odd.add(r);
+  };
+  // Or where the episodes beside them have many votes each.
+  for (const season of mostly) {
+    const list = real.filter((r) => r.season === season);
+    const votes = list.filter((r) => r.rating != null).map((r) => r.votes ?? 0).sort((a, b) => a - b);
+    if (votes[votes.length >> 2] >= 9) for (const r of list.slice(0, list.findLastIndex((r) => r.rating != null))) if (r.rating == null) odd.add(r);
+  }
+  check(real, entries);
+  for (const e of entries) check(real, [e]);
+  for (const season of new Set(entries.map((e) => e.season).filter(Boolean))) check(real.filter((r) => r.season === season), entries.filter((e) => e.season === season));
+  return odd;
+}
+
+/** Too little of an entry to be it: its episodes are somewhere else on IMDb, or nowhere. `full`: it is all of a season there (see whole). */
+function weak(e, got, cells, years, full) {
+  const there = [...got].filter(([, j]) => cells[j].row).sort((a, b) => a[0] - b[0]);
+  const real = there.length;
   if (!real) return true;
+  // What aired in other years is another show's, unless its place says otherwise.
+  const linked = e.season ? e.season === cells[there[0][1]].season : !e.loose;
+  const early = there.filter(([k]) => k <= EARLY);
+  const offs = (early.length ? early : there).map(([k, j]) => yearsOff(e, k, years[j]));
+  const began = offs[0]; // where it is all of a season, that one counts
+  offs.sort((x, y) => x - y);
+  const off = offs[offs.length >> 1];
+  if (off && !linked && !(full && (!began || off <= (e.loose ? 1 : 2)))) return true;
   if (e.open || !e.n) return false;
   if (real >= e.n * (e.n < 6 ? 0.5 : 0.4)) return false;
   // IMDb has only the start of this season.
   const start = cells[got.get(1)];
-  return !(start && real >= e.n * 0.2 && start.season === (e.season ?? 1) && start.number <= 1);
+  return !(start?.row && (e.own || real >= e.n * 0.2) && start.season === (e.season ?? 1) && start.number <= 1);
+}
+
+/** Every episode has its row, and the seasons they are in have no other. */
+function whole(e, got, cells, used, special) {
+  const at = [...got.values()];
+  if (got.size !== e.n || at.some((j) => !cells[j].row)) return false;
+  const seasons = new Set(at.map((j) => cells[j].season));
+  return cells.every((c, j) => !c.row || !seasons.has(c.season) || used.has(j) || special(c.row));
 }
 
 /** Every episode has its row, in one run, and nothing that belongs there is left beside it. */
@@ -232,15 +305,18 @@ function exact(e, got, cells, used, special) {
 }
 
 /**
- * Lays MyAnimeList's `entries`, in order of airing, along IMDb's `rows` [{ season, episode, title, rating, … }].
- * An entry: { id, n: its episodes (null: not known), season: the one the link list has, open: still airing, short: an OVA or special,
- * own: the series is named after it, names: Map of episode number -> title }.
+ * Lays MyAnimeList's `entries`, in order of airing, along IMDb's `rows` [{ season, episode, title, rating, year, … }].
+ * An entry: { id, n: its episodes (null: not known), season: the one the link list has, year: when it started, open: still airing,
+ * short: an OVA or special, slow: its episodes came out one by one, own: the series is named after it, loose: no list has it here, only
+ * its name, spare: it has its episodes already, somewhere else, names: Map of episode number -> title }.
  * Returns { places: Map id -> Map of episode number -> row or null (a number IMDb misses), rest: the rows in no entry }.
  * An entry that is not in this IMDb series has no place. `extras`: rows known to be a special of their own.
  */
 export function align(entries, rows, extras = new Set()) {
-  const special = (r) => extras.has(r) || looksExtra(r);
   const cells = cellsOf(rows);
+  const odd = oddOnes(entries, cells);
+  const special = (r) => extras.has(r) || looksExtra(r) || odd.has(r);
+  const years = yearsOf(cells);
   const places = new Map();
   if (!cells.length) return { places, rest: [] };
   const run = (list) => {
@@ -248,9 +324,10 @@ export function align(entries, rows, extras = new Set()) {
     for (;;) {
       if (!left.length) return new Map();
       const got = lay(left, cells, special);
+      const used = new Set(got.flatMap((g) => [...g.values()]));
       // The weakest goes, and the others get another chance at what it took.
       const out = left.map((e, x) => ({ e, x, share: [...got[x].values()].filter((j) => cells[j].row).length / (e.n || 1) }))
-        .filter(({ e, x }) => weak(e, got[x], cells)).sort((a, b) => a.share - b.share);
+        .filter(({ e, x }) => weak(e, got[x], cells, years, whole(e, got[x], cells, used, special))).sort((a, b) => a.share - b.share);
       if (!out.length || out.every((o) => !got[o.x].size)) return new Map(left.map((e, x) => [e.id, got[x]]).filter(([, g]) => g.size));
       const worst = out.find((o) => got[o.x].size);
       left = left.filter((e) => e !== worst.e);

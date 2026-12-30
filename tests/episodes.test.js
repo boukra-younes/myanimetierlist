@@ -6,6 +6,7 @@ import { anilistTitles, jikanTitles, kitsuStep } from '../server/names.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
+import { nameKey } from '../shared/nameKey.js';
 
 describe('milestones', () => {
   it('uses quarters for a season and hundreds for a long show', () => {
@@ -85,6 +86,13 @@ describe('the seasons on the page', () => {
   it('counts the other entries on the list, also when looking at one that is not on it', () => {
     const seen = seenTest(series, undefined, list(['2', 'completed'], ['3', 'on_hold', 1]));
     expect([seen(at(0, 1)), seen(at(1, 2)), seen(at(2, 1)), seen(at(2, 2))]).toEqual([true, true, true, false]);
+  });
+
+  it('says nothing of the seasons with a show that stands beside them', () => {
+    const { seasons, extras } = series;
+    const beside = { seasons: [...seasons, { id: '9', x: 4, aside: true, episodes: null }], extras };
+    expect(seenTest(beside, { id: '9', status: 'completed' })(at(0, 1))).toBe(false);
+    expect(seenTest({ seasons: [...seasons, { id: '9', x: 4, episodes: null }], extras }, { id: '9', status: 'completed' })(at(0, 1))).toBe(true);
   });
 
   it('counts a special by its own entry, or with the season before it', () => {
@@ -173,6 +181,8 @@ describe('/api/episodes', () => {
         const wanted = q && new Set(q.startsWith('eq.') ? [q.slice(3)] : q.slice(4, -1).split(','));
         if (wanted) rows = rows.filter((r) => wanted.has(String(r[key])));
       }
+      const names = u.searchParams.get('keys')?.slice(4, -1).split(',');
+      if (names) rows = rows.filter((r) => r.keys?.some((k) => names.includes(k)));
       const at = Number(u.searchParams.get('offset') ?? 0);
       return Response.json(rows.slice(at, at + Math.min(1000, Number(u.searchParams.get('limit') ?? 1000))));
     };
@@ -205,6 +215,30 @@ describe('/api/episodes', () => {
     expect(cache).toBe('public, max-age=3600, s-maxage=21600');
   });
 
+  it('gives a season that is a series of its own on IMDb the episodes it has there', async () => {
+    const tables = show();
+    tables.mal_imdb.push({ mal_id: 4, imdb: 'tt1', season: 17 }, { mal_id: 5, imdb: 'tt1', season: 17 });
+    tables.anime_cards.push(card(4, 'Show: The Last War', 2, { year: 2022 }), card(5, 'Show: The Last War - Peace', 2, { year: 2023 }));
+    tables.anime_graph.push(related(4, ['PREQUEL', '3', 'TV'], ['SEQUEL', '5', 'TV']), related(5, ['PREQUEL', '4', 'TV']));
+    tables.imdb_series.push({ imdb: 'tt2', title: 'Show: The Last War', year: 2022, until: null, keys: ['showlastwar'] });
+    tables.imdb_episodes.push(...[['Fire', 1], ['Ash', 2]].map(([title, episode]) => ({ parent: 'tt2', season: 1, episode, imdb: `tt9${episode}`, title, rating: 9, votes: 50 })), ...[['Seed', 1], ['Leaf', 2]].map(([title, episode]) => ({ parent: 'tt2', season: 2, episode, imdb: `tt8${episode}`, title, rating: 9.5, votes: 40 })));
+    const { body, cache } = await serve(tables).ask(5);
+    expect(body).toMatchObject({ found: true, imdb: 'tt1', title: 'Show' });
+    expect(body.seasons.map((s) => [s.id, s.no, s.part, s.name, s.also, s.episodes.map((e) => e[2])])).toEqual([
+      ['1', 1, null, null, null, ['Dawn', 'Noon', 'Dusk']], ['2', 2, 1, null, null, ['Rain', 'Snow']], ['3', 2, 2, null, null, ['Wind', 'Storm']],
+      ['4', 3, null, 'The Last War', null, ['Fire', 'Ash']], ['5', 4, null, 'The Last War - Peace', null, ['Seed', 'Leaf']],
+    ]);
+    expect(cache).toContain('s-maxage=21600');
+  });
+
+  it('finds a show nobody linked by its very name', async () => {
+    const tables = { imdb_series: [{ imdb: 'tt7', title: 'Lonely Show', year: 2017, until: 2017, keys: ['lonelyshow'], updated_at: now }], imdb_episodes: rows({ 1: ['One', 'Two'] }).map((r) => ({ ...r, parent: 'tt7' })), anime_cards: [card(7, 'Lonely Show', 2), card(8, 'Lonely Show!', 2, { year: 2024 }), card(9, 'Lonely Show', 2, { format: 'MOVIE', year: 2017 })] };
+    const { ask } = serve(tables);
+    expect((await ask(7)).body).toMatchObject({ found: true, imdb: 'tt7', title: 'Lonely Show', seasons: [{ id: '7', no: 1, episodes: [[8, 100, 'One', 'tt11'], [8.1, 101, 'Two', 'tt12']] }] });
+    expect((await ask(8)).body).toEqual({ found: false }); // years later: another one
+    expect((await ask(9)).body).toEqual({ found: false });
+  });
+
   it('gives a page that was open before the update the answer it understands', async () => {
     const { body } = await serve(show()).ask(3, 6);
     expect(body.episodes.map((e) => [e[0], e[1], e[4]])).toEqual([[1, 1, 'Dawn'], [1, 2, 'Noon'], [1, 3, 'Dusk'], [2, 1, 'Rain'], [2, 2, 'Snow'], [2, 3, 'Wind'], [2, 4, 'Storm']]);
@@ -229,6 +263,74 @@ describe('/api/episodes', () => {
     expect(body.seasons.map((s) => s.episodes.length)).toEqual([3, 2, 2]);
     expect(body.extras).toEqual([{ id: '9', title: 'Show: The Hot Spring Trip', name: 'The Hot Spring Trip', after: 0, episodes: [[7, 9, 'OVA: The Hot Spring Trip', 'tt14']] }]);
     expect((await ask(10)).body).toEqual({ found: false }); // IMDb does not have that one
+  });
+
+  /** The three entries, a sequel and a special that nobody linked, and IMDb's series with these names: [id, name, year, episodes]. */
+  const more = (...series) => {
+    const tables = show();
+    tables.anime_cards = [card(1, 'Show', 3, { year: 2011 }), card(2, 'Show Season 2', 2, { year: 2012 }), card(3, 'Show Season 2 Part 2', 2, { year: 2013 })];
+    tables.anime_cards.push(card(4, 'Show: The Last War', 7, { year: 2016 }), card(5, 'Show: Beach Days', 2, { format: 'SPECIAL', year: 2012 }));
+    tables.anime_graph[2].edges.push(['SEQUEL', '4', 'TV']);
+    tables.anime_graph[1].edges.push(['SIDE_STORY', '5', 'SPECIAL']);
+    tables.anime_graph.push(related(4, ['PREQUEL', '3', 'TV']), related(5, ['PARENT', '2', 'TV']));
+    for (const [imdb, name, year, n, rating = 9] of series) {
+      tables.imdb_series.push({ imdb, title: name, year, until: year, keys: [nameKey(name)] });
+      tables.imdb_episodes.push(...Array.from({ length: n }, (_, i) => ({ parent: imdb, season: 1, episode: i + 1, imdb: `${imdb}${i + 1}`, title: `${name} ${i + 1}`, rating, votes: 50, year })));
+    }
+    return tables;
+  };
+
+  it('has the sequels and specials nobody linked too, with the episodes of a title of their own', async () => {
+    const { ask } = serve(more(['tt5', 'Show: Beach Days', 2012, 2], ['tt4', 'Show: The Last War', 2016, 7]));
+    for (const id of [1, 4, 5]) { // the same from wherever it is opened
+      const { body } = await ask(id);
+      expect(body).toMatchObject({ imdb: 'tt1', title: 'Show' });
+      expect(body.seasons.map((s) => [s.id, s.no, s.name, s.episodes.length, s.from?.imdb])).toEqual([['1', 1, null, 3, undefined], ['2', 2, null, 2, undefined], ['3', 2, null, 2, undefined], ['4', 3, 'The Last War', 7, 'tt4']]);
+      expect(body.extras.map((e) => [e.id, e.name, e.after, e.episodes.length, e.from])).toEqual([['5', 'Beach Days', 1, 2, { imdb: 'tt5', title: 'Show: Beach Days' }]]);
+    }
+  });
+
+  it('has a line for a season without ratings, and none for a special or a short', async () => {
+    const tables = more(['tt4', 'Show: The Last War', 2016, 7, null]);
+    const { ask } = serve(tables);
+    const { body } = await ask(1);
+    expect(body.seasons.map((s) => [s.id, s.no, s.n, s.episodes?.length ?? null])).toEqual([['1', 1, 3, 3], ['2', 2, 2, 2], ['3', 2, 2, 2], ['4', 3, 7, null]]);
+    expect(body.extras).toEqual([]);
+    expect((await ask(5)).body).toEqual({ found: false }); // the special itself
+    // A linked one is told of when it is the open show: beside the seasons, as none of them.
+    tables.mal_imdb.push({ mal_id: 5, imdb: 'tt1', season: 0 });
+    expect((await ask(5)).body.seasons.at(-1)).toMatchObject({ id: '5', no: null, name: 'Beach Days', aside: true, episodes: null });
+    expect((await ask(1)).body.seasons).toHaveLength(4);
+  });
+
+  it('has nothing to show where IMDb rates none of it', async () => {
+    const tables = show();
+    tables.imdb_episodes = tables.imdb_episodes.map((r) => ({ ...r, rating: null, votes: null }));
+    expect((await serve(tables).ask(1)).body).toEqual({ found: false });
+  });
+
+  it('puts a show together that IMDb has as two series of one name', async () => {
+    const list = (imdb, season, n, year) => Array.from({ length: n }, (_, i) => ({ parent: imdb, season, episode: i + 1, imdb: `${imdb}:${i + 1}`, title: `${imdb} ${i + 1}`, rating: 8, votes: 50, year }));
+    const tables = {
+      mal_imdb: [{ mal_id: 210, imdb: 'tt1', season: 1 }], anime_cards: [card(210, 'Ranma', 30, { year: 1989 })],
+      imdb_series: [{ imdb: 'tt1', title: 'Ranma', year: 1989, until: 1992, keys: ['ranma'] }, { imdb: 'tt2', title: 'Ranma', year: 1989, until: 1989, keys: ['ranma'] }],
+      imdb_episodes: [...list('tt1', 1, 22, 1990), ...list('tt2', 1, 8, 1989)],
+    };
+    const { body } = await serve(tables).ask(210);
+    expect(body.seasons).toHaveLength(1);
+    expect(body.seasons[0].episodes.map((e) => e[3])).toEqual([...list('tt2', 1, 8), ...list('tt1', 1, 22)].map((r) => r.imdb));
+  });
+
+  it('goes by the number in the title where nobody linked any of a series', async () => {
+    const tables = {
+      imdb_series: [{ imdb: 'tt7', title: 'Quiet Days', year: 2017, until: 2021, keys: ['quietdays'] }],
+      imdb_episodes: [1, 2].flatMap((s) => rows({ [s]: ['a', 'b', 'c', 'd'].map((x) => `${x}${s} long`) })).map((r) => ({ ...r, parent: 'tt7' })),
+      anime_cards: [card(7, 'Quiet Days', 4, { year: 2017 }), card(8, 'Quiet Days 2', 4, { year: 2018, altTitles: ['Quiet Days'] })],
+    };
+    expect((await serve(tables).ask(8)).body.seasons.map((s) => [s.id, s.no, s.episodes[0][2]])).toEqual([['8', 2, 'a2 long']]);
+    // Related, both have their own.
+    tables.anime_graph = [related(7, ['SEQUEL', '8', 'TV']), related(8, ['PREQUEL', '7', 'TV'])];
+    for (const id of [7, 8]) expect((await serve(tables).ask(id)).body.seasons.map((s) => [s.id, s.no, s.episodes[0][2]])).toEqual([['7', 1, 'a1 long'], ['8', 2, 'a2 long']]);
   });
 
   it('finds a season the link list misses', async () => {

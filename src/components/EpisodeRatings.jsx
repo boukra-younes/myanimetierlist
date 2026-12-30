@@ -89,7 +89,7 @@ function Season({ series, group, mine, seen, hide, here, on }) {
   const isMine = (s) => s.id !== null && s.id === mine;
   const lone = parts.length === 1;
   const facts = (s) => [s.n || s.episodes ? count(s.episodes?.length ?? s.n) : null, s.open && 'airing'].filter(Boolean).join(' · ');
-  const missing = <p className="m-0 text-muted text-[.85rem]">IMDb does not list this one with the others.</p>;
+  const missing = <p className="m-0 text-muted text-[.85rem]">No ratings on IMDb yet.</p>;
   const cells = (s) => (s.episodes ? <Cells series={series} episodes={s.episodes} seen={seen} hide={hide} here={here?.x === s.x ? here : null} on={on?.extra === undefined && on?.x === s.x ? on : null} mine={isMine(s)} /> : missing);
   return (
     <section className="grid gap-2" aria-label={single ? 'Episodes' : group.label} data-mine={parts.some(isMine) || undefined}>
@@ -161,6 +161,7 @@ function Info({ series, e, masked, best }) {
 function Line({ series, seen, hide, here }) {
   const groups = series.groups.map((g) => ({ ...g, episodes: g.parts.flatMap((s) => s.episodes ?? []) })).filter((g) => g.episodes.length);
   const all = groups.flatMap((g) => g.episodes);
+  if (!all.length) return <p className="muted m-0">Only specials have ratings: they are in the grid.</p>;
   const data = all.map((e, i) => ({ i, e, rating: e.rating && (!hide || seen(e)) ? e.rating : null }));
   const low = Math.min(7, Math.floor(Math.min(...data.filter((d) => d.rating).map((d) => d.rating), 10)));
   const W = Math.max(640, all.length * 7);
@@ -221,19 +222,20 @@ export default function EpisodeRatings({ id, item, items }) {
   const seen = useMemo(() => seenTest(series, item, items), [series, item, items]);
   const here = useMemo(() => hereOf(series, item), [series, item]);
   const all = useMemo(() => [...series.seasons.flatMap((s) => s.episodes ?? []), ...series.extras.flatMap((x) => x.episodes)], [series]);
-  const rated = series.seasons.some((s) => s.episodes);
   const on = useMemo(() => (at ? all.find((e) => keyOf(e) === at) ?? null : null), [all, at]);
   const point = useCallback((ev) => { const key = ev.target.closest?.('[data-ep]')?.dataset.ep; if (key) setAt(key); }, []);
 
   if (state.status === 'loading') return <Frame><p className="muted" role="status">Loading IMDb ratings…</p></Frame>;
   if (state.status === 'error') return <Frame><p className="muted">{state.error}</p></Frame>;
-  if (!data.found || !rated) return <Frame><p className="muted">IMDb has no episode ratings linked to this show.</p></Frame>;
+  if (!data.found || !all.some((e) => e.rating)) return <Frame><p className="muted">IMDb has no episode ratings linked to this show.</p></Frame>;
 
   const hidden = hide ? all.filter((e) => !seen(e)).length : 0;
   const best = all.reduce((b, e) => (e.rating && (!hide || seen(e)) && !(b?.rating >= e.rating) ? e : b), null);
   const choose = (key, value, set) => { set(value); pref.set(key, typeof value === 'boolean' ? (value ? 'hide' : 'show') : value); };
   const mine = String(id);
   const props = { series, mine, seen, hide, here, on };
+  // IMDb has some seasons under a title of their own.
+  const source = [...series.seasons, ...series.extras].find((s) => s.id === mine)?.from ?? data;
 
   return (
     <Frame title={(
@@ -262,7 +264,7 @@ export default function EpisodeRatings({ id, item, items }) {
         </>
       ) : <Line series={series} seen={seen} hide={hide} here={here} />}
       <p className="muted text-[.75rem] m-0">
-        Ratings from <a href={`https://www.imdb.com/title/${data.imdb}/episodes/`} target="_blank" rel="noreferrer">IMDb</a>{data.title ? ` (${data.title})` : ''}, updated daily
+        Ratings from <a href={`https://www.imdb.com/title/${source.imdb}/episodes/`} target="_blank" rel="noreferrer">IMDb</a>{source.title ? ` (${source.title})` : ''}, updated daily
         {data.updatedAt ? `, last on ${new Date(data.updatedAt).toLocaleDateString()}` : ''}. Seasons as on MyAnimeList. Information courtesy of IMDb (www.imdb.com). Used with permission.
       </p>
     </Frame>

@@ -205,9 +205,11 @@ async function mendCards({ cards, env, fetchImpl, until }) {
 
 const COMPARED = 12; // shows compared with MyAnimeList per request; the rest have their turn on a later visit
 /** The two sites count some shows differently: MyAnimeList's count is the one used. Finished shows are compared once. */
-export async function countCards(found, { db, env, fetchImpl, until, cards, rows }) {
+export async function countCards(found, ctx) {
+  const { db, env, fetchImpl, until, cards, rows } = ctx;
   if (!env.MAL_CLIENT_ID) return;
-  const due = [...found].filter(([, c]) => c.airing === 'FINISHED' && !c.whole).slice(0, COMPARED);
+  const due = [...found].filter(([, c]) => c.airing === 'FINISHED' && !c.whole).slice(0, COMPARED - (ctx.compared ?? 0));
+  ctx.compared = (ctx.compared ?? 0) + due.length;
   const kept = [];
   await Promise.all(due.map(async ([id, card]) => {
     const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(2500, until - Date.now()))).catch(() => ({}));

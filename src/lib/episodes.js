@@ -5,9 +5,9 @@ const UNNAMED = /^(?:episode|ep\.?)\s*#?\d/i;
 
 /**
  * The answer of /api/episodes made ready for showing: { seasons, groups, extras }.
- * A season: { x: its place, id, no, part, name, also, label: "Season 3 Part 2", short: "S3 P2", episodes: [{ x, n, rating, votes,
- * title, imdb }] or null (IMDb does not have it with the others) }. A group is a season with all its parts. An extra is a special or
- * OVA: { id, name, after: the season it follows, episodes }.
+ * A season: { x: its place, id, no, part, name, also, label: "Season 3 Part 2", short: "S3 P2", aside: it is no season of the series,
+ * episodes: [{ x, n, rating, votes, title, imdb }] or null (IMDb has no ratings for it) }. A group is a season with all its parts. An
+ * extra is a special or OVA: { id, name, after: the season it follows, episodes }. `from`: the IMDb title of one that has its own.
  */
 export function readSeries(data) {
   const episodesOf = (list, place) => list.map(([rating, votes, title, imdb], i) => ({ ...place, n: i + 1, rating, votes, title: title && !UNNAMED.test(title) ? title : null, imdb }));
@@ -49,7 +49,7 @@ const watched = (item) => (!item?.status || item.status === 'plan_to_watch' ? 0 
 export function seenTest({ seasons, extras }, item, items = {}) {
   const on = (id) => (id === null ? undefined : String(item?.id) === id ? item : items[id]);
   const done = seasons.map((s) => watched(on(s.id)));
-  const last = seasons.findLastIndex((s) => { const i = on(s.id); return i?.status && i.status !== 'plan_to_watch'; });
+  const last = seasons.findLastIndex((s) => { const i = on(s.id); return !s.aside && i?.status && i.status !== 'plan_to_watch'; });
   const all = (x) => x < last || done[x] >= (seasons[x].episodes?.length ?? Infinity);
   return (e) => {
     if (e.extra === undefined) return e.x < last || e.n <= done[e.x];

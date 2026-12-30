@@ -884,7 +884,7 @@ test('episode ratings: every season with its own episodes, parts together, and t
     seasons: [
       { id: one, title: 'Season One', n: 1, no: 1, part: null, name: null, also: null, episodes: [[8.4, 900, 'A', 'tt1']] },
       { id: '999', title: 'First Part', n: 2, no: 2, part: 1, name: 'The Sea', also: null, episodes: [[8.1, 900, 'B', 'tt2'], [8.2, 900, 'C', 'tt3']] },
-      { id: two, title: 'Second Part', n: 2, no: 2, part: 2, name: 'The Sea', also: 'The Shore', episodes: [[8.3, 900, 'D', 'tt4'], [9.9, 900, 'E', 'tt5']] },
+      { id: two, title: 'Second Part', n: 2, no: 2, part: 2, name: 'The Sea', also: 'The Shore', from: { imdb: 'tt9', title: 'The Shore' }, episodes: [[8.3, 900, 'D', 'tt4'], [9.9, 900, 'E', 'tt5']] },
       { id: '998', title: 'Elsewhere', n: 12, no: 3, part: null, name: 'Elsewhere', also: null, episodes: null },
     ],
     extras: [{ id: special, title: 'The Special', name: 'The Special', after: 2, episodes: [[7.5, 90, 'F', 'tt6']] }],
@@ -904,9 +904,10 @@ test('episode ratings: every season with its own episodes, parts together, and t
   await expect(ratings.getByLabel('Season 2 Part 1, episode 2, 8.2 from 900 votes')).toBeVisible(); // before the one being watched
   await expect(ratings.getByLabel('Season 2 Part 2, episode 1, 8.3 from 900 votes')).toBeVisible();
   await expect(ratings.getByLabel('Season 2 Part 2, episode 2, hidden')).toBeVisible();
-  await expect(ratings.getByRole('region', { name: 'Season 3' })).toContainText('IMDb does not list this one with the others.');
+  await expect(ratings.getByRole('region', { name: 'Season 3' })).toContainText('No ratings on IMDb yet.');
   await expect(ratings.getByLabel('The Special, 7.5 from 90 votes')).toBeVisible(); // watched, by its own entry
   await expect(ratings).toContainText('1 episode you have not watched is hidden.');
+  await expect(ratings.getByRole('link', { name: 'IMDb' })).toHaveAttribute('href', 'https://www.imdb.com/title/tt9/episodes/'); // where this part is on IMDb
   await page.getByRole('dialog', { name: 'Second Part' }).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Details of The Special' }).first().click();
   ratings = page.getByRole('dialog', { name: 'The Special' }).getByRole('region', { name: 'Episode ratings' });

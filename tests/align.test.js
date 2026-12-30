@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { alike, align, looksExtra } from '../server/align.js';
-import { beyond, label, numberIn, partIn } from '../server/labels.js';
+import { beside, beyond, label, numberIn, partIn } from '../server/labels.js';
 import { arrange } from '../server/seasons.js';
 
 /** IMDb's list: { season: how many episodes, or their names }. */
@@ -103,12 +103,80 @@ describe('seasons as MyAnimeList has them, with the episodes IMDb has for them',
   });
 });
 
+describe('what does not fit at once', () => {
+  const show = (n, more) => [[1, 'Show', n, 1, 2018, more]];
+  const years = (sizes, list) => imdb(sizes).map((r) => ({ ...r, year: list[r.season] }));
+
+  it('goes by the years where nothing else tells the seasons apart', () => {
+    expect(read('Show', [[1, 'Show', 12, null, 2010], [2, 'Show: The Return', 12, null, 2019]], years({ 1: 12, 2: 12, 3: 12 }, { 1: 2010, 2: 2014, 3: 2019 })))
+      .toEqual(['S1 | 1x1-1x12', 'S2 | 2x1-2x12', 'S3 | The Return | 3x1-3x12']);
+  });
+
+  it('has the last episodes missing where IMDb lists fewer, and none in between', () => {
+    const [season] = arrange(show(12).map(entry), imdb({ 1: 10 }), 'Show').seasons;
+    expect(season.rows.map((r) => r?.episode ?? '-')).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, '-', '-']);
+  });
+
+  it('leaves out the recaps in the middle of a season, and what follows the last episode (Beatless)', () => {
+    const rows = imdb({ 1: ['Contract', 'Analog Hack', 'Intermission_01', 'Higgins Village', 'My Whereabouts', 'Intermission_02', 'Dystopia Game', 'Slumber', 'Pygmalion', 'Boy Meets Girl', 'Home', 'Dawn'] });
+    const { seasons, extras } = arrange(show(6).map(entry), rows, 'Show');
+    expect(seasons.map((s) => s.rows.map((r) => r.episode))).toEqual([[1, 2, 4, 5, 7, 8]]);
+    expect(extras.map((e) => e.rows.map((r) => r.episode))).toEqual([[3], [6], [9, 10, 11, 12]]);
+  });
+
+  it('leaves out the one episode nobody rated among many with votes', () => {
+    const rows = imdb({ 1: 13 }, { '1x6': { rating: null, votes: 0 } });
+    const [season] = arrange(show(12).map(entry), rows, 'Show').seasons;
+    expect(season.rows.map((r) => r.episode)).toEqual([1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13]);
+    // Where most have no rating it says nothing.
+    const few = imdb({ 1: 13 }).map((r, i) => (i > 2 ? { ...r, rating: null, votes: 0 } : r));
+    expect(arrange(show(12).map(entry), few, 'Show').seasons[0].rows.map((r) => r.episode)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('shows a season that only IMDb has in one piece, whatever is not rated in it', () => {
+    const rows = imdb({ 1: 12, 2: 12 }, Object.fromEntries([3, 4, 8, 12].map((n) => [`2x${n}`, { rating: null, votes: 0, year: 2020 }])));
+    expect(read('Show', show(12), rows)).toEqual(['S1 | 1x1-1x12', 'S2 | 2x1-2x12']);
+  });
+
+  it('gives a sequel nobody linked the season IMDb counts a little differently', () => {
+    const sequel = (n, year) => [3, 'Show: The End', n, null, year, { part: false, next: true, near: new Set([1]) }];
+    expect(read('Show', [...show(12), sequel(12, 2020)], imdb({ 1: 12, 2: 11 }))).toEqual(['S1 | 1x1-1x12', 'S2 | The End | 2x1-2x11']);
+    // One that began in the middle of a season, by the years (Pokémon's last series with Ash).
+    const rows = imdb({ 1: 12, 2: 12 }).map((r) => ({ ...r, year: r.season < 2 ? 2018 : r.episode < 5 ? 2022 : 2023 }));
+    expect(read('Show', [...show(12), sequel(8, 2023)], rows)).toEqual(['S1 | 1x1-1x12', 'S2 | The End | 2x5-2x12']);
+    // Not a special of the same length.
+    expect(read('Show', [...show(12), [3, 'Show: Shorts', 12, null, 2020, { part: false, format: 'SPECIAL', near: new Set([1]) }]], imdb({ 1: 12, 2: 11 }))).toEqual(['S1 | 1x1-1x12', 'S2 | 2x1-2x11']);
+  });
+
+  it('keeps the episodes of a special in order, and takes no number for a name', () => {
+    const rows = imdb({ 1: [...Array(12).fill(null), 'The Lake', 'The Lake 2'] });
+    const special = [2, 'Show: The Lake', 2, null, 2018, { part: false, format: 'SPECIAL', near: new Set([1]) }];
+    expect(read('Show', [...show(12), special], rows)).toEqual(['S1 | 1x1-1x12', 'extra 2 1x13-1x14']);
+    expect(read('Show', [...show(12), [2, 'Show Specials', 5, null, 2018, { part: false, format: 'SPECIAL', near: new Set() }]], imdb({ 1: [...Array(12).fill(null), 'Show 2', 'Show 3'] })))
+      .toEqual(['S1 | 1x1-1x12', 'extra ? 1x13-1x14']);
+  });
+});
+
 describe('what a season is called', () => {
   it('reads numbers and parts from titles', () => {
     const bases = ['Overlord', 'Beyblade', 'Ghost in the Shell: SAC'];
     expect(['X Season 3', 'X 3rd Season', 'X S2', 'X Second Season', 'Overlord III', 'Overlord 4', 'Overlord', 'Beyblade V-Force', 'Ghost in the Shell: SAC_2045'].map((t) => numberIn(t, bases))).toEqual([3, 3, 2, 2, 3, 4, null, null, null]);
     expect(['X Part 2', 'X 2nd Cour', 'X Cour 3', 'X Second Half', 'X'].map(partIn)).toEqual([2, 2, 3, 2, null]);
     expect(beyond("Kaiju No. 8: Hoshina's Day Off", ['Kaiju No. 8'])).toBe("Hoshina's Day Off");
+  });
+  it('knows a number of the season from one that belongs to the name', () => {
+    expect(['Strike the Blood Second', 'Strike the Blood 3rd', 'Strike the Blood Final'].map((t) => numberIn(t, ['Strike the Blood']))).toEqual([2, 3, null]);
+    expect(read('Black Jack', [[2167, 'Black Jack', 61, 1, 2004], [2214, 'Black Jack 21', 17, 2, 2006]], imdb({ 1: 61, 2: 17 }))).toEqual(['S1 | 1x1-1x61', 'S2 | 21 | 2x1-2x17']);
+    expect(read('Mob Psycho 100', [[32182, 'Mob Psycho 100', 12, 1, 2016], [37510, 'Mob Psycho 100 II', 13, 2, 2019], [50172, 'Mob Psycho 100 III', 12, 3, 2022]], imdb({ 1: 12, 2: 13, 3: 12 })))
+      .toEqual(['S1 | 1x1-1x12', 'S2 | 2x1-2x13', 'S3 | 3x1-3x12']);
+  });
+  it('gives a season its name where IMDb has the series under it (Digimon Frontier)', () => {
+    expect(read('Digimon Frontier', [[552, 'Digimon: Digital Monsters', 54, 1, 1999], [874, 'Digimon Tamers', 51, 2, 2001], [1132, 'Digimon Frontier', 50, 3, 2002]], imdb({ 1: 54, 2: 51, 3: 50 })))
+      .toEqual(['S1 | 1x1-1x54', 'S2 | Digimon Tamers | 2x1-2x51', 'S3 | Digimon Frontier | 3x1-3x50']);
+  });
+  it('calls a special what it calls itself, without what is left of its brackets', () => {
+    expect(['Haikyu!! (OVA)', 'Haikyu!! (2018)', 'Haikyu!!: ~School Days~', 'Haikyu!! -The Dawn-', 'Haikyu!!', "Haikyu!!: Land vs. Air"].map((t) => beside(t, ['Haikyu!!'])))
+      .toEqual(['OVA', 'Haikyu!! (2018)', 'School Days', 'The Dawn', 'Haikyu!!', 'Land vs. Air']);
   });
   it('counts on where titles say nothing, keeps names, and calms capitals', () => {
     const rows = imdb({ 1: 12, 2: 11, 3: 12, 4: 12 });
