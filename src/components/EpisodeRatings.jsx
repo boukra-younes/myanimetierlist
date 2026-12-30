@@ -56,7 +56,7 @@ const Cells = memo(function Cells({ series, episodes, seen, hide, here, on, mine
   const [turned, setTurned] = useState({}); // block -> open or closed by hand
   const blocks = useMemo(() => blocksOf(episodes), [episodes]);
   const cells = (block) => (
-    <div className={`grid gap-[3px] ${episodes.length > MANY ? 'grid-cols-20 max-tab:grid-cols-10' : 'grid-cols-13'}`}>
+    <div className={`grid gap-[3px] ${episodes.length > MANY ? 'grid-cols-20 max-tab:grid-cols-10 max-[359px]:grid-cols-5' : 'grid-cols-13 max-tab:grid-cols-[repeat(auto-fill,minmax(36px,1fr))]'}`}>
       {block.map((e) => <Cell key={e.n} e={e} masked={hide && !seen(e)} here={e === here} on={e === on} name={whichEpisode(series, e)} />)}
     </div>
   );
@@ -65,7 +65,7 @@ const Cells = memo(function Cells({ series, episodes, seen, hide, here, on, mine
   return blocks.map((block, i) => {
     const open = turned[i] ?? i === start;
     return (
-      <div key={i} className="grid gap-1.5">
+      <div key={i} className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
         <button className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-raised border-transparent text-[.85rem] font-medium text-left tabular-nums" aria-expanded={open} onClick={() => setTurned({ ...turned, [i]: !open })}>
           Episodes {block[0].n}–{block.at(-1).n}
           <span className="ml-auto flex items-center gap-2"><Average value={average(block.filter((e) => !hide || seen(e)))} /><span className={`inline-flex transition-transform ${open ? 'rotate-90' : ''}`}><Icon name="chevronRight" /></span></span>
@@ -92,7 +92,7 @@ function Season({ series, group, mine, seen, hide, here, on }) {
   const missing = <p className="m-0 text-muted text-[.85rem]">No ratings on IMDb yet.</p>;
   const cells = (s) => (s.episodes ? <Cells series={series} episodes={s.episodes} seen={seen} hide={hide} here={here?.x === s.x ? here : null} on={on?.extra === undefined && on?.x === s.x ? on : null} mine={isMine(s)} /> : missing);
   return (
-    <section className="grid gap-2" aria-label={single ? 'Episodes' : group.label} data-mine={parts.some(isMine) || undefined}>
+    <section className="grid grid-cols-[minmax(0,1fr)] content-start gap-2" aria-label={single ? 'Episodes' : group.label} data-mine={parts.some(isMine) || undefined}>
       <header className="flex items-center gap-2">
         <h4 aria-current={(lone && isMine(parts[0])) || undefined} className={`m-0 text-[.95rem] font-bold min-w-0 truncate ${lone && isMine(parts[0]) && !single ? 'text-accent' : ''}`}>
           {single ? 'All episodes' : group.label}{!single && group.name && <span className="font-medium"> · {group.name}</span>}
@@ -101,7 +101,7 @@ function Season({ series, group, mine, seen, hide, here, on }) {
         <Average value={average(parts.flatMap(shown))} />
       </header>
       {lone ? cells(parts[0]) : parts.map((s) => (
-        <div key={s.x} className="grid gap-1.5" role="group" aria-label={s.label}>
+        <div key={s.x} className="grid grid-cols-[minmax(0,1fr)] gap-1.5" role="group" aria-label={s.label}>
           <p className="m-0 flex items-center gap-2 text-[.82rem]">
             <span aria-current={isMine(s) || undefined} className={`font-semibold min-w-0 truncate ${isMine(s) ? 'text-accent' : ''}`}>Part {s.part}{s.also && <span className="font-medium"> · {s.also}</span>}</span>
             <span className="text-muted text-[.78rem] ml-auto whitespace-nowrap">{facts(s)}</span>
@@ -261,13 +261,13 @@ export default function EpisodeRatings({ id, item, items }) {
       {view === 'grid' ? (
         <>
           <Info series={series} e={on} masked={!!on && hide && !seen(on)} best={best} />
-          <div className="grid gap-5" onPointerOver={point} onPointerDown={point} onPointerLeave={(ev) => { if (ev.pointerType === 'mouse') setAt(null); }}>
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-5" onPointerOver={point} onPointerDown={point} onPointerLeave={(ev) => { if (ev.pointerType === 'mouse') setAt(null); }}>
             {series.groups.map((g) => <Season key={g.parts[0].x} group={g} {...props} />)}
             <Extras {...props} />
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[.75rem] text-muted [&_span]:w-6 [&_span]:h-3 [&_span]:rounded-[3px] [&_span]:inline-block" aria-hidden="true">
             {LOW} or lower <span className="w-[140px]! max-tab:w-20!" style={{ background: SCALE }} /> {HIGH} and up
-            {hidden > 0 && <><span className={MASK} /> not watched yet</>}
+            {hidden > 0 && <b className="font-normal inline-flex items-center gap-1.5 whitespace-nowrap"><span className={MASK} /> not watched yet</b>}
           </div>
         </>
       ) : <Line series={series} seen={seen} hide={hide} here={here} />}
