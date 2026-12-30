@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { PAGE_TITLE } from '../lib/ui.js';
 import { currentStreak } from '../lib/games.js';
 import { gameRecords } from '../lib/profile.js';
@@ -40,10 +40,16 @@ function Records() {
   );
 }
 
-export default function Play({ list, act, notify }) {
-  const [mode, setMode] = useState(() => (GAMES.some((g) => g.key === pref.get('play-game')) ? pref.get('play-game') : null));
-  const open = (key) => { setMode(key); pref.set('play-game', key ?? ''); };
-  const game = GAMES.find((g) => g.key === mode);
+const known = (key) => GAMES.some((g) => g.key === key);
+
+/** `game`: the game in the address (/play/daily). `onGame(key, replace)` goes to one, or back to all of them. */
+export default function Play({ game: address, onGame, list, act, notify }) {
+  const game = GAMES.find((g) => g.key === address);
+  const open = (key) => { pref.set('play-game', key ?? ''); onGame(key); };
+  useEffect(() => { // coming to Play goes back into the game that was open
+    const last = pref.get('play-game');
+    if (address) { if (known(address)) pref.set('play-game', address); } else if (known(last)) onGame(last, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!game) {
     return (
       <>

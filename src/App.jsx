@@ -38,7 +38,7 @@ import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
-import { PATHS, leavePage, useRoute, viewAt } from './lib/route.js';
+import { OVER, PATHS, leavePage, useRoute, viewAt } from './lib/route.js';
 import { Covered } from './lib/covered.js';
 import { useWidgets } from './lib/useWidgets.js';
 import { clearWidgets } from './lib/widgets.js';
@@ -64,6 +64,8 @@ const ForYou = lazyPage(() => import('./components/ForYou.jsx'), WAIT);
 const Seasonal = lazyPage(() => import('./components/Seasonal.jsx'), WAIT);
 const Series = lazyPage(() => import('./components/Series.jsx'));
 const SeriesPage = lazyPage(() => import('./components/Series.jsx'), WAIT);
+const SettingsPage = lazyPage(() => import('./components/Settings.jsx'), WAIT);
+const SharePage = lazyPage(() => import('./components/Share.jsx'), WAIT);
 const SequelReview = lazyPage(() => import('./components/SequelReview.jsx'));
 const ShareImage = lazyPage(() => import('./components/ShareImage.jsx'));
 const ShareLink = lazyPage(() => import('./components/ShareLink.jsx'));
@@ -126,8 +128,8 @@ function boot(user) {
   return { ws, unreadable: found.unreadable, lost };
 }
 
-// The sections, and the pages a show or a series has to itself (/anime/:id, /series/:id).
-const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile', anime: 'Details', series: 'Series' };
+// The sections, and the pages that open on top of them (a show, a series, Settings, Share).
+const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile', anime: 'Details', series: 'Series', settings: 'Settings', share: 'Share' };
 const PAGES = { library: Library, stats: Stats, foryou: ForYou, discover: Discover, seasonal: Seasonal, play: Play, profile: Profile };
 
 function Editor({ auth, onLogout, onSignIn }) {
@@ -143,11 +145,13 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   // `preset`: Library filters chosen in Statistics or on the Profile.
   const [{ view, id: pageId, data: preset, key: step }, setView] = useRoute();
-  // A show or series has a page of its own, on top of the page it was opened from, which stays as it was underneath.
-  const detail = view === 'anime' || view === 'series';
+  // A show, a series, Settings and Share have pages of their own, on top of the page they were opened from, which stays
+  // as it was underneath.
+  const detail = OVER.includes(view);
+  const here = { view, preset, step, sub: pageId };
   const [under, setUnder] = useState(null);
-  if (!detail && (under?.view !== view || under.step !== step)) setUnder({ view, preset, step });
-  const base = detail ? under : { view, preset, step };
+  if (!detail && (under?.view !== view || under.step !== step)) setUnder(here);
+  const base = detail ? under : here;
   useEffect(() => { if (!detail) document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view, detail]); // the others name themselves
   const phone = usePhone();
   const [numbers, setNumbers] = useState(false); // the numbers of the tier list, under its toolbar
@@ -250,6 +254,10 @@ function Editor({ auth, onLogout, onSignIn }) {
     opened.current.set(live.current.step, document.activeElement);
     setView(kind, title ? { title } : null, id);
   }, [setView]);
+  // Settings and Share stay over a fullscreen board, which only shows what is inside it.
+  const filled = () => !!(document.fullscreenElement || document.querySelector('.overlay'));
+  const openSettings = () => (filled() ? setOptions(true) : openPage('settings'));
+  const openShare = (way) => (filled() ? (way === 'link' ? setLinking(true) : setSharing(true)) : openPage('share', way === 'link' ? 'link' : null));
   const openShow = useCallback((id) => (live.current.details || onTop() ? setDetails(id) : openPage('anime', id)), [openPage]);
   const openSeries = useCallback((id) => (onTop() ? setSeriesOpen(id) : openPage('series', id)), [openPage]);
   const leaveItem = useCallback(() => leavePage(() => setView('editor', null, null, true)), [setView]);
@@ -752,6 +760,24 @@ function Editor({ auth, onLogout, onSignIn }) {
     onFinished: setFinished, onEdit: user ? editMal : undefined, onMove, onSame: act, onRemove: removeShow,
     onPick: (id) => { setSelected(cardOf(board, id)); setView('editor'); },
   };
+  // What Settings is given, on its page and over a fullscreen board.
+  const settingsProps = {
+    alerts,
+    onAlerts: (on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); },
+    onSignIn,
+    onLogout,
+    ws,
+    list,
+    user,
+    dispatch,
+    act,
+    setting,
+    onImport: importItems,
+    onReload: user || pref.get('username') ? loadMal : null,
+    notify,
+    onJump: jump,
+    onOpen: (id) => (filled() ? setDetails(id) : openPage('anime', id)),
+  };
   // The parts of the series a show belongs to, on a page or in a dialog.
   const seriesOf = (id, page) => {
     const group = series?.groupOf.get(id) ?? id;
@@ -768,24 +794,26 @@ function Editor({ auth, onLogout, onSignIn }) {
       onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
       onClose={page ? leaveItem : () => setSeriesOpen(null)} />;
   };
-  const account = { user, onProfile: () => setView('profile'), onSettings: () => setOptions(true), onShortcuts: () => setHelp(true), onLogout, onSignIn };
+  const account = { user, onProfile: () => setView('profile'), onSettings: openSettings, onShortcuts: () => setHelp(true), onLogout, onSignIn };
 
-  const section = ({ view, preset, step }) => (
+  // A tab of a page has its own address; changing tabs does not add a step to go back through.
+  const tabbed = (page) => (next) => setView(page, { stay: true }, next, true);
+  const section = ({ view, preset, step, sub }) => (
     view === 'discover' ? (
-      <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={openShow} notify={notify} />
+      <Discover tab={sub} onTab={tabbed('discover')} ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={openShow} notify={notify} />
     ) : view === 'profile' ? (
       <Profile {...account} ws={ws} list={list} badge={badge} onDetails={openShow} notify={notify}
         onGo={(next) => setView(next)}
         onDrill={drill}
         onSync={user ? loadMal : undefined} />
     ) : view === 'stats' ? (
-      <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={openShow} onDrill={drill} />
+      <Stats tab={sub} onTab={tabbed('stats')} list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={openShow} onDrill={drill} />
     ) : view === 'foryou' ? (
       <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={openShow} />
     ) : view === 'seasonal' ? (
-      <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={openShow} />
+      <Seasonal tab={sub} onTab={tabbed('seasonal')} ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={openShow} />
     ) : view === 'play' ? (
-      <Play key={list.id} list={list} act={act} notify={notify} />
+      <Play key={list.id} game={sub} onGame={(game, replace = false) => setView('play', null, game, replace)} list={list} act={act} notify={notify} />
     ) : view === 'library' ? (
       <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue list={list} queue={upNext} watchlist={ws.watchlist} onChange={setQueue} onStart={startQueued} onDetails={openShow} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
         onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={openSeries} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={openShow} notify={notify} onEdit={user ? editMal : undefined} />
@@ -826,9 +854,9 @@ function Editor({ auth, onLogout, onSignIn }) {
                 {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
                 <button onClick={toggleFull}><Icon name="expand" /> Fullscreen</button>
                 {seasons}
-                <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
-                <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
-                <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
+                <button onClick={() => openShare('image')} disabled={!total}><Icon name="image" /> Save image</button>
+                <button onClick={() => openShare('link')} disabled={!total}><Icon name="link" /> Share link</button>
+                <button onClick={openSettings}><Icon name="gear" /> Settings</button>
               </>
             )}
           </div>
@@ -902,7 +930,7 @@ function Editor({ auth, onLogout, onSignIn }) {
             {[['stats', 'Statistics'], ['seasonal', 'Seasonal'], ['play', 'Play'], ['profile', 'Profile']].map(([v, label]) => (
               <button key={v} className={MORE_TILE} aria-current={view === v ? 'page' : undefined} onClick={() => { setView(v); setMore(false); }}><Icon name={v === 'profile' ? 'user' : v} />{label}</button>
             ))}
-            <button className={MORE_TILE} onClick={() => { setMore(false); setOptions(true); }}><Icon name="gear" />Settings</button>
+            <button className={MORE_TILE} onClick={() => { setMore(false); openSettings(); }}><Icon name="gear" />Settings</button>
             <button className={MORE_TILE} onClick={() => { setMore(false); setHelp(true); }}><Icon name="keys" />Shortcuts</button>
             {(install === 'prompt' || install === 'ios') && (
               <button className={MORE_TILE} onClick={() => { setMore(false); if (install === 'prompt') promptInstall(); else setInstallHelp(true); }}><Icon name="download" />Install app</button>
@@ -915,11 +943,11 @@ function Editor({ auth, onLogout, onSignIn }) {
         <Dialog title="Tier list tools" className="sheet" onClose={() => setTools(false)}>
           <div className="my-3 grid grid-cols-3 gap-2.5">
             {[
-              ['image', 'Save image', () => setSharing(true), !total],
-              ['link', 'Share link', () => setLinking(true), !total],
+              ['image', 'Save image', () => openShare('image'), !total],
+              ['link', 'Share link', () => openShare('link'), !total],
               ['expand', 'Full screen', toggleFull],
               ...(user || pref.get('username') ? [['refresh', 'Refresh', loadMal, !!mal.busy]] : []),
-              ['gear', 'Settings', () => setOptions(true)],
+              ['gear', 'Settings', openSettings],
             ].map(([icon, label, run, off]) => (
               <button key={label} className={MORE_TILE} disabled={off} onClick={() => { setTools(false); run(); }}><Icon name={icon} />{label}</button>
             ))}
@@ -945,7 +973,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         {first.unreadable && (
           <p className="warning" role="alert">Your saved data could not be read. It has been set aside, not deleted.{' '}
             <button onClick={() => saveText(`unreadable-${Date.now()}.json`, first.unreadable, notify)}>Download it</button>{' '}
-            <button onClick={() => setOptions(true)}>See backups</button>
+            <button onClick={openSettings}>See backups</button>
           </p>
         )}
 
@@ -957,6 +985,8 @@ function Editor({ auth, onLogout, onSignIn }) {
         )}
         {view === 'anime' && <DetailsPage key={pageId} page titleHint={preset?.title} {...about} id={pageId} onClose={leaveItem} onShow={(id, title) => openPage('anime', id, title)} />}
         {view === 'series' && seriesOf(pageId, true)}
+        {view === 'settings' && <SettingsPage page {...settingsProps} onClose={leaveItem} />}
+        {view === 'share' && <SharePage tab={pageId} onTab={tabbed('share')} list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={leaveItem} />}
       </main>
 
       {details && <Details key={details} {...about} id={details} onClose={() => setDetails(null)} />}
@@ -977,7 +1007,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       {seriesOpen && seriesOf(seriesOpen, false)}
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
-      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={(id) => openPage('anime', id)} onClose={() => setOptions(false)} />}
+      {options && <Settings {...settingsProps} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="fixed left-1/2 -translate-x-1/2 bottom-4 z-30 m-0 py-2 px-4 w-max max-w-[92vw] text-[.85rem] bg-surface border border-accent rounded-full shadow-card max-tab:bottom-[calc(var(--tabbar)+10px)]" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}

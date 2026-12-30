@@ -4,16 +4,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
-export const PATHS = { editor: '/', library: '/library', stats: '/stats', foryou: '/foryou', discover: '/discover', seasonal: '/seasonal', play: '/play', profile: '/profile' };
+export const PATHS = { editor: '/', library: '/library', stats: '/stats', foryou: '/foryou', discover: '/discover', seasonal: '/seasonal', play: '/play', profile: '/profile', settings: '/settings', share: '/share' };
 
 const ITEM_PAGES = ['anime', 'series']; // /anime/:id and /series/:id
+/** Pages that open on top of the one they were asked for from, which stays as it was underneath. */
+export const OVER = [...ITEM_PAGES, 'settings', 'share'];
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 
-/** The page an address shows, and which show or series it is about: the tier list for an address that names none. */
+/**
+ * The page an address shows, and what on it: which show or series, or which tab or game of a section (/stats/genres).
+ * The tier list for an address that names no page.
+ */
 export function pageAt(pathname) {
-  const [, name, id] = pathname.split('/');
-  if (ITEM_PAGES.includes(name) && ID.test(id ?? '')) return { view: name, id };
-  return { view: Object.hasOwn(PATHS, name) && name !== 'editor' ? name : 'editor', id: null };
+  const [, name, part] = pathname.split('/');
+  const id = ID.test(part ?? '') ? part : null;
+  if (ITEM_PAGES.includes(name)) return id ? { view: name, id } : { view: 'editor', id: null };
+  return Object.hasOwn(PATHS, name) && name !== 'editor' ? { view: name, id } : { view: 'editor', id: null };
 }
 export const viewAt = (pathname) => pageAt(pathname).view;
 const pathOf = (view, id) => (id ? `/${view}/${id}` : PATHS[view]);
@@ -23,7 +29,7 @@ export function upgradeAddress(loc = location, hist = history) {
   const name = loc.hash.slice(1);
   const first = loc.pathname.split('/')[1];
   if (Object.hasOwn(PATHS, name)) hist.replaceState(hist.state, '', PATHS[name] + loc.search);
-  else if (first && !Object.hasOwn(PATHS, first) && !pageAt(loc.pathname).id) hist.replaceState(hist.state, '', `/${loc.search}${loc.hash}`);
+  else if (first && !Object.hasOwn(PATHS, first) && pageAt(loc.pathname).view === 'editor') hist.replaceState(hist.state, '', `/${loc.search}${loc.hash}`);
 }
 
 const SCROLL = 'atl:scroll';
@@ -118,6 +124,7 @@ export function useRoute() {
   // for a moment, but never against the person's own scrolling.
   useLayoutEffect(() => {
     at.current = key;
+    if (location.state?.stay && !places.has(key)) { places.set(key, Math.round(scrollY)); return undefined; } // another tab of the same page: stay where you are
     const top = places.get(key) ?? 0;
     window.scrollTo(0, top);
     if (!top) return undefined;

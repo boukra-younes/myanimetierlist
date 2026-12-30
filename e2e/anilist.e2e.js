@@ -52,7 +52,7 @@ test('linked accounts: both lists are made the same, and Settings shows both log
   await expect(page.getByRole('status').filter({ hasText: 'MyAnimeList and AniList synced' })).toContainText('2 to AniList, 1 to MyAnimeList');
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dlg = page.getByRole('dialog', { name: 'Settings' });
+  const dlg = page.getByRole('article', { name: 'Settings' });
   await expect(dlg.locator('.login-row').first()).toContainText('MyAnimeList · tester');
   await expect(dlg.locator('.login-row').nth(1)).toContainText('AniList · aniTester');
   await expect(dlg.getByRole('button', { name: 'Unlink' })).toHaveCount(1);
@@ -77,7 +77,7 @@ test('AniList-only account: its list loads into the app, and edits go to AniList
   await expect(page.getByText('1 anime')).toBeVisible();
   expect(malCalls).toBe(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const dlg = page.getByRole('dialog', { name: 'Settings' });
+  const dlg = page.getByRole('article', { name: 'Settings' });
   await expect(dlg.getByRole('button', { name: 'Link MyAnimeList' })).toBeVisible();
   await expect(dlg.getByText('Main login')).toBeVisible();
 });

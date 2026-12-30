@@ -23,7 +23,7 @@ test('share link: publish from the editor, copy it, update and stop sharing', as
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Share link' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Share a link' });
+  const dialog = page.getByRole('article', { name: 'Share' });
   await dialog.getByLabel('Show my scores').check();
   await dialog.getByRole('button', { name: 'Create link' }).click();
   await expect(dialog.getByLabel('Your link')).toHaveValue(/\/\?share=abcdefghij12$/);
@@ -41,7 +41,7 @@ test('share link: a guest is asked to log in first', async ({ page }) => {
   await seed(page, workspace(12));
   await page.goto('/');
   await page.getByRole('button', { name: 'Share link' }).click();
-  await expect(page.getByRole('dialog', { name: 'Share a link' })).toContainText('needs a login');
+  await expect(page.getByRole('article', { name: 'Share' })).toContainText('needs a login');
 });
 
 test('a shared list opens without logging in, and can be remixed and saved as an image', async ({ page }) => {

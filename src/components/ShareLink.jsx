@@ -4,7 +4,7 @@ import Icon from './Icon.jsx';
 import { linkFor, mine, publish, unpublish } from '../lib/shareApi.js';
 
 /** Publish the tier list at a link anyone can open, update it, or take it down. */
-export default function ShareLink({ list, user, onSignIn, notify, onClose }) {
+export default function ShareLink({ page = false, list, user, onSignIn, notify, onClose }) {
   const [id, setId] = useState(null); // the link, once there is one
   const [loading, setLoading] = useState(!!user);
   const [busy, setBusy] = useState(false);
@@ -32,12 +32,12 @@ export default function ShareLink({ list, user, onSignIn, notify, onClose }) {
   };
   const copy = () => navigator.clipboard.writeText(linkFor(id)).then(() => notify('Link copied'), () => notify('This browser would not let the site copy', true));
 
-  return (
-    <Dialog title="Share a link" onClose={onClose}>
+  const content = (
+    <>
       {!user ? (
         <>
           <p>A link needs a login, so it stays yours to update or remove.</p>
-          <div className="row end"><button onClick={onClose}>Close</button><button className="primary" onClick={() => { onClose(); onSignIn(); }}>Log in</button></div>
+          <div className="row end">{!page && <button onClick={onClose}>Close</button>}<button className="primary" onClick={() => { if (!page) onClose(); onSignIn(); }}>Log in</button></div>
         </>
       ) : loading ? <p className="muted" role="status">Checking…</p> : (
         <>
@@ -60,6 +60,7 @@ export default function ShareLink({ list, user, onSignIn, notify, onClose }) {
           {!ranked && <p className="muted">Rank some shows first.</p>}
         </>
       )}
-    </Dialog>
+    </>
   );
+  return page ? content : <Dialog title="Share a link" onClose={onClose}>{content}</Dialog>;
 }

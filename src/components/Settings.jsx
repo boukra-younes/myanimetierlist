@@ -3,6 +3,7 @@ import { DENSITIES, STATUSES, STATUS_LABELS } from '../../shared/schema.js';
 import { DEFAULT_STATUSES, isSynced } from '../lib/malSync.js';
 import { BACKGROUNDS, RandomPick, Recent, Templates } from './BoardTools.jsx';
 import Dialog, { Confirm } from './Dialog.jsx';
+import DetailPage from './DetailPage.jsx';
 import Alternatives from './Alternatives.jsx';
 import Icon from './Icon.jsx';
 import Importer from './Importer.jsx';
@@ -37,14 +38,14 @@ function AlertsSetting({ on, onChange, notify }) {
 }
 
 /** Phones: the names of the sections in one line under the title, to jump to one. */
-function Jump() {
+function Jump({ page }) {
   const row = useRef(null);
   const [names, setNames] = useState([]);
   const headings = () => [...row.current.parentElement.querySelectorAll(':scope > section > h3')];
   useEffect(() => { setNames(headings().map((h) => h.textContent)); }, []);
   const go = (i) => headings()[i].parentElement.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   return (
-    <div ref={row} className="sticky top-[calc(env(safe-area-inset-top)+60px)] z-2 -mx-4 px-4 pb-2.5 bg-surface">
+    <div ref={row} className={`sticky z-2 pb-2.5 ${page ? 'top-[calc(env(safe-area-inset-top)+50px)] -mx-(--edge) px-(--edge) pt-1 bg-bg' : 'top-[calc(env(safe-area-inset-top)+60px)] -mx-4 px-4 bg-surface'}`}>
       <TabRow label="Jump to a setting" className="flex flex-wrap gap-2">
         {names.map((name, i) => <button key={name} className="flex-none whitespace-nowrap px-3.5 text-[.85rem]" onClick={() => go(i)}>{name}</button>)}
       </TabRow>
@@ -53,9 +54,13 @@ function Jump() {
 }
 
 // Phones: the title and the close button stay in place while the settings scroll under them.
-const PHONE = 'max-tab:[&_.dialog-body]:pt-0 max-tab:[&_.dialog-body>header]:sticky max-tab:[&_.dialog-body>header]:top-0 max-tab:[&_.dialog-body>header]:z-3 max-tab:[&_.dialog-body>header]:-mx-4 max-tab:[&_.dialog-body>header]:px-4 max-tab:[&_.dialog-body>header]:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:[&_.dialog-body>header]:pb-2 max-tab:[&_.dialog-body>header]:bg-surface max-tab:[&_section]:scroll-mt-[calc(env(safe-area-inset-top)+114px)] max-tab:[&_input[type=checkbox]]:size-5! max-tab:[&_input[type=checkbox]]:flex-none max-tab:[&_input[type=checkbox]]:accent-accent';
+const SECTIONS = '[&_section]:py-3.5 [&_section]:px-0 [&_section]:border-t [&_section]:border-line [&_.panel]:mt-2 [&_.panel]:mx-0 [&_.panel]:mb-0 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1.5 [&_label]:mt-0 [&_label]:mr-2.5 [&_label]:mb-1 [&_label]:ml-0 [&_label_input]:inline-block [&_label:not(.file)_input]:w-auto [&_label_input]:m-0';
+const TICKS = 'max-tab:[&_input[type=checkbox]]:size-5! max-tab:[&_input[type=checkbox]]:flex-none max-tab:[&_input[type=checkbox]]:accent-accent';
+const PAGE = `mx-auto w-full max-w-[680px] max-tab:[&_section]:scroll-mt-[calc(env(safe-area-inset-top)+104px)] ${SECTIONS} ${TICKS}`;
+const PHONE = 'max-tab:[&_.dialog-body]:pt-0 max-tab:[&_.dialog-body>header]:sticky max-tab:[&_.dialog-body>header]:top-0 max-tab:[&_.dialog-body>header]:z-3 max-tab:[&_.dialog-body>header]:-mx-4 max-tab:[&_.dialog-body>header]:px-4 max-tab:[&_.dialog-body>header]:pt-[calc(env(safe-area-inset-top)+8px)] max-tab:[&_.dialog-body>header]:pb-2 max-tab:[&_.dialog-body>header]:bg-surface max-tab:[&_section]:scroll-mt-[calc(env(safe-area-inset-top)+114px)]';
 
-export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
+/** A page of its own (/settings), where `onClose` goes back; over a fullscreen board, a dialog. */
+export default function Settings({ page = false, alerts, onAlerts, ws, list, user, dispatch, act, setting, onImport, onReload, notify, onJump, onOpen, onClose, onSignIn, onLogout }) {
   const [clearing, setClearing] = useState(false);
   const [alternatives, setAlternatives] = useState(false);
   const install = useInstall();
@@ -67,9 +72,12 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
   const removed = list.excluded?.length ?? 0;
   const toggle = (key, label) => <label><input type="checkbox" checked={settings[key]} onChange={(e) => setting({ [key]: e.target.checked })} /> {label}</label>;
 
+  const Frame = page ? DetailPage : Dialog;
+  const frame = page ? { onBack: onClose, named: true, className: PAGE } : { onClose, className: `${PHONE} ${SECTIONS} ${TICKS} full w-[min(680px,calc(100vw-24px))] max-tab:w-full` };
+  const done = () => { if (!page) onClose(); }; // a dialog makes way; a page is left by going where it leads
   return (
-    <Dialog title="Settings" onClose={onClose} className={`${PHONE} full w-[min(680px,calc(100vw-24px))] max-tab:w-full [&_section]:py-3.5 [&_section]:px-0 [&_section]:border-t [&_section]:border-line [&_.panel]:mt-2 [&_.panel]:mx-0 [&_.panel]:mb-0 [&_label]:inline-flex [&_label]:items-center [&_label]:gap-1.5 [&_label]:mt-0 [&_label]:mr-2.5 [&_label]:mb-1 [&_label]:ml-0 [&_label_input]:inline-block [&_label:not(.file)_input]:w-auto [&_label_input]:m-0`}>
-      {phone && <Jump />}
+    <Frame title="Settings" {...frame}>
+      {phone && <Jump page={page} />}
       <section>
         <h3>Account</h3>
         <div className="row">
@@ -134,10 +142,10 @@ export default function Settings({ alerts, onAlerts, ws, list, user, dispatch, a
       </section>
       <YourData ws={ws} user={user} dispatch={dispatch} notify={notify} />
       <Templates list={list} templates={ws.templates} dispatch={dispatch} act={act} />
-      <RandomPick key={list.id} list={list} onJump={(id) => { onClose(); onJump(id); }} />
-      <Recent list={list} onOpen={(id) => { onClose(); onOpen(id); }} />
+      <RandomPick key={list.id} list={list} onJump={(id) => { done(); onJump(id); }} />
+      <Recent list={list} onOpen={(id) => { done(); onOpen(id); }} />
       {alternatives && <Alternatives list={list} act={act} onClose={() => setAlternatives(false)} />}
       {clearing && <Confirm title="Clear list?" message="Removes every anime that is not in a locked tier. You can undo this." action="Clear list" onClose={() => setClearing(false)} onConfirm={() => act({ type: 'clear' })} />}
-    </Dialog>
+    </Frame>
   );
 }

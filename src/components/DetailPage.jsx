@@ -1,9 +1,10 @@
-// A show or a series on a page of its own, with a way back.
+// A page on top of another (a show, a series, Settings, Share), with a way back.
 import { useEffect, useRef } from 'react';
 import Icon from './Icon.jsx';
+import { PAGE_TITLE } from '../lib/ui.js';
 
-/** `overlay`: the page draws its own heading, and the way back floats over it. */
-export default function DetailPage({ title, onBack, overlay = false, className = '', children }) {
+/** `overlay`: the page draws its own heading, and the way back floats over it. `named`: the phone's top bar says the title. */
+export default function DetailPage({ title, onBack, overlay = false, named = false, className = '', children }) {
   const ref = useRef(null);
   const back = useRef(onBack);
   back.current = onBack;
@@ -28,7 +29,7 @@ export default function DetailPage({ title, onBack, overlay = false, className =
         : (
           <header className="mb-3 grid justify-items-start gap-2">
             <button onClick={onBack}><Icon name="left" /> Back</button>
-            <h1 className="m-0">{title}</h1>
+            <h1 className={`m-0 ${named ? PAGE_TITLE : ''}`}>{title}</h1>
           </header>
         )}
       {children}

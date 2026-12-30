@@ -46,7 +46,9 @@ const SWIPING = 'flex flex-wrap items-center gap-x-3.5 gap-y-1 [&_h1]:m-0 [&>.ro
 const PHONE = 'max-tab:flex max-tab:flex-col max-tab:flex-nowrap max-tab:items-stretch max-tab:gap-2 max-tab:[&>*]:min-w-0 max-tab:[&>*]:my-0! max-tab:[&>.discover-modes]:-order-1 max-tab:[&>.discover-modes]:grid max-tab:[&>.discover-modes]:grid-cols-4 max-tab:[&>.discover-modes_button]:px-1 max-tab:[&>.discover-modes_button]:whitespace-nowrap max-[380px]:[&>.discover-modes_button]:text-[.78rem]';
 const RANKING = 'ranking list-none m-0 p-0 grid gap-2.5 [&>li]:grid [&>li]:grid-cols-[auto_84px_minmax(0,1fr)_130px_150px] [&>li:not(:has(.place))]:grid-cols-[84px_minmax(0,1fr)_130px_150px] [&>li]:gap-3.5 [&>li]:items-center [&>li]:m-0 [&>li]:p-3 [&>li]:transition-[box-shadow,border-color] [&>li]:duration-160 [&>li:hover]:border-accent max-tab:[&>li]:relative max-tab:[&>li]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li:not(:has(.place))]:grid-cols-[72px_minmax(0,1fr)] max-tab:[&>li]:gap-x-2.5 max-tab:[&>li]:gap-y-2';
 
-export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
+const MODES = ['swipe', 'recs', 'rankings', 'browse'];
+
+export default function Discover({ tab: address, onTab, ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
   const [state, setState] = useState(kept);
   const [query, setQuery] = useState(kept.text.trim());
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -60,9 +62,15 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
   const [sheet, setSheet] = useState(false); // phones: the filters
   const [result, setResult] = useState({ shows: [], next: null, loading: true });
   const current = useRef(0);
-  const { tab, ranking, text, genre, year, format, from } = state;
+  const { ranking, text, genre, year, format, from } = state;
+  const named = MODES.includes(address) ? address : null; // /discover/rankings
+  const tab = named ?? state.tab;
   const more = useRef(null);
   const set = (patch) => setState((s) => (kept = { ...s, ...patch }));
+  const pick = (next) => { set({ tab: next }); if (next !== tab) onTab(next === 'swipe' ? null : next); };
+  useEffect(() => { // the address and the way of discovering say the same, also when Discover is come back to
+    if (named) { if (named !== state.tab) set({ tab: named }); } else if (state.tab !== 'swipe') onTab(state.tab);
+  }, [named]); // eslint-disable-line react-hooks/exhaustive-deps
   const searching = query.length >= 1;
   const mode = searching ? 'search' : tab;
   const swiping = mode === 'swipe';
@@ -203,7 +211,7 @@ export default function Discover({ ws, list, malIds, searchRef, act, onAdd, onLa
       {!searching && (
         <>
           <span className="segmented discover-modes" role="group" aria-label="Discover by">
-            {[['swipe', <><Icon name="cards" /> Swipe</>], ['recs', phone ? 'Picks' : 'Recommended'], ['rankings', 'Rankings'], ['browse', phone ? 'Genres' : 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => set({ tab: v })}>{t}</button>)}
+            {[['swipe', <><Icon name="cards" /> Swipe</>], ['recs', phone ? 'Picks' : 'Recommended'], ['rankings', 'Rankings'], ['browse', phone ? 'Genres' : 'Genre & year']].map(([v, t]) => <button key={v} aria-pressed={tab === v} onClick={() => pick(v)}>{t}</button>)}
           </span>
           {tab === 'rankings' ? (
             <TabRow label="Ranking" value={ranking} className="row">

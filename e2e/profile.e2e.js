@@ -100,7 +100,7 @@ test('moved from the profile: taste and activity in Statistics, records in Play,
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
   await nav(page, 'Editor');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('article', { name: 'Settings' });
   await expect(settings.getByRole('heading', { name: 'Your data' })).toBeVisible();
   await expect(settings.getByText('Import JSON')).toBeVisible();
 });

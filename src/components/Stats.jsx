@@ -560,9 +560,10 @@ function YearReview({ items, list, user, notify, onDetails }) {
   );
 }
 
-export default function Stats({ list, watchlist = [], planned = [], user, notify = () => {}, onDrill, onDetails }) {
+export default function Stats({ tab: address, onTab, list, watchlist = [], planned = [], user, notify = () => {}, onDrill, onDetails }) {
   const phone = usePhone();
-  const [tab, setTab] = useState('overview');
+  const tab = TABS.some(([key]) => key === address) ? address : 'overview'; // /stats/genres
+  const setTab = (next) => { if (next !== tab) onTab(next === 'overview' ? null : next); };
   const [scope, setScope] = useState('all');
   // Plan to Watch from the Watch later list and from MyAnimeList, each show once.
   const saved = useMemo(() => {

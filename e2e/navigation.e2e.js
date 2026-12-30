@@ -194,3 +194,61 @@ test('a related show opened from a show\'s page is called by its name while it l
   await page.goBack();
   await expect(page.getByRole('article', { name: 'Show 3' })).toBeVisible();
 });
+
+test('settings and share are pages: their own addresses, and back to where you were', async ({ page }) => {
+  await seed(page, workspace(12));
+  await page.goto('/library');
+  await page.getByRole('searchbox').fill('Show 1');
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page).toHaveTitle('Settings · Anime Tier List');
+  await expect(page.getByRole('article', { name: 'Settings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await view(page, 'library');
+  await expect(page.getByRole('searchbox')).toHaveValue('Show 1');
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Share link' }).click();
+  await expect(page).toHaveURL(/\/share\/link$/);
+  const share = page.getByRole('article', { name: 'Share' });
+  await share.getByRole('button', { name: 'Image' }).click();
+  await expect(page).toHaveURL(/\/share$/);
+  await expect(share.getByRole('button', { name: 'Save image' })).toBeEnabled({ timeout: 15_000 });
+  await page.goBack(); // one step, however many times the tab changed
+  await view(page, 'editor');
+});
+
+test('tabs have addresses: links open them, reload keeps them, and back leaves the page in one step', async ({ page }) => {
+  await seed(page, workspace(12));
+  await page.goto('/stats/genres');
+  await expect(page.getByRole('group', { name: 'Section' }).getByRole('button', { name: 'Genres' })).toHaveAttribute('aria-pressed', 'true');
+  await nav(page, 'Seasonal');
+  await page.getByRole('button', { name: /^Watch later \(/ }).click();
+  await expect(page).toHaveURL(/\/seasonal\/watch$/);
+  await page.reload();
+  await expect(page.getByText('Nothing saved for later yet.')).toBeVisible();
+  await page.goBack();
+  await view(page, 'stats');
+  await expect(page).toHaveURL(/\/stats\/genres$/);
+
+  await nav(page, 'Discover');
+  await page.getByRole('group', { name: 'Discover by' }).getByRole('button', { name: 'Rankings' }).click();
+  await expect(page).toHaveURL(/\/discover\/rankings$/);
+  await nav(page, 'Editor');
+  await nav(page, 'Discover'); // the way that was being used
+  await expect(page).toHaveURL(/\/discover\/rankings$/);
+
+  await nav(page, 'Play');
+  await page.getByRole('button', { name: /^Blind ranking/ }).click();
+  await expect(page).toHaveURL(/\/play\/blind$/);
+  await page.goBack(); // a game is a step from the list of games
+  await expect(page.getByRole('heading', { name: 'Play', exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Blind ranking' })).toBeVisible();
+  await nav(page, 'Editor');
+  await nav(page, 'Play'); // and coming back to Play goes back into it
+  await expect(page.getByRole('heading', { name: 'Blind ranking' })).toBeVisible();
+  await page.getByRole('button', { name: 'All games' }).click();
+  await expect(page).toHaveURL(/\/play$/);
+});

@@ -31,7 +31,7 @@ test('a random pick can be jumped to from a page without the board', async ({ pa
   await page.goto('/stats');
   await page.getByRole('button', { name: 'Account' }).first().click();
   await page.getByRole('menuitem', { name: 'Settings' }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('article', { name: 'Settings' });
   await settings.getByRole('button', { name: 'Pick one' }).click();
   await settings.getByRole('button', { name: 'Jump to it' }).click();
   await expect(page.locator('.pool .card:focus')).toBeVisible();

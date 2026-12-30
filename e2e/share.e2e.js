@@ -10,7 +10,7 @@ test('save as image: the tier list and both wallpapers come out as PNGs of the r
   await seed(page, workspace(30));
   await page.goto('/');
   await page.getByRole('button', { name: 'Save image' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Save as image' });
+  const dialog = page.getByRole('article', { name: 'Share' });
   await expect(dialog.getByRole('img', { name: /Preview of the tier list/ })).toBeVisible();
 
   let [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Save image' }).click()]);
@@ -36,8 +36,8 @@ test('save as image: the tier list and both wallpapers come out as PNGs of the r
   // The choices are kept.
   await page.reload();
   await page.getByRole('button', { name: 'Save image' }).click();
-  await expect(page.getByRole('dialog', { name: 'Save as image' }).getByRole('button', { name: 'Neon theme' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('dialog', { name: 'Save as image' }).getByRole('button', { name: 'Desktop wallpaper' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('article', { name: 'Share' }).getByRole('button', { name: 'Neon theme' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('article', { name: 'Share' }).getByRole('button', { name: 'Desktop wallpaper' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('anime wrapped: this year is a running tally', async ({ page }) => {

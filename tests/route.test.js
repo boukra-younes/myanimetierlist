@@ -24,6 +24,14 @@ describe('page addresses', () => {
     expect(upgraded('/anime/1')).toBeNull();
     expect(upgraded('/anime')).toBe('/');
   });
+  it('knows the tab or game of a page', () => {
+    expect(pageAt('/stats/genres')).toEqual({ view: 'stats', id: 'genres' });
+    expect(pageAt('/play/daily')).toEqual({ view: 'play', id: 'daily' });
+    expect(pageAt('/share/link')).toEqual({ view: 'share', id: 'link' });
+    expect(pageAt('/settings')).toEqual({ view: 'settings', id: null });
+    expect(upgraded('/stats/genres')).toBeNull();
+    expect(upgraded('/settings')).toBeNull();
+  });
   it('leads old #addresses to their page, keeping the query', () => {
     expect(upgraded('/#library')).toBe('/library');
     expect(upgraded('/?linked=ani#stats')).toBe('/stats?linked=ani');

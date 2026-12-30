@@ -38,14 +38,14 @@ test('install: the Install button opens the browser prompt, from the account men
   expect(await page.evaluate(() => window.prompted)).toBe(1);
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Installed on this device')).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Settings' }).getByText('Installed on this device')).toBeVisible();
 });
 
 test('install: Settings shows the Install button while the browser offers it', async ({ page }) => {
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('article', { name: 'Settings' });
   await expect(settings.getByText('In Chrome or Edge, use Install')).toBeVisible();
   await offerInstall(page);
   await settings.getByRole('button', { name: 'Install app' }).click();

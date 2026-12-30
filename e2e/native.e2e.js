@@ -61,7 +61,7 @@ test('android app: back closes what is open, then goes to the Editor, then leave
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('article', { name: 'Settings' });
   await expect(settings).toBeVisible();
   await pressBack(page);
   await expect(settings).toBeHidden();
@@ -90,7 +90,7 @@ test('android app: nothing offers to install it, since it already is', async ({ 
   await expect(page.getByRole('menuitem', { name: 'Install app' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'App' })).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'Settings' }).getByRole('heading', { name: 'App' })).toHaveCount(0);
 });
 
 // Records whether the app stopped the link's own new tab, then stops it here so no outside site is opened.
@@ -113,7 +113,7 @@ test('website: links to other sites still open in a new tab, and nothing native 
   expect(await page.evaluate(() => window.linkTaken)).toBe(false);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('heading', { name: 'App' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Settings' }).getByRole('heading', { name: 'App' })).toBeVisible();
   expect(await page.evaluate(() => window.Capacitor)).toBeUndefined();
   const bodies = await Promise.all(scripts);
   expect(bodies.length).toBeGreaterThan(0);
@@ -213,7 +213,7 @@ test('android app: episode alerts are asked for, then planned for the shows bein
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  const settings = page.getByRole('dialog', { name: 'Settings' });
+  const settings = page.getByRole('article', { name: 'Settings' });
   await settings.getByLabel(/Tell me when a new episode/).click();
   await expect(settings.getByLabel(/Tell me when a new episode/)).toBeChecked();
   await expect.poll(() => calls(page)).toContainEqual(['LocalNotifications', 'requestPermissions', {}]);
@@ -226,7 +226,7 @@ test('episode alerts: the website says they come with the phone app, and older a
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toContainText('Alerts are sent by the MyAnimeTierList phone app');
+  await expect(page.getByRole('article', { name: 'Settings' })).toContainText('Alerts are sent by the MyAnimeTierList phone app');
 });
 
 const openPoster = async (page) => {

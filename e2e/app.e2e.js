@@ -98,8 +98,8 @@ test('tournament: stop, resume after reload, review and apply', async ({ page })
   await page.getByRole('button', { name: 'Start' }).click();
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft');
   await page.getByRole('button', { name: 'Stop' }).click();
-  await page.reload();
-  await nav(page, 'Play');
+  await page.reload(); // the game has its own address, so it is still open
+  await expect(page).toHaveURL(/\/play\/tournament$/);
   await expect(page.getByText(/4 of about/)).toBeVisible();
   await page.getByRole('button', { name: 'Resume' }).click();
   await page.keyboard.press('ArrowRight');
@@ -242,11 +242,14 @@ test('logged in: the list loads by itself, keeps removals, and drags from the do
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Clear list' }).first().click();
   await page.getByRole('dialog', { name: 'Clear list?' }).getByRole('button', { name: 'Clear list' }).click();
+  await page.waitForFunction(() => !history.state?.dialog);
   await page.reload();
-  await expect(page.getByText('0 anime')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click(); // Settings is a page: back to the tier list
+  await expect(page.getByTitle('Numbers of this tier list')).toContainText('0 anime');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Bring back 60 removed' }).click();
   await page.getByRole('button', { name: 'Load now' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByTitle('Numbers of this tier list')).toContainText('60 anime');
 });
 
@@ -763,6 +766,7 @@ test('sequels of finished shows: choose which to save, skip the rest, and the sk
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('mal-tierlist-workspace-v2')).watchlist))).toEqual(['99']);
   await expect(notice).toHaveCount(0); // the saved one and the skipped one are both settled
+  await page.waitForFunction(() => !history.state?.dialog);
   await page.reload();
   await page.getByRole('group', { name: 'Seasons' }).getByRole('button', { name: 'One per series' }).click().catch(() => {});
   await page.waitForTimeout(1000);

@@ -60,8 +60,9 @@ function Poster({ show, mine, saved, onAdd, onLater, onDetails }) {
   );
 }
 
-export default function Seasonal({ ws, list, onAdd, onLater, onDetails }) {
-  const [tab, setTab] = useState('season');
+export default function Seasonal({ tab: address, onTab, ws, list, onAdd, onLater, onDetails }) {
+  const tab = address === 'watch' ? 'watch' : 'season'; // /seasonal/watch
+  const setTab = (next) => { if (next !== tab) onTab(next === 'season' ? null : next); };
   const [view, setView] = useState(() => (VIEWS[pref.get('season-view')] ? pref.get('season-view') : 'posters'));
   const [at, setAt] = useState(() => currentSeason());
   const [pages, setPages] = useState(1);

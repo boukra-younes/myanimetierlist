@@ -6,7 +6,7 @@ import { saveFile } from '../lib/saveFile.js';
 import { pref } from '../lib/storage.js';
 
 /** Save the tier list as a picture, or its best shows as a wallpaper, in a colour theme. */
-export default function ShareImage({ list, notify, onClose }) {
+export default function ShareImage({ page = false, list, notify, onClose }) {
   const [kind, setKind] = useState(() => (KINDS[pref.get('image-kind')] ? pref.get('image-kind') : 'tiers'));
   const [theme, setTheme] = useState(() => (THEMES[pref.get('image-theme')] ? pref.get('image-theme') : 'midnight'));
   const [blob, setBlob] = useState(null);
@@ -31,8 +31,8 @@ export default function ShareImage({ list, notify, onClose }) {
   const choose = (setter, key, value) => { setter(value); pref.set(key, value); };
   const save = () => saveFile(blob, `${kind === 'tiers' ? 'tier-list' : `wallpaper-${kind}`}.png`).then((where) => where && notify(where), (e) => notify(e.message, true));
 
-  return (
-    <Dialog title="Save as image" onClose={onClose} className="w-[min(720px,calc(100%-24px))]">
+  const content = (
+    <>
       <div className="row">
         <span className="segmented" role="group" aria-label="Picture">
           {Object.entries(KINDS).map(([key, { name }]) => <button key={key} aria-pressed={kind === key} onClick={() => choose(setKind, 'image-kind', key)}>{name}</button>)}
@@ -44,14 +44,15 @@ export default function ShareImage({ list, notify, onClose }) {
             style={{ background: `linear-gradient(135deg, ${t.bg[0]}, ${t.bg[1]} 55%, ${t.bg[2]})`, ...(t.dark && { color: '#1d1b16', textShadow: 'none' }) }}><span>{t.name}</span></button>
         ))}
       </div>
-      <div className="grid place-items-center min-h-40 max-h-[52vh] mt-0 mb-3 overflow-hidden rounded-card bg-glass [&_img]:block [&_img]:max-w-full [&_img]:max-h-[52vh] [&_img]:object-contain" aria-busy={!!busy}>
+      <div className={`grid place-items-center min-h-40 max-h-[52vh] mt-0 mb-3 overflow-hidden rounded-card bg-glass [&_img]:block [&_img]:max-w-full [&_img]:max-h-[52vh] [&_img]:object-contain ${page ? 'max-tab:max-h-[34vh] max-tab:[&_img]:max-h-[34vh]' : ''}`} aria-busy={!!busy}>
         {url && <img src={url} alt={`Preview of the ${KINDS[kind].name.toLowerCase()}`} />}
         {busy && <p className="muted" role="status">{busy}</p>}
       </div>
       <div className="row end">
-        <button onClick={onClose}>Close</button>
+        {!page && <button onClick={onClose}>Close</button>}
         <button className="primary" disabled={!blob || !!busy} onClick={save}><Icon name="download" /> Save image</button>
       </div>
-    </Dialog>
+    </>
   );
+  return page ? content : <Dialog title="Save as image" onClose={onClose} className="w-[min(720px,calc(100%-24px))]">{content}</Dialog>;
 }

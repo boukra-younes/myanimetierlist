@@ -109,7 +109,8 @@ test.describe('phone layouts', () => {
     for (const name of ['Save image', 'Share link', 'Full screen', 'Settings', 'One per series']) await expect(sheet.getByRole('button', { name })).toBeVisible();
     await sheet.getByRole('button', { name: 'Share link' }).tap();
     await expect(sheet).toBeHidden();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page).toHaveURL(/\/share\/link$/);
+    await expect(page.getByRole('article', { name: 'Share' })).toBeVisible();
   });
 
   test('library: posters start high, and sorting, filters and actions share one sheet', async ({ page }) => {
@@ -178,11 +179,12 @@ test.describe('phone layouts', () => {
     await seed(page, workspace(20));
     await page.goto('/');
     await nav(page, 'Settings');
-    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const settings = page.getByRole('article', { name: 'Settings' });
     const jump = settings.getByRole('group', { name: 'Jump to a setting' });
     await jump.getByRole('button', { name: 'Arrange' }).tap();
     await expect(settings.getByRole('button', { name: 'Clear list' })).toBeInViewport();
-    await expect(settings.getByRole('button', { name: 'Close' })).toBeInViewport();
+    await expect(page.getByRole('banner')).toContainText('Settings');
+    await expect(page.getByRole('banner')).toBeInViewport();
     await expect(jump).toBeInViewport();
   });
 });
