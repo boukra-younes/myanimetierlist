@@ -265,6 +265,22 @@ describe('/api/episodes', () => {
     expect((await ask(10)).body).toEqual({ found: false }); // IMDb does not have that one
   });
 
+  it('leaves a season all its episodes where IMDb counts a recap among them', async () => {
+    const names = Array.from({ length: 13 }, (_, i) => (i === 6 ? 'Mash and the Mysterious Letter' : `Mash and Trial ${i + 1}`));
+    const { ask } = serve({
+      mal_imdb: [{ mal_id: 1, imdb: 'tt1', season: 1 }],
+      imdb_series: [{ imdb: 'tt1', title: 'Mashle', updated_at: now }],
+      imdb_episodes: rows({ 1: names }),
+      anime_cards: [card(1, 'Mashle', 12, { year: 2023 }), card(9, 'Mashle: Mash and the Mysterious Letter', 1, { format: 'SPECIAL', year: 2023 })],
+      anime_graph: [related(1, ['SUMMARY', '9', 'SPECIAL']), related(9, ['PARENT', '1', 'TV'])], // each side has its own word for it
+    });
+    for (const id of [1, 9]) {
+      const { body } = await ask(id);
+      expect(body.seasons.map((x) => [x.id, x.episodes.map((e) => e[2])])).toEqual([['1', names.filter((_, i) => i !== 6)]]);
+      expect(body.extras.map((x) => [x.id, x.episodes.map((e) => e[2])])).toEqual([['9', [names[6]]]]);
+    }
+  });
+
   /** The three entries, a sequel and a special that nobody linked, and IMDb's series with these names: [id, name, year, episodes]. */
   const more = (...series) => {
     const tables = show();
