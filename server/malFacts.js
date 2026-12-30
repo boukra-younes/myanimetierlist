@@ -1,5 +1,16 @@
 const FORMATS = { tv: 'TV', ova: 'OVA', ona: 'ONA', movie: 'MOVIE', special: 'SPECIAL', tv_special: 'SPECIAL', cm: 'SPECIAL', pv: 'SPECIAL', music: 'MUSIC' };
 const AIRING = { finished_airing: 'FINISHED', currently_airing: 'RELEASING', not_yet_aired: 'NOT_YET_RELEASED' };
+const RELATED = {
+  sequel: 'SEQUEL', prequel: 'PREQUEL', side_story: 'SIDE_STORY', parent_story: 'PARENT', full_story: 'PARENT',
+  summary: 'SUMMARY', spin_off: 'SPIN_OFF', alternative_version: 'ALTERNATIVE', alternative_setting: 'ALTERNATIVE',
+};
+/** What MyAnimeList relates a show to: [[type, other id, null]], with AniList's names for the types. Throws when it cannot be read. */
+export async function malRelations(id, env, fetchImpl, timeout = 4000) {
+  const res = await fetchImpl(`https://api.myanimelist.net/v2/anime/${id}?fields=related_anime`, { headers: { 'x-mal-client-id': env.MAL_CLIENT_ID }, signal: AbortSignal.timeout(timeout) });
+  if (!res.ok) throw new Error(String(res.status));
+  return ((await res.json()).related_anime ?? []).filter((r) => RELATED[r.relation_type] && r.node?.id).map((r) => [RELATED[r.relation_type], String(r.node.id), null]);
+}
+
 /** What MyAnimeList says about one show: { status, facts }. */
 export async function malFacts(id, env, fetchImpl, timeout = 8000) {
   const res = await fetchImpl(`https://api.myanimelist.net/v2/anime/${id}?fields=alternative_titles,mean,rank,num_list_users,average_episode_duration,num_episodes,media_type,status,start_date`, {

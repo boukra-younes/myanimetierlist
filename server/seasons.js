@@ -5,14 +5,27 @@ import { beyond, numberIn, partIn, titlesOf } from './labels.js';
 
 const SHORT = new Set(['OVA', 'SPECIAL']);
 const WHOLE = 6; // episodes that make a season, and not a disc of extras
-/** In order of airing. Two of the same year go by the season the link list has, then by id (the later one was added later). */
-export const inOrder = (a, b) => (a.year ?? 9999) - (b.year ?? 9999) || (a.hint ?? 0) - (b.hint ?? 0) || a.id - b.id;
+/**
+ * In order of airing. Two of the same year go by the season the link list has, then by the one in their title (`number`: Map of show ->
+ * season), then by id (the later one was added later).
+ */
+export const inOrder = (a, b, number) => (a.year ?? 9999) - (b.year ?? 9999) || (a.hint ?? 0) - (b.hint ?? 0) || (number ? number.get(a) - number.get(b) : 0) || a.id - b.id;
 
-/** How long an episode of these shows is: the middle one of them. */
-export const usualLength = (shows) => { const all = shows.map((s) => s.duration).filter(Boolean).sort((a, b) => a - b); return all[all.length >> 1] ?? null; };
-/** A special or two, or shorts of a few minutes, and not a season? `bases`: the names of the series, `length`: of its episodes. */
-export const isSide = (s, bases, length) => SHORT.has(s.format) || s.n < 4 || (s.format === 'ONA' && s.n < 6 && !partIn(s.title) && !numberIn(s.title, bases))
-  || /\b(?:specials?|extra episodes?|ova|oad)\b/i.test(s.title) || (!!s.duration && s.duration <= length / 2);
+/** What the seasons of a series are like: { length: of an episode (the middle one of them), only: they are all OVAs, ovas: ids of those that are }. */
+export function usual(shows) {
+  const all = shows.map((s) => s.duration).filter(Boolean).sort((a, b) => a - b);
+  const ovas = shows.filter((s) => s.format === 'OVA').map((s) => Number(s.id));
+  return { length: all[all.length >> 1] ?? null, only: ovas.length > 0 && ovas.length === shows.length, ovas };
+}
+/**
+ * A special or two, a recap, or shorts of a few minutes, and not a season? `bases`: the names of the series, and what its seasons are like (see
+ * usual). An OVA is one more season where the others are OVAs too, or the one it follows.
+ */
+export function isSide(s, bases, { length, only, ovas }) {
+  const ova = s.format === 'OVA' && (only || (s.next && ovas.some((id) => s.near?.has(id))));
+  return s.recap || s.named || (SHORT.has(s.format) && !ova) || s.n < 4 || (s.format === 'ONA' && s.n < 6 && !partIn(s.title) && !numberIn(s.title, bases))
+    || /\b(?:specials?|extra episodes?)\b/i.test(s.title) || (!ova && /\b(?:ova|oad)\b/i.test(s.title)) || (!!s.duration && s.duration <= length / 2);
+}
 /** Where in the list of seasons a show belongs that IMDb does not have there: after what aired before it. */
 export const airedAfter = (seasons, show) => seasons.findLastIndex(({ show: x, rows }) => {
   const first = x ?? { year: rows?.find((r) => r?.year)?.year, hint: rows?.find(Boolean)?.season, id: 0 };
@@ -32,19 +45,20 @@ function byName(rows, sides, bases, least) {
   const pairs = [];
   for (const row of rows) {
     if (!row.title || NUMBERED.test(row.title)) continue;
-    const theirs = bare(row.title);
-    const words = plain(theirs);
-    // The series' own name, or that and a number, is none.
-    const said = words.replace(/ /g, '');
-    if (words.length < 4 || known.some((k) => k.includes(said) || (said.startsWith(k) && /^\d+$/.test(said.slice(k.length))))) continue;
+    // With the series' name in front, and without it: "Clannad ~ After Story Another World: Kyou Chapter".
+    const names = [...new Set([row.title, beyond(row.title, bases)].map(bare))].map((theirs) => ({ theirs, words: plain(theirs) })).filter(({ words }) => {
+      const said = words.replace(/ /g, '');
+      return words.length >= 4 && !known.some((k) => k.includes(said) || (said.startsWith(k) && /^\d+$/.test(said.slice(k.length)))); // the series' own name, or that and a number, is none
+    });
+    if (!names.length) continue;
     for (const { show, titles } of shows) {
-      const score = Math.max(0, ...titles.map((t) => {
+      const score = Math.max(0, ...titles.flatMap((t) => names.map(({ theirs, words }) => {
         if (t.own && t.words === words) return 1;
         // The whole name inside a longer one: "In the Passing Rain, or, How Can a Girl …".
         const inside = words.length >= 10 && words.includes(' ') && t.whole.includes(` ${words} `) ? 0.95 : 0;
         return Math.max(t.own ? alike(t.own, theirs) : 0, inside);
-      }));
-      if (score >= least) pairs.push({ row, show, score });
+      })));
+      if (score >= least && (score > 0.9 || !show.year || !row.year || Math.abs(row.year - show.year) <= 3)) pairs.push({ row, show, score });
     }
   }
   pairs.sort((x, y) => y.score - x.score);
@@ -107,25 +121,27 @@ function fillRuns(runs, shows, bases, rest) {
 /**
  * `shows`: what is known of the entries: [{ id, title, altTitles, format, year, n: episodes (null: not known), open: still airing,
  * hint: the season the link list has (null: none, 0: a special), part: it is one of the series' seasons, next: it is a sequel or
- * prequel of one, near: related ids, duration: of an episode, names: Map of episode number -> title }]. Those that are not `part` only
- * get what is left over, where it is theirs, and spin-offs (`far`) only a whole season with just their episodes.
+ * prequel of one, near: related ids, duration: of an episode, names: Map of episode number -> title, recap: it is one }]. Those that are
+ * not `part` only get what is left over, where it is theirs, spin-offs (`far`) only a whole season with just their episodes, and what is
+ * `named` only episodes with its names.
  * Returns { seasons: [{ show or null (only on IMDb), rows: [row or null for each episode] or null (not in this IMDb series) }],
  * extras: [{ show or null, rows }] }, both in the order IMDb has them.
  */
 export function arrange(shows, rows, seriesTitle) {
-  const all = [...shows].sort(inOrder);
+  const names = shows.filter((s) => s.part).flatMap(titlesOf);
+  const bases = (names.length ? names : [seriesTitle].filter(Boolean)).sort((a, b) => a.length - b.length);
+  const number = new Map(shows.map((s) => [s, (s.title && numberIn(s.title, bases)) || 1]));
+  const all = [...shows].sort((a, b) => inOrder(a, b, number));
   const parts = all.filter((s) => s.part);
   const others = all.filter((s) => !s.part && !s.far && s.n);
-  const bases = (parts.length ? parts.flatMap(titlesOf) : [seriesTitle].filter(Boolean)).sort((a, b) => a.length - b.length);
-  const length = usualLength(parts);
-  const sides = others.filter((s) => isSide(s, bases, length));
-  const like = (s) => Math.max(0, ...titlesOf(s).map((t) => alike(t, seriesTitle)));
-  const own = parts.map((show) => ({ show, v: like(show) })).filter((x) => x.v >= 0.85).sort((a, b) => b.v - a.v)[0]?.show;
+  const like = usual(parts);
+  const sides = others.filter((s) => isSide(s, bases, like));
+  const closeTo = (s) => Math.max(0, ...titlesOf(s).map((t) => alike(t, seriesTitle)));
+  const own = parts.map((show) => ({ show, v: closeTo(show) })).filter((x) => x.v >= 0.85).sort((a, b) => b.v - a.v)[0]?.show;
   const line = parts.map((s) => ({ id: s.id, n: s.n, season: s.hint || null, year: s.year ?? null, open: !!s.open, short: SHORT.has(s.format), slow: s.format === 'OVA', own: s === own, loose: !!s.loose, spare: !!s.spare, names: s.names }));
   let laid = align(line, rows);
-  // An episode too many: it may be a special with a name of its own in the middle of a season (Ghost Stories' 19th).
-  const used = new Set([...laid.places.values()].flatMap((m) => [...m.values()].filter(Boolean).map((r) => r.season)));
-  if (laid.rest.some((r) => r.rating != null && !looksExtra(r) && used.has(r.season))) {
+  // An episode too many: it may be a special with a name of its own among those of a season (Ghost Stories' 19th).
+  if (laid.rest.some((r) => !looksExtra(r))) {
     const known = byName(rows.filter((r) => r.rating != null && r.season > 0), sides.filter((s) => s.n <= 3), bases, 0.85);
     if (known.size) laid = align(line, rows, new Set(known.keys()));
   }
@@ -158,11 +174,13 @@ export function arrange(shows, rows, seriesTitle) {
   const inSeason = new Map(); // IMDb season -> ids of the entries in it
   for (const s of seasons) for (const r of s.rows ?? []) if (r) { if (!inSeason.has(r.season)) inSeason.set(r.season, new Set()); inSeason.get(r.season).add(s.show.id); }
   const still = () => runsOf(left.flat().filter((r) => !gone.has(r)));
-  // As long as one special that belongs to the season beside it, and to no other.
-  const free = new Set(sides.filter((s) => !extras.some((e) => e.show === s)));
+  // As long as one special that belongs to the season beside it, and to no other. Of two, the one of that very year, or the one whose
+  // title does not say what it is about: the names here are not the other's.
+  const free = new Set(sides.filter((s) => !s.named && !extras.some((e) => e.show === s)));
   for (const run of still()) {
     const beside = [...(inSeason.get(run[0].season) ?? [])];
-    const fit = [...free].filter((s) => s.n === run.length && (beside.length ? beside.some((id) => s.near?.has(id)) : s.n > 1) && (s.n > 1 || nameless(s, bases) || NUMBERED.test(run[0].title ?? '')));
+    let fit = [...free].filter((s) => s.n === run.length && run.some((r) => then(s, r)) && (beside.length ? beside.some((id) => s.near?.has(id)) : s.n > 1) && (s.n > 1 || nameless(s, bases) || NUMBERED.test(run[0].title ?? '')));
+    for (const likelier of [(s) => run.some((r) => r.year === s.year), (s) => nameless(s, bases)]) if (fit.length > 1 && fit.some(likelier)) fit = fit.filter(likelier);
     if (fit.length === 1) { free.delete(fit[0]); extras.push({ show: fit[0], rows: run }); for (const r of run) gone.add(r); }
   }
   // A season of IMDb's with nothing of theirs in it: MyAnimeList has no entry for it, or only films, or nobody linked it.
@@ -173,7 +191,17 @@ export function arrange(shows, rows, seriesTitle) {
     list.sort((a, b) => a.episode - b.episode);
     const season = list.slice(0, list.findLastIndex((r) => r.rating != null || (r.year && r.year < now)) + 1); // what is only announced has not aired
     if (season.length < WHOLE || !season.some((r) => r.rating != null)) continue;
-    seasons.push({ show: null, rows: season });
+    // Or the one that has no place yet and started when it did: with that number in its title, or about as many episodes.
+    const no = season[0].season;
+    const left = [...seasons.filter((s) => !s.rows && s.show?.n && [null, no].includes(s.show.hint || null)).map((s) => s.show), ...others.filter((s) => s.next && !sides.includes(s) && !seasons.some((x) => x.show === s))].filter((s) => then(s, season[0]));
+    const near = left.filter((s) => Math.abs(s.n - season.length) <= Math.max(2, season.length * 0.1));
+    const said = left.filter((s) => no > 1 && numberIn(s.title, bases) === no && s.n >= season.length * 0.8);
+    const [show = null] = said.length === 1 ? said : near.length === 1 ? near : [];
+    // Fewer than it has: every one at its own number.
+    const at = new Map(season.map((r, i) => [show && show.n > season.length && season.at(-1).episode <= show.n ? r.episode : i + 1, r]));
+    const its = show ? Array.from({ length: show.n }, (_, i) => at.get(i + 1) ?? null) : season;
+    const known = seasons.find((s) => show && s.show === show);
+    if (known) known.rows = its; else seasons.push({ show, rows: its });
     for (const r of season) gone.add(r);
   }
   const airing = new Set(seasons.filter((s) => s.show?.open && s.rows).map((s) => s.rows.findLast(Boolean)).map((r) => `${r.season}:${r.episode + 1}`));

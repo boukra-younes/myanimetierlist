@@ -110,6 +110,7 @@ function lay(entries, cells, special) {
   const N = eps.length;
   const same = sameNames(eps, cells);
   const years = yearsOf(cells);
+  const after = years.map((y, j) => j > 0 && y !== null && years[j - 1] !== null && y - years[j - 1] > 1);
   const hinted = new Set(entries.map((e) => e.season));
   // The season the link list has: surer when it has just the episodes of the entry.
   const counts = new Map();
@@ -146,7 +147,8 @@ function lay(entries, cells, special) {
     let k = i;
     while (k < N && eps[k].x === x) k++;
     entryFrom[k] = i;
-    entryOff[k] = ((e.open ? 0.3 : 1.2 + 0.2 * (k - i)) + (e.own ? 4 : 0)) * (e.spare ? 0.75 : 1);
+    // All else equal, the later one is the one that is not there.
+    entryOff[k] = ((e.open ? 0.3 : 1.2 + 0.2 * (k - i)) + (e.own ? 4 : 0)) * (e.spare ? 0.75 : 1) + 0.02 * (1 - i / N);
     i = k;
   }
 
@@ -182,8 +184,10 @@ function lay(entries, cells, special) {
         } else if (l === 2 && !first && !c.first && cells[j - 2]?.row && !same[i - 1]?.has(j - 1)) p += 0.15; // no number is missing there: the last episodes are, more likely
         if (first) {
           if (opens[j - 1]) p -= 0.3;
-          else p += l === 0 && i > 1 ? 0.1 : 2; // right after the entry before it, or from somewhere inside a season
+          else if (i > 1 && (l === 0 || !cells[j - 2].row)) p += 0.1; // right after the entry before it, or after a number IMDb misses
+          else p += after[j - 1] ? 0.3 : 2; // where years have passed, or from somewhere inside a season
           if (long && e.season && e.season !== c.season) p += 1;
+          if (e.year && years[j - 1] !== null && years[j - 1] !== e.year) p += 0.1;
         } else if (c.first) p += cross;
         if (!long && e.season && e.season !== c.season) p += astray[ep.x] / e.n; // not the season the link list has
         if (last && closes[j - 1] && !e.open) p -= 0.1;
@@ -218,8 +222,10 @@ function lay(entries, cells, special) {
         if (on < v - 1e-4) { v = on; how = 2; }
         if (entryFrom[i] >= 0) {
           const start = entryFrom[i] * W + j, k = best(start);
-          const w = cost[k][start] + entryOff[i] - (k === 2 && from[2][start] >= 4 ? 0.8 : 0); // sequels with a title of their own come together
+          const w = cost[k][start] + entryOff[i];
           if (w < v - 1e-4) { v = w; how = 4 + k; }
+          const both = from[2][start] >= 4 ? cost[2][start] + entryOff[i] - 0.8 : 1e9; // sequels with a title of their own come together
+          if (both < v - 1e-4) { v = both; how = 6; }
         }
         cost[2][at] = v;
         from[2][at] = how;

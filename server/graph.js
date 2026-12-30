@@ -11,7 +11,7 @@
 //   story leads to, in one answer (see src/lib/family.js)
 // `missing`: not answered this time (limits, or the sources were down); the browser then asks AniList itself.
 import { json, shared } from './http.js';
-import { kitsuLinks } from './links.js';
+import { MAX_IDS, kitsuLinks } from './links.js';
 import { malFacts } from './malFacts.js';
 import { CARD_FIELDS, countedCard, maybeSplit, mendSplit, toCard } from '../shared/animeCard.js';
 
@@ -162,9 +162,9 @@ export async function graphFor(ids, ctx) {
       const media = await askAniList(NEAR, lookups, fetchImpl, until);
       const { rows, cards: found, answered } = readAniList(media, new Set(lookups));
       for (const [id, c] of found) cards.set(id, c);
-      // Kitsu's links for the shows asked about, merged in (one batch, within the time left).
+      // Kitsu's links for the shows asked about, merged in: one batch, within the time left. The others have their turn next time.
       let kitsu = new Map();
-      if (allowFetch(who, 'kitsu')) { try { kitsu = await kitsuLinks(lookups.filter((id) => answered.has(id)), fetchImpl, until); } catch { /* AniList alone is still good; asked again next time */ } }
+      if (allowFetch(who, 'kitsu')) { try { kitsu = await kitsuLinks(lookups.filter((id) => answered.has(id)).slice(0, MAX_IDS), fetchImpl, until); } catch { /* AniList alone is still good; asked again next time */ } }
       for (const [id, row] of rows) {
         if (!lookups.includes(id)) { store(id, row); continue; } // a neighbour seen on the way: kept, not part of the answer
         const theirs = kitsu.get(id);
@@ -179,7 +179,7 @@ export async function graphFor(ids, ctx) {
   const later = needK.filter((id) => out.has(id) && !out.get(id).k);
   if (later.length && allowFetch(who, 'kitsu')) {
     try {
-      const kitsu = await kitsuLinks(later.slice(0, 20), fetchImpl, until);
+      const kitsu = await kitsuLinks(later.slice(0, MAX_IDS), fetchImpl, until);
       for (const [id, theirs] of kitsu) {
         const row = have.get(id);
         if (row) save(id, { fmt: row.fmt, st: row.st, edges: mergeEdges(row.edges, theirs), k: true });

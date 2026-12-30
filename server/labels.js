@@ -53,7 +53,7 @@ const NOISE = [/\((?:tv|\d{4})\)/i, /\btv\b/i, /\bkou?han-hen\b/i];
 /** A title that is not the series' name and more: without what the two begin with, or without that name further on. */
 function apart(title, bases) {
   const starts = new Set(bases.flatMap((b) => ends(b).map((at) => plain(b.slice(0, at)))));
-  const cut = ends(title).reverse().find((at) => starts.has(plain(title.slice(0, at))) && (/^\s*[:\-–—]/.test(title.slice(at)) || plain(title.slice(0, at)).split(' ').length > 3));
+  const cut = ends(title).reverse().find((at) => starts.has(plain(title.slice(0, at))) && (/^[!?.]*\s*(?::|[-–—]\s|\s[-–—])/.test(title.slice(at)) || plain(title.slice(0, at)).split(' ').length > 3));
   if (cut) return trimmed(title.slice(cut)) || title;
   for (const b of bases) { // "Steel Ball Run JoJo's Bizarre Adventure"
     const at = b.length > 5 ? title.toLowerCase().indexOf(b.toLowerCase()) : -1;
@@ -74,9 +74,9 @@ function nameIn(title, bases, numbers = false) {
   return t.replace(/\s+/g, ' ').replace(/(\S)\s[-~–—](\S[^-~–—]*)[-~–—](?=\s|$)/g, '$1: $2').replace(/[\s:\-–—~,(["“]+$/u, '').replace(/^[^\p{L}\p{N}(["“√]+/u, '').trim().replace(/^[-~"“([]\s*(.*?)\s*[-~"”)\]]$/u, '$1');
 }
 
-/** The series' own names: IMDb's, and its first entry's without what makes that one a season ("… Season 1", "… Part I", "… (2016)"). */
+/** The series' own names: IMDb's, and its first entry's without what makes that one a season ("… Season 1", "… S1", "… Part I", "… (2016)"). */
 const basesOf = (seriesTitle, show) => [seriesTitle ?? '', ...(show ? titlesOf(show) : [])].filter(Boolean)
-  .flatMap((t) => [t, t.replace(/[\s:\-–—]*(?:\((?:tv|\d{4})\)|\btv\b|\bseasons?\s+[\d\s&-]+|\bpart\s+(?:1|i))\s*$/i, '')]);
+  .flatMap((t) => [t, t.replace(/[\s:\-–—]*(?:\((?:tv|\d{4})\)|\btv\b|\bseasons?\s+[\d\s&-]+|\bs1|\bpart\s+(?:1|i))\s*$/i, '')]);
 
 /** "FINAL SEASON" -> "Final Season"; a single word in capitals stays as it is. */
 const calm = (t) => (/\p{Ll}/u.test(t) || !/\p{L}\s+\S*\p{L}/u.test(t) ? t : t.toLowerCase().replace(/(^|[\s(["“\-–—/])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
@@ -117,13 +117,16 @@ export function label(seasons, seriesTitle) {
     const later = s.said > no; // it numbers itself as a season after this one
     const same = s.at !== null && s.at === last?.at;
     const hints = [last?.show?.hint, s.show?.hint].filter(Boolean);
+    // "Soul Land 2" with a title of its own there is not the second season of Soul Land.
+    const another = s.at !== null && last?.at && s.from !== last.from && !s.half;
+    s.apart = another && !!s.said && s.said === no;
     if (s.aside) groups.push([s]);
     else if (group && (
-      (s.said && s.said === no && group.some((x) => x.said === no))
+      (s.said && s.said === no && !another && group.some((x) => x.said === no))
       || (s.half > 1 && (!later || (same && !s.sure)) && !(s.year > last.year + 2)) // Lupin's "Part 5" is a series of its own
       || (same && !later && (hints.length < 2 || hints[0] === hints[1]))
     )) group.push(s);
-    else { groups.push([s]); no = later ? s.said : no + 1; }
+    else { groups.push([s]); no = later ? s.said : no + !s.apart; }
   }
 
   // Their numbers: what the titles say, or one more than the season before.
@@ -133,7 +136,7 @@ export function label(seasons, seriesTitle) {
     const said = g.map((s) => s.said).find(Boolean);
     let mine = null;
     if (said > no && !g[0].aside) mine = said;
-    else if (!g[0].aside) {
+    else if (!g[0].aside && !g[0].apart) {
       // Between two that count themselves (season 2, an arc of six episodes, season 3) there is no number for it.
       const brief = g.reduce((n, s) => n + s.size, 0) < 7;
       const later = groups.slice(i + 1).flat().map((s) => (brief ? s.said : !s.name && s.sure)).find((n) => n > Math.max(no, 1));
@@ -142,7 +145,8 @@ export function label(seasons, seriesTitle) {
     if (mine) no = mine;
     for (const s of g) {
       // A number that is not the season's belongs to its name ("Monogatari Series Second Season").
-      if (s.sure && s.sure !== mine) s.name = nameIn(s.main, bases, true);
+      if (s.apart) s.name = s.main;
+      else if (s.sure && s.sure !== mine) s.name = nameIn(s.main, bases, true).replace(/^\d+: (?=\S)/, '');
       // IMDb has the series under the name of a later season (Digimon Frontier).
       else if (!s.name && !s.sure && plain(s.main) === plain(seriesTitle) && plain(list[0].main) !== plain(seriesTitle)) s.name = nameIn(s.main, basesOf('', first));
     }

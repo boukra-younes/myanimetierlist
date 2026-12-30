@@ -319,6 +319,12 @@ describe('/api/episodes', () => {
     const { body } = await serve(tables).ask(210);
     expect(body.seasons).toHaveLength(1);
     expect(body.seasons[0].episodes.map((e) => e[3])).toEqual([...list('tt2', 1, 8), ...list('tt1', 1, 22)].map((r) => r.imdb));
+    // The link list only has the OVAs that follow it, with the shorter one: it is a series of its own all the same.
+    const lost = { ...tables, mal_imdb: [{ mal_id: 1007, imdb: 'tt2', season: 0 }], anime_graph: [related(210, ['SEQUEL', '1007', 'OVA']), related(1007, ['PREQUEL', '210', 'TV'])] };
+    lost.anime_cards = [...tables.anime_cards, card(1007, 'Ranma: Desperately Seeking Shampoo', 6, { format: 'OVA', year: 1993 })];
+    const again = (await serve(lost).ask(210)).body;
+    expect(again).toMatchObject({ imdb: 'tt1', title: 'Ranma', seasons: [{ id: '210', part: null }], extras: [] });
+    expect(again.seasons[0].episodes).toEqual(body.seasons[0].episodes);
   });
 
   it('goes by the number in the title where nobody linked any of a series', async () => {

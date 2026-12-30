@@ -10,8 +10,9 @@ const aniListAnswer = () => [
   media(1, { relations: { edges: [edge('SEQUEL', media(2, { relations: { edges: [{ relationType: 'PREQUEL', node: { type: 'ANIME', idMal: 1, format: 'TV' } }, { relationType: 'SEQUEL', node: { type: 'ANIME', idMal: 3, format: 'TV' } }] } })), edge('CHARACTER', media(9, { relations: { edges: [] } })), { relationType: 'ADAPTATION', node: { type: 'MANGA', idMal: 55 } }] } }),
 ];
 
-function world({ database = true, aniListDown = false, kitsuDown = false } = {}) {
+function world({ database = true, aniListDown = false, kitsuDown = false, many = [] } = {}) {
   const log = [];
+  const mapped = []; // the shows Kitsu was asked about, for each question
   const tables = { anime_graph: new Map(), anime_cards: new Map() };
   const fetchImpl = async (url, init = {}) => {
     const u = String(url);
@@ -20,13 +21,13 @@ function world({ database = true, aniListDown = false, kitsuDown = false } = {})
       if (aniListDown) return new Response('{}', { status: 500 });
       const { query, variables } = JSON.parse(init.body);
       const ids = variables.ids;
-      const all = [...aniListAnswer(), media(2, { relations: { edges: [] } }), media(7, { relations: { edges: [] } })];
+      const all = [...aniListAnswer(), media(2, { relations: { edges: [] } }), media(7, { relations: { edges: [] } }), ...many.map((id) => media(id, { relations: { edges: [] } }))];
       const pick = all.filter((m) => ids.includes(m.idMal));
       return new Response(JSON.stringify({ data: { Page: { media: query.includes('relations{edges') ? pick : pick.map(({ relations, ...m }) => m) } } }), { status: 200 });
     }
     if (u.startsWith('https://kitsu.io')) {
       if (kitsuDown) return new Response('{}', { status: 500 });
-      if (u.includes('/mappings')) return new Response(JSON.stringify({ data: [] }), { status: 200 }); // none of them is on Kitsu
+      if (u.includes('/mappings')) { mapped.push(new URL(u).searchParams.get('filter[externalId]').split(',')); return new Response(JSON.stringify({ data: [] }), { status: 200 }); } // none of them is on Kitsu
       return new Response(JSON.stringify({ data: [] }), { status: 200 });
     }
     const table = u.match(/rest\/v1\/(\w+)/)?.[1];
@@ -37,7 +38,7 @@ function world({ database = true, aniListDown = false, kitsuDown = false } = {})
   };
   const env = database ? { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' } : {};
   const ask = async (query, who = '1.1.1.1') => (await graph(new Request(`https://x/api/anime?${query}`, { headers: { 'x-forwarded-for': who } }), env, fetchImpl)).json();
-  return { log, tables, ask, fetchImpl };
+  return { log, mapped, tables, ask, fetchImpl };
 }
 
 beforeEach(() => forgetStarted());
@@ -94,6 +95,19 @@ describe('the graph endpoint', () => {
     const before = w.log.filter((l) => l.includes('graphql')).length;
     await w.ask('graph=424242');
     expect(w.log.filter((l) => l.includes('graphql')).length).toBe(before);
+  });
+  it('asks Kitsu about as many shows as one of its pages holds, and about the others the next time', async () => {
+    const many = Array.from({ length: 25 }, (_, i) => 100 + i);
+    const w = world({ many });
+    const first = await w.ask(`graph=${many}`);
+    expect(first.missing).toEqual([]);
+    expect(w.mapped.map((ids) => ids.length)).toEqual([20]);
+    expect(many.filter((id) => !first.g[id].k)).toEqual(many.slice(20)); // not said to be complete
+    const second = await w.ask(`graph=${many}`);
+    expect(w.mapped[1]).toEqual(many.slice(20).map(String));
+    expect(many.every((id) => second.g[id].k)).toBe(true);
+    await w.ask(`graph=${many}`);
+    expect(w.mapped).toHaveLength(2);
   });
   it('says which shows it could not answer when AniList is down, and saves nothing wrong', async () => {
     const w = world({ aniListDown: true });

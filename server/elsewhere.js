@@ -50,8 +50,10 @@ export const isSpecial = (show) => show.format === 'SPECIAL' || /\b(?:specials?|
 function itsOwn({ show, rows }, laid, all, title) {
   if (!(isSpecial(show) || show.n < 4) || nameKey(show.title ?? '') === nameKey(title ?? '')) return true;
   const seasons = new Set(rows.filter(Boolean).map((r) => r.season));
+  const there = all.filter((r) => seasons.has(r.season) && !looksExtra(r));
   const used = new Set(laid.flatMap((s) => s.rows ?? []));
-  return all.filter((r) => seasons.has(r.season) && !used.has(r) && !looksExtra(r)).length < 2;
+  const left = there.filter((r) => !used.has(r)).length;
+  return left < 2 || left < there.length / 2;
 }
 
 /**
@@ -69,6 +71,12 @@ export async function elsewhere(shows, { get, readRows, except, bases, rivals = 
   if (!keys.length) return out;
   const found = (await get(`imdb_series?keys=ov.{${keys.map(encodeURIComponent).join(',')}}&select=imdb,title,year,until,keys&limit=200`)).filter((s) => s.imdb !== except);
   const near = new Map(shows.map((s) => [s, candidates(s, names.get(s), found)]));
+  // Specials whose names begin alike are one series, and one of them may be the only one that has IMDb's name for it (Overlord's shorts).
+  for (const s of shows) {
+    const mine = new Set(s.side && !near.get(s).length ? names.get(s).map((n) => n.key) : []);
+    const kin = mine.size && shows.find((x) => x.side && near.get(x).length && names.get(x).some((n) => mine.has(n.key)));
+    if (kin) near.set(s, near.get(kin).filter((id) => aired(s, found.find((x) => x.imdb === id), false)));
+  }
   const ids = [...new Set([0, 1, 2].flatMap((turn) => shows.map((s) => near.get(s)[turn])).filter(Boolean))].slice(0, 12);
   if (!ids.length) return out;
   const [links, ...lists] = await Promise.all([get(`mal_imdb?imdb=in.(${ids.join(',')})&select=mal_id,imdb,season`), ...ids.map(readRows)]);
@@ -93,25 +101,36 @@ export async function elsewhere(shows, { get, readRows, except, bases, rivals = 
       const here = shows.filter((s) => !s.kept && !out.has(s.id) && near.get(s)[turn] === id);
       if (!here.length || !ratedIn(rows)) continue;
       const take = (list, extra) => { for (const s of list) if (s.show && ratedIn(s.rows ?? []) && here.some((x) => x.id === s.show.id)) out.set(s.show.id, { imdb: id, title, rows: s.rows, ...(extra && { extra }) }); };
+      const free = () => { const used = new Set([...out.values()].flatMap((o) => o.rows)); return rows.filter((r) => !used.has(r)); };
       const lay = (parts, beside = []) => arrange([
         ...[...parts, ...others.map((s) => ({ ...s, spare: true }))].map((s) => ({ ...s, part: true, hint: null, loose: true })),
         ...beside.map((s) => ({ ...s, part: false, near: new Set(parts.map((x) => x.id)) })),
-      ], rows, null);
+      ], free(), null);
       // A film on MyAnimeList that AniList has as a series (FLCL Progressive): as long as it is there.
       const line = here.map((s) => ({ ...s, n: s.n === 1 && s.format === 'TV' ? null : s.n }));
-      const seasons = line.filter((s) => !s.side), sides = line.filter((s) => s.side);
+      const seasons = line.filter((s) => !s.side);
+      // Where no season is, and no special has its whole name or just its episodes, one is only known by the names of those: a dub of
+      // Sailor Moon has a few left over.
+      const { keys } = found.find((s) => s.imdb === id);
+      const called = seasons.length > 0 || [...out.values()].some((o) => o.imdb === id) || here.some((s) => s.n === rows.length || names.get(s).some((n) => n.whole && keys.includes(n.key)));
+      const sides = line.filter((s) => s.side).map((s) => ({ ...s, named: !called }));
       if (seasons.length) { // specials beside them get what they leave
         const laid = lay(seasons, sides);
         take(laid.seasons);
         take(laid.extras, true);
       } else { // the episodes with their names, or a season of their own
         take(arrange(sides.map((s) => ({ ...s, part: false })), rows, title).extras, true);
-        const laid = lay(sides.filter((s) => !out.has(s.id))).seasons.filter((s) => s.show && s.rows);
+        const laid = called ? lay(sides.filter((s) => !out.has(s.id))).seasons.filter((s) => s.show && s.rows) : [];
         take(laid.filter((s) => itsOwn(s, [...laid, ...out.values()], rows, title)));
       }
-      const used = new Set([...out.values()].flatMap((o) => o.rows));
-      series.get(id).rows = rows.filter((r) => !used.has(r));
+      series.get(id).rows = free();
     }
+  }
+  // Where one special is, the others may be as well, whatever they are called: by the names of their episodes.
+  for (const id of new Set([...out].filter(([x]) => shows.some((s) => s.side && s.id === x)).map(([, o]) => o.imdb))) {
+    const { title, rows } = series.get(id);
+    const left = shows.filter((s) => s.side && !out.has(s.id)).map((s) => ({ ...s, part: false }));
+    for (const e of left.length ? arrange(left, rows, title).extras : []) if (e.show && ratedIn(e.rows)) out.set(e.show.id, { imdb: id, title, rows: e.rows, extra: true });
   }
   return out;
 }
