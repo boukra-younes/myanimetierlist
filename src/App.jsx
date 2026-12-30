@@ -246,9 +246,9 @@ function Editor({ auth, onLogout, onSignIn }) {
   // instead, so what is underneath is not left.
   const opened = useRef(new Map()); // by history step: what had the focus when a page was opened from it
   const onTop = () => !!(document.fullscreenElement || document.querySelector('.dlg, .overlay, .sw.full'));
-  const openPage = useCallback((kind, id) => {
+  const openPage = useCallback((kind, id, title) => { // `title`: what to call the show until its details arrive
     opened.current.set(live.current.step, document.activeElement);
-    setView(kind, null, id);
+    setView(kind, title ? { title } : null, id);
   }, [setView]);
   const openShow = useCallback((id) => (live.current.details || onTop() ? setDetails(id) : openPage('anime', id)), [openPage]);
   const openSeries = useCallback((id) => (onTop() ? setSeriesOpen(id) : openPage('series', id)), [openPage]);
@@ -955,7 +955,7 @@ function Editor({ auth, onLogout, onSignIn }) {
             <Covered.Provider value={detail}>{section(base)}</Covered.Provider>
           </div>
         )}
-        {view === 'anime' && <DetailsPage key={pageId} page {...about} id={pageId} onClose={leaveItem} onShow={(id) => openPage('anime', id)} />}
+        {view === 'anime' && <DetailsPage key={pageId} page titleHint={preset?.title} {...about} id={pageId} onClose={leaveItem} onShow={(id, title) => openPage('anime', id, title)} />}
         {view === 'series' && seriesOf(pageId, true)}
       </main>
 

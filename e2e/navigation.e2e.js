@@ -1,4 +1,4 @@
-import { expect, nav, overflow, seed, test, tier, workspace } from './helpers.js';
+import { expect, media, nav, overflow, seed, test, tier, workspace } from './helpers.js';
 
 const view = (page, name) => expect(page.locator('main')).toHaveAttribute('data-view', name);
 
@@ -179,4 +179,18 @@ test('a show opened from its address can be left for the tier list, and unknown 
   await view(page, 'editor');
   await page.goto('/series/999');
   await expect(page.getByRole('article', { name: 'Series' })).toContainText('This show is not on your list.');
+});
+
+test('a related show opened from a show\'s page is called by its name while it loads', async ({ page }) => {
+  await seed(page, workspace(3));
+  await page.route('https://graphql.anilist.co/**', (r) => {
+    if (r.request().postData().includes('externalLinks') && r.request().postData().includes('"id":3')) return r.fulfill({ json: { data: { Media: media(3, { relations: { edges: [{ relationType: 'SEQUEL', node: { idMal: 77, type: 'ANIME', format: 'TV', title: { romaji: 'The Next One' } } }] } }) } } });
+    return r.fulfill({ status: 500, body: '' });
+  });
+  await page.goto('/anime/3');
+  await page.getByRole('article', { name: 'Show 3' }).getByRole('button', { name: /The Next One/ }).click();
+  await expect(page).toHaveURL(/\/anime\/77$/);
+  await expect(page.getByRole('article', { name: 'The Next One' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('article', { name: 'Show 3' })).toBeVisible();
 });

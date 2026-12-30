@@ -99,7 +99,7 @@ export default function Details({ page = false, titleHint, onShow, list, id: sta
   const item = list.items[id];
   const data = info.data?.id === id ? info.data : null;
   const show = { ...data, ...item, img: item?.img ?? data?.img };
-  const title = item?.title ?? data?.title ?? watchlist[id]?.title ?? trailTitle ?? `#${id}`;
+  const title = item?.title ?? data?.title ?? watchlist[id]?.title ?? trailTitle ?? (info.status === 'loading' ? 'Loading…' : `#${id}`);
   const here = item && locationOf(list, id);
   const malValue = (v) => (mal?.unavailable ? '–' : mal ? v ?? '–' : '…');
   const episodes = item?.episodes || mal?.episodes || data?.episodes; // MyAnimeList's count first: it is what is counted on the list
