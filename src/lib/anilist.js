@@ -488,9 +488,10 @@ export const getAiring = (ids) => cached(`airing1:${[...ids].sort().join(',')}`,
 });
 
 /** IMDb episode ratings, from this app's server. */
-// While the server is still reading English names (`partial`), nothing is kept: the next look asks again.
-export const getEpisodeRatings = (id, force = false) => cached(`imdb7:${id}`, (v) => (v?.partial ? 0 : 12 * 3600 * 1000), async () => {
-  const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}&v=6`);
+// While the server is still reading English names (`partial`), nothing is kept: the next look asks again. An answer it could not
+// look everything up for (`rough`) is kept for a few minutes. `v` says which answer this page understands.
+export const getEpisodeRatings = (id, force = false) => cached(`imdb8:${id}`, (v) => (v?.partial ? 0 : v?.rough ? 5 * 60 * 1000 : 12 * 3600 * 1000), async () => {
+  const res = await fetch(`/api/episodes?id=${encodeURIComponent(id)}&v=8`);
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not load the ratings');
   return res.json();
 }, force);

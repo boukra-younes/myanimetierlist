@@ -818,8 +818,8 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
     return r.fulfill({ json: { status: body.status ?? 'watching', score: 0, progress: body.progress ?? 12 } });
   });
   await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, imdb: 'tt1', season: 1, title: 'Just Started', updatedAt: '2026-12-14T06:00:00Z',
-    episodes: [[1, 1, 8.4, 900, 'Pilot', 'tt11'], [1, 2, 9.1, 800, 'Twist', 'tt12'], [1, 3, null, 0, null, 'tt13']],
+    found: true, imdb: 'tt1', title: 'Just Started', updatedAt: '2026-12-14T06:00:00Z', extras: [],
+    seasons: [{ id: '5001', title: 'Just Started', n: 3, no: 1, part: null, name: null, also: null, episodes: [[8.4, 900, 'Pilot', 'tt11'], [9.1, 800, 'Twist', 'tt12'], [null, 0, null, 'tt13']] }],
   } }));
   await page.goto('/');
   // includeHidden: the page behind an open dialog is hidden from screen readers, and some checks look there.
@@ -849,43 +849,98 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await expect.poll(() => writes.at(-1)).toEqual({ id: '5001', progress: 2, onlyIfMissing: false });
   await tracker.getByRole('button', { name: 'Back one episode' }).click();
   await expect(tracker).toContainText('Episode 1 of 3');
-  await expect(ratings.getByLabel('Season 1 episode 1, 8.4 from 900 votes')).toHaveText('8.4');
-  await expect(ratings.getByLabel('Season 1 episode 2, hidden')).toHaveText('');
+  await expect(ratings.getByLabel('Episode 1, 8.4 from 900 votes')).toContainText('8.4');
+  const second = ratings.getByRole('img', { name: /^Episode 2, / });
+  await expect(second).toHaveAccessibleName('Episode 2, hidden');
   await expect(ratings).toContainText('2 episodes you have not watched are hidden.');
+  // The line above the episodes shows the best one watched, or the one that is pointed at.
+  const line = ratings.locator('[data-info]');
+  await expect(line).toContainText('Pilot');
+  await expect(line).toContainText('Highest rated');
+  await second.hover();
+  await expect(line).toContainText('Not watched yet');
+  await expect(ratings).not.toContainText('Twist');
+  await expect(ratings).not.toContainText('9.1');
   await ratings.getByRole('button', { name: 'Show all' }).click();
-  await expect(ratings.getByLabel('Season 1 episode 2, 9.1 from 800 votes')).toHaveText('9.1');
-  await expect(ratings.getByLabel('Season 1 episode 3, Not rated on IMDb yet')).toHaveText('–');
+  await second.hover();
+  await expect(line).toContainText('Twist');
+  await expect(line).toContainText('800 votes');
+  await expect(second).toHaveAccessibleName('Episode 2, 9.1 from 800 votes');
+  await expect(ratings.getByLabel('Episode 3, Not rated on IMDb yet')).toContainText('–');
   await ratings.getByRole('button', { name: 'Line' }).click();
   await expect(ratings.getByRole('img', { name: 'Episode ratings across the series' })).toBeVisible();
   await expect(ratings).toContainText('Information courtesy of IMDb');
 });
 
-test('episode ratings: a later part of a season starts at its own episode, and the rest of the list counts', async ({ page }) => {
+test('episode ratings: every season with its own episodes, parts together, and the rest of the list counts', async ({ page }) => {
   const ws = workspace(3);
   const list = Object.values(ws.lists)[0];
   const [one, two, special] = Object.keys(list.items);
   Object.assign(list.items[one], { title: 'Season One', status: 'completed' });
   Object.assign(list.items[two], { title: 'Second Part', status: 'watching', progress: 1, episodes: 2 });
   Object.assign(list.items[special], { title: 'The Special', status: 'completed', format: 'OVA' });
-  let season = 2;
   await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, imdb: 'tt1', season, title: 'Parts', updatedAt: '2026-12-14T06:00:00Z', parts: [[Number(one), 1, 0, null], [999, 2, 0, 2], [Number(two), 2, 2, null]],
-    episodes: [[1, 1, 8.4, 900, 'A', 'tt1'], [2, 1, 8.1, 900, 'B', 'tt2'], [2, 2, 8.2, 900, 'C', 'tt3'], [2, 3, 8.3, 900, 'D', 'tt4'], [2, 4, 9.9, 900, 'E', 'tt5']],
+    found: true, imdb: 'tt1', title: 'Parts', updatedAt: '2026-12-14T06:00:00Z',
+    seasons: [
+      { id: one, title: 'Season One', n: 1, no: 1, part: null, name: null, also: null, episodes: [[8.4, 900, 'A', 'tt1']] },
+      { id: '999', title: 'First Part', n: 2, no: 2, part: 1, name: 'The Sea', also: null, episodes: [[8.1, 900, 'B', 'tt2'], [8.2, 900, 'C', 'tt3']] },
+      { id: two, title: 'Second Part', n: 2, no: 2, part: 2, name: 'The Sea', also: 'The Shore', episodes: [[8.3, 900, 'D', 'tt4'], [9.9, 900, 'E', 'tt5']] },
+      { id: '998', title: 'Elsewhere', n: 12, no: 3, part: null, name: 'Elsewhere', also: null, episodes: null },
+    ],
+    extras: [{ id: special, title: 'The Special', name: 'The Special', after: 2, episodes: [[7.5, 90, 'F', 'tt6']] }],
   } }));
   await seed(page, ws);
   await page.goto('/');
   await nav(page, 'Library');
   await page.getByRole('button', { name: 'Details of Second Part' }).first().click();
   let ratings = page.getByRole('dialog', { name: 'Second Part' }).getByRole('region', { name: 'Episode ratings' });
-  await expect(ratings.getByLabel('Season 2 episode 3, 8.3 from 900 votes')).toHaveText('8.3');
-  await expect(ratings.getByLabel('Season 2 episode 4, hidden')).toHaveText('');
-  await expect(ratings).toContainText('1 episodes you have not watched are hidden.');
-  season = 0;
+  await expect(ratings.getByRole('region')).toHaveCount(4); // three seasons and the specials
+  await expect(ratings.getByRole('region', { name: 'Season 1' }).locator('[data-ep]')).toHaveCount(1);
+  const season = ratings.getByRole('region', { name: 'Season 2' });
+  await expect(season).toContainText('The Sea');
+  await expect(season).toContainText('4 episodes');
+  await expect(season.getByRole('group')).toHaveCount(2);
+  await expect(season.getByRole('group', { name: 'Season 2 Part 2' }).locator('[data-ep]')).toHaveCount(2);
+  await expect(ratings.getByLabel('Season 2 Part 1, episode 2, 8.2 from 900 votes')).toBeVisible(); // before the one being watched
+  await expect(ratings.getByLabel('Season 2 Part 2, episode 1, 8.3 from 900 votes')).toBeVisible();
+  await expect(ratings.getByLabel('Season 2 Part 2, episode 2, hidden')).toBeVisible();
+  await expect(ratings.getByRole('region', { name: 'Season 3' })).toContainText('IMDb does not list this one with the others.');
+  await expect(ratings.getByLabel('The Special, 7.5 from 90 votes')).toBeVisible(); // watched, by its own entry
+  await expect(ratings).toContainText('1 episode you have not watched is hidden.');
   await page.getByRole('dialog', { name: 'Second Part' }).getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Details of The Special' }).first().click();
   ratings = page.getByRole('dialog', { name: 'The Special' }).getByRole('region', { name: 'Episode ratings' });
-  await expect(ratings.getByLabel('Season 2 episode 3, 8.3 from 900 votes')).toHaveText('8.3'); // seen, from the list
-  await expect(ratings.getByLabel('Season 2 episode 4, hidden')).toHaveText(''); // finishing a special does not reveal it
+  await expect(ratings.getByLabel('Season 2 Part 2, episode 1, 8.3 from 900 votes')).toBeVisible(); // seen, from the list
+  await expect(ratings.getByLabel('Season 2 Part 2, episode 2, hidden')).toBeVisible(); // finishing a special does not reveal it
+});
+
+test('episode ratings: a long season opens a hundred at a time, at the episode being watched, and fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const ws = workspace(1);
+  const item = Object.values(Object.values(ws.lists)[0].items)[0];
+  Object.assign(item, { title: 'Endless', status: 'watching', progress: 150, episodes: 420 });
+  await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
+    found: true, imdb: 'tt1', title: 'Endless', updatedAt: '2026-12-14T06:00:00Z', extras: [],
+    seasons: [{ id: item.id, title: 'Endless', n: 420, no: 1, part: null, name: null, also: null, open: true, episodes: Array.from({ length: 420 }, (_, i) => [7 + (i % 30) / 10, 900, `Tale ${i + 1}`, `tt${i}`]) }],
+  } }));
+  await seed(page, ws);
+  await page.goto('/');
+  await nav(page, 'Library');
+  await page.getByRole('button', { name: 'Details of Endless' }).first().click();
+  const ratings = page.getByRole('dialog', { name: 'Endless' }).getByRole('region', { name: 'Episode ratings' });
+  await expect(ratings).toContainText('420 episodes · airing');
+  const blocks = ratings.getByRole('button', { name: /^Episodes / });
+  await expect(blocks).toHaveCount(4);
+  await expect(ratings.getByRole('button', { name: /^Episodes 101–200/ })).toHaveAttribute('aria-expanded', 'true');
+  await expect(ratings.locator('[data-ep]')).toHaveCount(100);
+  await expect(ratings.locator('[data-here]')).toHaveAccessibleName('Episode 150, 9.9 from 900 votes');
+  await ratings.getByRole('button', { name: /^Episodes 301–420/ }).click();
+  await expect(ratings.locator('[data-ep]')).toHaveCount(220);
+  await ratings.getByRole('button', { name: /^Episodes 101–200/ }).click();
+  await expect(ratings.locator('[data-ep]')).toHaveCount(120);
+  const box = await ratings.boundingBox();
+  const wide = await ratings.locator('[data-ep]').evaluateAll((els, right) => els.filter((el) => el.getBoundingClientRect().right > right + 1 || el.scrollWidth > el.clientWidth).length, box.x + box.width);
+  expect(wide).toBe(0);
 });
 
 test('alternative versions: the person decides, the pair shares a tier and stays side by side', async ({ page }) => {

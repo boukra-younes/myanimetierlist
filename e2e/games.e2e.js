@@ -87,8 +87,11 @@ test('guess the anime: synopsis rounds score points', async ({ page }) => {
 test('episode duel: pick the episode IMDb rated higher', async ({ page }) => {
   await seed(page, workspace(3, { pooled: 0 }));
   await page.route('**/api/episodes?**', (r) => r.fulfill({ json: {
-    found: true, imdb: 'tt1', season: 1, title: 'Show', updatedAt: '2026-12-14T06:00:00Z',
-    episodes: [[1, 1, 7.1, 900, 'Pilot', 'tt11'], [1, 2, 9.4, 800, 'Twist', 'tt12']],
+    found: true, imdb: 'tt1', title: 'Show', updatedAt: '2026-12-14T06:00:00Z', extras: [],
+    seasons: [
+      { id: new URL(r.request().url()).searchParams.get('id'), title: 'Show', n: 2, no: 1, part: null, name: null, also: null, episodes: [[7.1, 900, 'Pilot', 'tt11'], [9.4, 800, 'Twist', 'tt12']] },
+      { id: '777', title: 'Show 2', n: 1, no: 2, part: null, name: null, also: null, episodes: [[9.9, 800, 'Not seen', 'tt13']] },
+    ],
   } }));
   await page.goto('/');
   await open(page, 'Episode duel');

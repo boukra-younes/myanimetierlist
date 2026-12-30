@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { getEpisodeRatings } from '../lib/anilist.js';
-import { bySeason, hereOf, seenTest } from '../lib/episodes.js';
-import { pref } from '../lib/storage.js';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { CartesianGrid, Line as RLine, LineChart, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
+import { getEpisodeRatings } from '../lib/anilist.js';
+import { average, hereOf, readSeries, seenTest, whichEpisode } from '../lib/episodes.js';
+import { pref } from '../lib/storage.js';
+import Icon from './Icon.jsx';
 
 // Red through amber and yellow to green. Every cell also prints its number, so colour is never the only signal.
 const STOPS = [[6.5, [214, 69, 80]], [7.5, [239, 138, 67]], [8.3, [242, 208, 75]], [8.9, [134, 196, 104]], [9.5, [31, 157, 107]]];
@@ -18,95 +19,170 @@ const lum = (c) => { const [r, g, b] = c.map((x) => { const v = x / 255; return 
 const fill = (r) => `rgb(${rgb(r).join(',')})`;
 // Whichever of near-black and white reads better on the cell.
 const ink = (r) => { const l = lum(rgb(r)); return (l + 0.05) / 0.058 >= 1.05 / (l + 0.05) ? '#17171a' : '#fff'; };
+const paint = (r) => ({ background: fill(r), color: ink(r) });
 const SCALE = `linear-gradient(90deg, ${STOPS.map(([at, c]) => `rgb(${c.join(',')}) ${Math.round(((at - LOW) / (HIGH - LOW)) * 100)}%`).join(', ')})`;
-const label = (e) => `S${e.season} E${e.n}${e.title && !/^Episode #?\d/.test(e.title) ? ` · ${e.title}` : ''}`;
 const about = (e) => (e.rating ? `${e.rating.toFixed(1)} from ${e.votes.toLocaleString()} votes` : 'Not rated on IMDb yet');
+const score = (r) => (r >= 9.95 ? '10' : r.toFixed(1));
+const count = (n) => `${n.toLocaleString()} ${n === 1 ? 'episode' : 'episodes'}`;
 
 const MASK = '[background:repeating-linear-gradient(135deg,var(--raised)_0_4px,var(--line)_4px_8px)]';
-const SCROLL = 'overflow-auto max-h-[460px] mt-2.5 rounded-[10px]';
-
-function Cell({ e, hide, seen, here, tip }) {
-  const masked = hide && !seen(e.season, e.n);
-  return (
-    <span
-      className={`ep w-11 h-7 rounded grid place-items-center text-[.76rem] font-semibold tabular-nums cursor-default${masked ? ` ${MASK}` : ''}${e === here ? ' outline-2 outline-accent outline-offset-1' : ''}${!e.rating && !masked ? ' bg-raised text-muted' : ''}`}
-      style={!masked && e.rating ? { background: fill(e.rating), color: ink(e.rating) } : undefined}
-      onMouseMove={(ev) => tip(ev, masked ? `S${e.season} E${e.n} · not watched yet` : `${label(e)} · ${about(e)}`)}
-      onMouseLeave={() => tip(null)}
-      aria-label={masked ? `Season ${e.season} episode ${e.n}, hidden` : `Season ${e.season} episode ${e.n}, ${about(e)}`}
-    >{masked ? '' : e.rating ? e.rating.toFixed(1) : '–'}</span>
-  );
+const MANY = 60; // episodes of one season: from here on the rows are tens, so a number is found without counting
+/** A long season a hundred episodes at a time; a short rest stays with the hundred before it. */
+function blocksOf(episodes) {
+  if (episodes.length <= 130) return [episodes];
+  const from = Array.from({ length: Math.max(1, Math.round((episodes.length + 20) / 100)) }, (_, i) => i * 100);
+  return from.map((at, i) => episodes.slice(at, from[i + 1]));
 }
+const CHIP = 'inline-grid place-items-center rounded-md font-bold tabular-nums';
 
-/** Seasons as columns: the classic grid, for series that are not too tall. */
-function Columns({ seasons, current, ...rest }) {
-  const rows = Math.max(...seasons.map((s) => s.episodes.length));
+const keyOf = (e) => `${e.extra === undefined ? 's' : 'x'}${e.extra ?? e.x}:${e.n}`;
+const Cell = memo(function Cell({ e, masked, here, on, name }) {
+  const state = masked ? 'hidden' : about(e);
   return (
-    <div className={SCROLL}>
-      <table className="border-separate border-spacing-0.5 [&_th]:text-[.72rem] [&_th]:text-muted [&_th]:font-semibold [&_th]:py-0.5 [&_th]:px-1 [&_th]:sticky [&_th]:bg-surface [&_thead_th]:top-0 [&_thead_th]:z-2 [&_tbody_th]:left-0 [&_tbody_th]:z-1 [&_tbody_th]:text-right [&_thead_th.mine]:text-accent [&_td]:p-0">
-        <thead><tr><th scope="col"><span className="sr-only">Episode</span></th>{seasons.map((s) => <th key={s.season} scope="col" className={s.season === current ? 'mine' : ''}>S{s.season}</th>)}</tr></thead>
-        <tbody>
-          {Array.from({ length: rows }, (_, i) => (
-            <tr key={i}>
-              <th scope="row">E{i + 1}</th>
-              {seasons.map((s) => <td key={s.season}>{s.episodes[i] && <Cell e={s.episodes[i]} {...rest} />}</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <span role="img" data-ep={keyOf(e)} data-here={here || undefined} aria-label={`${name}, ${state}`}
+      className={`h-9 rounded-md grid content-center justify-items-center leading-none tabular-nums cursor-default select-none ${masked ? MASK : e.rating ? '' : 'bg-raised text-muted'} ${on ? 'outline-2 outline-fg' : here ? 'outline-2 outline-accent outline-offset-1' : ''}`}
+      style={!masked && e.rating ? paint(e.rating) : undefined}>
+      <span aria-hidden="true" className={`text-[.6rem] font-medium ${masked ? 'text-muted' : 'opacity-75 mb-[3px]'}`}>{e.n}</span>
+      {!masked && <span aria-hidden="true" className="text-[.72rem] font-bold">{e.rating ? score(e.rating) : '–'}</span>}
+    </span>
+  );
+});
+
+/**
+ * The cells of one entry. A long one opens a hundred at a time, starting with where the person is (`here`), or with its beginning when
+ * it is the open show (`mine`). `on`: the episode that is pointed at, when it is in here.
+ */
+const Cells = memo(function Cells({ series, episodes, seen, hide, here, on, mine }) {
+  const [turned, setTurned] = useState({}); // block -> open or closed by hand
+  const blocks = useMemo(() => blocksOf(episodes), [episodes]);
+  const cells = (block) => (
+    <div className={`grid gap-[3px] ${episodes.length > MANY ? 'grid-cols-20 max-tab:grid-cols-10' : 'grid-cols-13'}`}>
+      {block.map((e) => <Cell key={e.n} e={e} masked={hide && !seen(e)} here={e === here} on={e === on} name={whichEpisode(series, e)} />)}
     </div>
   );
-}
+  if (blocks.length === 1) return cells(episodes);
+  const start = here ? blocks.findIndex((b) => b.includes(here)) : mine ? 0 : -1;
+  return blocks.map((block, i) => {
+    const open = turned[i] ?? i === start;
+    return (
+      <div key={i} className="grid gap-1.5">
+        <button className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg bg-raised border-transparent text-[.85rem] font-medium text-left tabular-nums" aria-expanded={open} onClick={() => setTurned({ ...turned, [i]: !open })}>
+          Episodes {block[0].n}–{block.at(-1).n}
+          <span className="ml-auto flex items-center gap-2"><Average value={average(block.filter((e) => !hide || seen(e)))} /><span className={`inline-flex transition-transform ${open ? 'rotate-90' : ''}`}><Icon name="chevronRight" /></span></span>
+        </button>
+        {open && cells(block)}
+      </div>
+    );
+  });
+});
 
-/** Seasons as rows of small cells that wrap: long series stay wide instead of a thousand rows tall. */
-function Flow({ seasons, current, ...rest }) {
-  const average = (s) => { const r = s.episodes.filter((e) => e.rating && (!rest.hide || rest.seen(e.season, e.n))).map((e) => e.rating); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
+const Average = ({ value, small }) => value !== null && (
+  <span className={`${CHIP} ${small ? 'h-5 w-8 text-[.72rem]' : 'h-6 w-8 text-[.78rem]'}`} style={paint(value)} title="Average"><span className="sr-only">Average </span>{score(value)}</span>
+);
+
+/** A season with everything that belongs to it: one entry, or its parts below each other. */
+function Season({ series, group, mine, seen, hide, here, on }) {
+  const { parts } = group;
+  const single = series.seasons.length === 1;
+  const shown = (s) => (s.episodes ?? []).filter((e) => !hide || seen(e));
+  const total = parts.reduce((n, s) => n + (s.episodes?.length ?? s.n ?? 0), 0);
+  const isMine = (s) => s.id !== null && s.id === mine;
+  const lone = parts.length === 1;
+  const facts = (s) => [s.n || s.episodes ? count(s.episodes?.length ?? s.n) : null, s.open && 'airing'].filter(Boolean).join(' · ');
+  const missing = <p className="m-0 text-muted text-[.85rem]">IMDb does not list this one with the others.</p>;
+  const cells = (s) => (s.episodes ? <Cells series={series} episodes={s.episodes} seen={seen} hide={hide} here={here?.x === s.x ? here : null} on={on?.extra === undefined && on?.x === s.x ? on : null} mine={isMine(s)} /> : missing);
   return (
-    <div className={`${SCROLL} grid gap-3.5 [&_h4]:mt-0 [&_h4]:mx-0 [&_h4]:mb-1.5 [&_h4]:text-[.85rem] [&_h4]:sticky [&_h4]:left-0 [&_h4.mine]:text-accent [&_h4_.muted]:font-medium [&_h4_.muted]:ml-1.5 [&_.ep]:w-9 [&_.ep]:h-[26px] [&_.ep]:text-[.7rem]`}>
-      {seasons.map((s) => (
-        <section key={s.season} aria-label={`Season ${s.season}`}>
-          <h4 className={s.season === current ? 'mine' : ''}>Season {s.season} <span className="muted">{s.episodes.length} episodes{average(s) ? ` · average ${average(s).toFixed(1)}` : ''}</span></h4>
-          <div className="flex flex-wrap gap-0.5">{s.episodes.map((e) => <Cell key={e.n} e={e} {...rest} />)}</div>
-        </section>
+    <section className="grid gap-2" aria-label={single ? 'Episodes' : group.label} data-mine={parts.some(isMine) || undefined}>
+      <header className="flex items-center gap-2">
+        <h4 aria-current={(lone && isMine(parts[0])) || undefined} className={`m-0 text-[.95rem] font-bold min-w-0 truncate ${lone && isMine(parts[0]) && !single ? 'text-accent' : ''}`}>
+          {single ? 'All episodes' : group.label}{!single && group.name && <span className="font-medium"> · {group.name}</span>}
+        </h4>
+        <span className="text-muted text-[.8rem] ml-auto whitespace-nowrap">{lone ? facts(parts[0]) : count(total)}</span>
+        <Average value={average(parts.flatMap(shown))} />
+      </header>
+      {lone ? cells(parts[0]) : parts.map((s) => (
+        <div key={s.x} className="grid gap-1.5" role="group" aria-label={s.label}>
+          <p className="m-0 flex items-center gap-2 text-[.82rem]">
+            <span aria-current={isMine(s) || undefined} className={`font-semibold min-w-0 truncate ${isMine(s) ? 'text-accent' : ''}`}>Part {s.part}{s.also && <span className="font-medium"> · {s.also}</span>}</span>
+            <span className="text-muted text-[.78rem] ml-auto whitespace-nowrap">{facts(s)}</span>
+            <Average value={average(shown(s))} small />
+          </p>
+          {cells(s)}
+        </div>
       ))}
-    </div>
+    </section>
   );
 }
 
-function Grid(props) {
-  const rows = Math.max(...props.seasons.map((s) => s.episodes.length));
-  // Columns suit several short seasons. One or two seasons, or long ones, read better as wrapping rows
-  // than as a tall column you have to scroll.
-  const n = props.seasons.length;
-  return n >= 3 && n <= 14 && rows <= 14 ? <Columns {...props} /> : <Flow {...props} />;
+/** OVAs, specials and recaps: beside the seasons, never counted with them. */
+function Extras({ series, mine, seen, hide, on }) {
+  if (!series.extras.length) return null;
+  return (
+    <section className="grid gap-2" aria-label="Specials and OVAs">
+      <h4 className="m-0 text-[.95rem] font-bold">Specials and OVAs</h4>
+      <ul className="plain grid gap-1.5 m-0">
+        {series.extras.map((x, i) => {
+          const masked = (e) => hide && !seen(e);
+          const title = x.name ?? (x.episodes.length === 1 && !masked(x.episodes[0]) ? x.episodes[0].title : null);
+          return (
+            <li key={i} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5" data-mine={(x.id !== null && x.id === mine) || undefined}>
+              <span className="flex flex-wrap gap-[3px] [&>*]:w-9">
+                {x.episodes.map((e) => <Cell key={e.n} e={e} masked={masked(e)} on={e === on} name={whichEpisode(series, e)} />)}
+              </span>
+              <span className={`text-[.88rem] min-w-0 flex-[1_1_180px] ${x.id !== null && x.id === mine ? 'text-accent font-semibold' : ''}`}>
+                {title ?? 'Special'}{x.after >= 0 && series.seasons.length > 1 && <span className="text-muted text-[.8rem]"> · after {series.seasons[x.after].label}</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** What is pointed at, or the best episode there is to show. It stays in its place, so nothing jumps or hides under a finger. */
+function Info({ series, e, masked, best }) {
+  const at = e ?? best;
+  if (!at) return null;
+  const which = whichEpisode(series, at);
+  const more = [!e && 'Highest rated', masked ? 'Not watched yet' : at.rating ? `${at.votes.toLocaleString()} votes` : 'Not rated on IMDb yet'].filter(Boolean).join(' · ');
+  return (
+    <div className="flex items-center gap-3 rounded-xl bg-raised px-3 py-2 min-h-[58px] max-tab:min-h-[78px] sticky top-0 max-tab:top-[env(safe-area-inset-top)] z-2 outline-4 outline-surface" data-info>
+      <span className={`${CHIP} w-11 h-9 shrink-0 text-[.95rem] ${masked ? MASK : at.rating ? '' : 'bg-surface text-muted'}`} style={!masked && at.rating ? paint(at.rating) : undefined}>{masked ? '' : at.rating ? score(at.rating) : '–'}</span>
+      <div className="grid min-w-0 text-[.85rem] leading-snug [&>*]:truncate">
+        <strong>{(!masked && at.title) || which}</strong>
+        <span className="text-muted">{!masked && at.title && <>{which}<span className="max-tab:hidden"> · </span></>}<span className="max-tab:block">{more}</span></span>
+      </div>
+    </div>
+  );
 }
 
 /** The whole series as one line (Recharts). It breaks at hidden or unrated episodes instead of jumping across them. */
-function Line({ seasons, seen, hide, here }) {
-  const all = seasons.flatMap((s) => s.episodes);
-  const data = all.map((e, i) => ({ i, e, rating: e.rating && (!hide || seen(e.season, e.n)) ? e.rating : null }));
-  const rated = data.filter((d) => d.rating);
-  const low = Math.min(7, Math.floor(Math.min(...rated.map((d) => d.rating), 10)));
+function Line({ series, seen, hide, here }) {
+  const groups = series.groups.map((g) => ({ ...g, episodes: g.parts.flatMap((s) => s.episodes ?? []) })).filter((g) => g.episodes.length);
+  const all = groups.flatMap((g) => g.episodes);
+  const data = all.map((e, i) => ({ i, e, rating: e.rating && (!hide || seen(e)) ? e.rating : null }));
+  const low = Math.min(7, Math.floor(Math.min(...data.filter((d) => d.rating).map((d) => d.rating), 10)));
   const W = Math.max(640, all.length * 7);
   const starts = [];
   let at = 0;
-  for (const s of seasons) { starts.push({ season: s.season, from: at, mid: at + (s.episodes.length - 1) / 2 }); at += s.episodes.length; }
+  for (const g of groups) { starts.push({ label: g.label, no: g.no, from: at, mid: at + (g.episodes.length - 1) / 2 }); at += g.episodes.length; }
   const hereAt = here ? all.indexOf(here) : -1;
   const dot = ({ cx, cy, payload }) => (payload.rating && all.length <= 150
     ? <circle key={payload.i} cx={cx} cy={cy} r={4} fill={fill(payload.rating)} stroke="var(--surface)" strokeWidth={1} /> : null);
   return (
-    <div className={SCROLL}>
+    <div className="overflow-auto">
       <div style={{ width: W, height: 230 }} role="img" aria-label="Episode ratings across the series">
         <LineChart width={W} height={230} data={data} margin={{ top: 20, right: 12, bottom: 4, left: -10 }}>
           <CartesianGrid stroke="var(--line)" vertical={false} />
-          <XAxis dataKey="i" type="number" domain={[0, Math.max(1, all.length - 1)]} ticks={starts.map((s) => s.mid)} axisLine={false} tickLine={false}
-            tick={{ fontSize: 11, fill: 'var(--muted)' }} tickFormatter={(v) => { const s = starts.find((x) => x.mid === v); return s ? (seasons.length > 12 ? s.season : `Season ${s.season}`) : ''; }} />
+          <XAxis dataKey="i" type="number" domain={[0, Math.max(1, all.length - 1)]} ticks={groups.length > 1 ? starts.map((s) => s.mid) : undefined} axisLine={false} tickLine={false}
+            tick={{ fontSize: 11, fill: 'var(--muted)' }} tickFormatter={(v) => { if (groups.length < 2) return Math.round(v) + 1; const s = starts.find((x) => x.mid === v); return s ? (groups.length > 8 && s.no ? s.no : s.label) : ''; }} />
           <YAxis domain={[low, 10]} ticks={Array.from({ length: 10 - low + 1 }, (_, i) => low + i)} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--muted)' }} />
-          {starts.slice(1).map((s) => <ReferenceLine key={s.season} x={s.from - 0.5} stroke="var(--line)" strokeWidth={2} />)}
+          {starts.slice(1).map((s) => <ReferenceLine key={s.from} x={s.from - 0.5} stroke="var(--line)" strokeWidth={2} />)}
           {hereAt >= 0 && <ReferenceLine x={hereAt} stroke="var(--accent)" strokeDasharray="4 3" label={{ value: 'You are here', position: hereAt > all.length * 0.85 ? 'insideTopRight' : 'insideTopLeft', fill: 'var(--accent)', fontSize: 11, fontWeight: 700 }} />}
           <Tooltip cursor={{ stroke: 'var(--muted)', strokeDasharray: '3 3' }} content={({ active, payload }) => {
             const d = active && payload?.[0]?.payload;
-            return d && d.rating ? <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] text-fg shadow-card">{`${label(d.e)} · ${about(d.e)}`}</div> : null;
+            return d && d.rating ? <div className="rounded-xl border border-line bg-surface px-3 py-1.5 text-[13px] text-fg shadow-card">{[whichEpisode(series, d.e, true), d.e.title, about(d.e)].filter(Boolean).join(' · ')}</div> : null;
           }} />
           <RLine dataKey="rating" stroke="var(--accent)" strokeWidth={2} connectNulls={false} dot={dot} activeDot={{ r: 6 }} isAnimationActive={false} />
         </LineChart>
@@ -115,16 +191,20 @@ function Line({ seasons, seen, hide, here }) {
   );
 }
 
-/** IMDb ratings of every episode of the series a show belongs to, like a series graph. */
+const Frame = ({ title, children }) => (
+  <section className="ep-ratings relative my-[18px] mx-0 grid grid-cols-[minmax(0,1fr)] gap-3" aria-label="Episode ratings">{title ?? <h3 className="m-0">Episode ratings</h3>}{children}</section>
+);
+
+/** IMDb ratings of every episode of the series a show belongs to: one season after the other, as MyAnimeList has them. */
 export default function EpisodeRatings({ id, item, items }) {
   const [state, setState] = useState({ status: 'loading' });
   const [view, setView] = useState(() => pref.get('ep-view') || 'grid');
   const [hide, setHide] = useState(() => pref.get('ep-spoilers') !== 'show');
-  const [tipState, setTip] = useState(null);
-  const box = useRef(null);
+  const [at, setAt] = useState(null); // which episode is pointed at, by its key: the list may be read again meanwhile
   useEffect(() => {
     let live = true;
     setState({ status: 'loading' });
+    setAt(null);
     let timer;
     // The server reads English names a little at a time on long series: ask again until it is finished.
     const load = (tries, force) => getEpisodeRatings(id, force).then((data) => {
@@ -136,26 +216,29 @@ export default function EpisodeRatings({ id, item, items }) {
     return () => { live = false; clearTimeout(timer); };
   }, [id]);
 
-  if (state.status === 'loading') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted" role="status">Loading IMDb ratings…</p></section>;
-  if (state.status === 'error') return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">{state.error}</p></section>;
   const { data } = state;
-  if (!data.found || !data.episodes?.length) return <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings"><h3>Episode ratings</h3><p className="muted">IMDb has no episode ratings linked to this show.</p></section>;
+  const series = useMemo(() => readSeries(data), [data]);
+  const seen = useMemo(() => seenTest(series, item, items), [series, item, items]);
+  const here = useMemo(() => hereOf(series, item), [series, item]);
+  const all = useMemo(() => [...series.seasons.flatMap((s) => s.episodes ?? []), ...series.extras.flatMap((x) => x.episodes)], [series]);
+  const rated = series.seasons.some((s) => s.episodes);
+  const on = useMemo(() => (at ? all.find((e) => keyOf(e) === at) ?? null : null), [all, at]);
+  const point = useCallback((ev) => { const key = ev.target.closest?.('[data-ep]')?.dataset.ep; if (key) setAt(key); }, []);
 
-  const seasons = bySeason(data.episodes);
-  const seen = seenTest(seasons, item, data.season, data.parts, items);
-  const here = hereOf(seasons, item, seenTest(seasons, item, data.season, data.parts));
-  const hiddenCount = hide ? seasons.reduce((n, s) => n + s.episodes.filter((e) => !seen(e.season, e.n)).length, 0) : 0;
-  const tip = (ev, text) => {
-    if (!ev || !text) return setTip(null);
-    const r = box.current.getBoundingClientRect();
-    setTip({ text, left: ev.clientX - r.left + 12, top: ev.clientY - r.top + 12 });
-  };
+  if (state.status === 'loading') return <Frame><p className="muted" role="status">Loading IMDb ratings…</p></Frame>;
+  if (state.status === 'error') return <Frame><p className="muted">{state.error}</p></Frame>;
+  if (!data.found || !rated) return <Frame><p className="muted">IMDb has no episode ratings linked to this show.</p></Frame>;
+
+  const hidden = hide ? all.filter((e) => !seen(e)).length : 0;
+  const best = all.reduce((b, e) => (e.rating && (!hide || seen(e)) && !(b?.rating >= e.rating) ? e : b), null);
   const choose = (key, value, set) => { set(value); pref.set(key, typeof value === 'boolean' ? (value ? 'hide' : 'show') : value); };
+  const mine = String(id);
+  const props = { series, mine, seen, hide, here, on };
 
   return (
-    <section className="ep-ratings relative my-[18px] mx-0" aria-label="Episode ratings" ref={box}>
-      <div className="row justify-between items-center [&_h3]:m-0 [&_h3_.muted]:font-medium [&_h3_.muted]:text-[.85rem] [&_h3_.muted]:ml-1.5">
-        <h3>Episode ratings {data.title && <span className="muted">{data.title} on IMDb</span>}</h3>
+    <Frame title={(
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h3 className="m-0 mr-auto">Episode ratings</h3>
         <span className="segmented" role="group" aria-label="Chart">
           {[['grid', 'Grid'], ['line', 'Line']].map(([v, t]) => <button key={v} aria-pressed={view === v} onClick={() => choose('ep-view', v, setView)}>{t}</button>)}
         </span>
@@ -163,21 +246,25 @@ export default function EpisodeRatings({ id, item, items }) {
           {[[true, 'Hide unwatched'], [false, 'Show all']].map(([v, t]) => <button key={t} aria-pressed={hide === v} onClick={() => choose('ep-spoilers', v, setHide)}>{t}</button>)}
         </span>
       </div>
-      {hiddenCount > 0 && <p className="muted text-[.85rem] mt-1.5 mx-0 mb-0">{hiddenCount} episodes you have not watched are hidden.</p>}
-      {view === 'grid'
-        ? <Grid seasons={seasons} seen={seen} hide={hide} here={here} current={data.season} tip={tip} />
-        : <Line seasons={seasons} seen={seen} hide={hide} here={here} />}
-      {view === 'grid' && (
-        <div className="flex flex-wrap items-center gap-1.5 text-[.75rem] text-muted mt-2.5 [&_span]:w-6 [&_span]:h-3 [&_span]:rounded-[3px] [&_span]:inline-block" aria-hidden="true">
-          {LOW} or lower <span className="w-[140px]!" style={{ background: SCALE }} /> {HIGH} and up
-          {hide && <><span className="[background:repeating-linear-gradient(135deg,var(--raised)_0_4px,var(--line)_4px_8px)]" /> not watched yet</>}
-        </div>
-      )}
-      <p className="muted text-[.75rem] mt-2">
-        Ratings from <a href={`https://www.imdb.com/title/${data.imdb}/episodes/`} target="_blank" rel="noreferrer">IMDb</a>, updated daily
-        {data.updatedAt ? ` (last ${new Date(data.updatedAt).toLocaleDateString()})` : ''}. Information courtesy of IMDb (www.imdb.com). Used with permission.
+    )}>
+      {hidden > 0 && <p className="muted text-[.85rem] m-0">{hidden === 1 ? '1 episode you have not watched is hidden.' : `${hidden.toLocaleString()} episodes you have not watched are hidden.`}</p>}
+      {view === 'grid' ? (
+        <>
+          <Info series={series} e={on} masked={!!on && hide && !seen(on)} best={best} />
+          <div className="grid gap-5" onPointerOver={point} onPointerDown={point} onPointerLeave={(ev) => { if (ev.pointerType === 'mouse') setAt(null); }}>
+            {series.groups.map((g) => <Season key={g.parts[0].x} group={g} {...props} />)}
+            <Extras {...props} />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[.75rem] text-muted [&_span]:w-6 [&_span]:h-3 [&_span]:rounded-[3px] [&_span]:inline-block" aria-hidden="true">
+            {LOW} or lower <span className="w-[140px]! max-tab:w-20!" style={{ background: SCALE }} /> {HIGH} and up
+            {hidden > 0 && <><span className={MASK} /> not watched yet</>}
+          </div>
+        </>
+      ) : <Line series={series} seen={seen} hide={hide} here={here} />}
+      <p className="muted text-[.75rem] m-0">
+        Ratings from <a href={`https://www.imdb.com/title/${data.imdb}/episodes/`} target="_blank" rel="noreferrer">IMDb</a>{data.title ? ` (${data.title})` : ''}, updated daily
+        {data.updatedAt ? `, last on ${new Date(data.updatedAt).toLocaleDateString()}` : ''}. Seasons as on MyAnimeList. Information courtesy of IMDb (www.imdb.com). Used with permission.
       </p>
-      {tipState && <div className="absolute pointer-events-none z-5 bg-brand text-on-brand py-1.5 px-2.5 rounded-lg text-[.8rem] max-w-[260px]" style={{ left: tipState.left, top: tipState.top }}>{tipState.text}</div>}
-    </section>
+    </Frame>
   );
 }

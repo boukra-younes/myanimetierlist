@@ -205,7 +205,7 @@ async function mendCards({ cards, env, fetchImpl, until }) {
 
 const COMPARED = 12; // shows compared with MyAnimeList per request; the rest have their turn on a later visit
 /** The two sites count some shows differently: MyAnimeList's count is the one used. Finished shows are compared once. */
-async function countCards(found, { db, env, fetchImpl, until, cards, rows }) {
+export async function countCards(found, { db, env, fetchImpl, until, cards, rows }) {
   if (!env.MAL_CLIENT_ID) return;
   const due = [...found].filter(([, c]) => c.airing === 'FINISHED' && !c.whole).slice(0, COMPARED);
   const kept = [];
@@ -301,12 +301,18 @@ const parse = (params, name, max) => {
 };
 
 /** Cards read from AniList during this request (centres, neighbours and looked-up ones) are kept. */
-async function saveCards(ctx) {
+export async function saveCards(ctx) {
   if (!ctx.db) return;
   await mendCards(ctx);
   // One still unchecked (MyAnimeList did not answer) is not kept: it is asked for again.
   const rows = [...ctx.cards].filter(([, c]) => !c.split || !ctx.env.MAL_CLIENT_ID).map(([id, c]) => ({ mal_id: Number(id), st: c.st, card: c.card, fetched_at: new Date().toISOString() }));
   await ctx.db.write('anime_cards', rows);
+}
+
+/** What the lookups above share during one request; `until` is when it has to be done. */
+export function lookups(request, env, fetchImpl, until) {
+  const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
+  return { env, db: database(env, fetchImpl), fetchImpl, until, who, cards: new Map(), rows: new Map() };
 }
 
 export async function graph(request, env, fetchImpl = fetch) {
@@ -316,8 +322,7 @@ export async function graph(request, env, fetchImpl = fetch) {
   const story = params.has('story');
   const ids = story ? parse(params, 'story', 1) : parse(params, wantCards ? 'cards' : related ? 'related' : 'graph', wantCards ? MAX_CARDS : related ? MAX_RELATED : MAX_GRAPH);
   if (!ids) return json({ error: 'bad ids' }, 400);
-  const who = (request.headers.get('x-forwarded-for') ?? '').split(',')[0].trim().slice(0, 64) || 'unknown';
-  const ctx = { env, db: database(env, fetchImpl), fetchImpl, until: Date.now() + 8500, who, cards: new Map(), rows: new Map() };
+  const ctx = lookups(request, env, fetchImpl, Date.now() + 8500);
   try {
     if (wantCards) {
       const found = await cardsFor(ids, ctx);

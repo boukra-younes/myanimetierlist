@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
-import { locate, placeEntries, placeWhole } from '../server/seasons.js';
-import { bySeason, hereOf, seenTest } from '../src/lib/episodes.js';
+import { average, hereOf, readSeries, seenTest, whichEpisode } from '../src/lib/episodes.js';
 import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
-import { anilistTitles, episodes, jikanTitles, kitsuStep } from '../server/episodes.js';
+import { airedCounts, episodes } from '../server/episodes.js';
+import { anilistTitles, jikanTitles, kitsuStep } from '../server/names.js';
 import { sanitizeItem } from '../shared/schema.js';
 import { initState, storeReducer } from '../src/lib/store.js';
 import { emptyWorkspace } from '../shared/schema.js';
@@ -39,93 +39,62 @@ describe('milestones', () => {
   });
 });
 
-describe('spoilers', () => {
-  const seasons = bySeason([[1, 1, 8, 10, 'a', 't1'], [1, 2, 8.5, 10, 'b', 't2'], [2, 1, 9, 10, 'c', 't3'], [2, 2, null, 0, 'd', 't4']]);
-  it('counts watched episodes from the season MAL links to', () => {
-    const seen = seenTest(seasons, { status: 'watching', progress: 1 }, 2);
-    expect([seen(1, 2), seen(2, 1), seen(2, 2)]).toEqual([true, true, false]);
-    expect(hereOf(seasons, { status: 'watching' }, seen)).toMatchObject({ season: 2, n: 1 });
+describe('the seasons on the page', () => {
+  const eps = (...ratings) => ratings.map((r, i) => [r, r ? 100 : 0, `E${i + 1}`, `tt${i}`]);
+  // Season 1, season 2 in two parts, a season IMDb does not have with the others, and two OVAs.
+  const series = readSeries({
+    found: true,
+    seasons: [
+      { id: '1', title: 'Show', n: 3, no: 1, part: null, name: null, also: null, episodes: eps(8, 9, 7) },
+      { id: '2', title: 'Show 2', n: 2, no: 2, part: 1, name: 'The Sea', also: null, episodes: eps(8, 8) },
+      { id: '3', title: 'Show 2 Part 2', n: 2, no: 2, part: 2, name: 'The Sea', also: 'The Shore', episodes: eps(9, null) },
+      { id: '4', title: 'Show: Arc', n: 5, no: null, part: null, name: 'Arc', also: null, episodes: null },
+    ],
+    extras: [{ id: '8', name: 'Beach', after: 0, episodes: eps(6) }, { id: null, name: null, after: 2, episodes: eps(7, 7) }],
   });
-  it('counts from the start when MAL has the whole series as one entry', () => {
-    const seen = seenTest(seasons, { status: 'watching', progress: 3 }, null);
-    expect([seen(1, 1), seen(2, 1), seen(2, 2)]).toEqual([true, true, false]);
-  });
-  it('shows a finished season and hides everything for a show not started', () => {
-    expect(seenTest(seasons, { status: 'completed' }, 1)(2, 1)).toBe(false);
-    expect(seenTest(seasons, { status: 'completed' }, 1)(1, 2)).toBe(true);
-    expect(seenTest(seasons, null, 1)(1, 1)).toBe(false);
-  });
-});
+  const at = (x, n) => series.seasons[x].episodes[n - 1];
+  const extra = (i, n = 1) => series.extras[i].episodes[n - 1];
+  const list = (...items) => Object.fromEntries(items.map(([id, status, progress]) => [id, { id, status, progress }]));
 
-describe('seasons in parts', () => {
-  // Attack on Titan: seasons 3 and 4 are several entries on MyAnimeList.
-  const rows = [[1, 25], [2, 12], [3, 22], [4, 30]].flatMap(([s, n]) => Array.from({ length: n }, (_, i) => [s, i + 1, 9, 10, null, `t${s}.${i + 1}`]));
-  const seasons = bySeason(rows);
-  const parts = [[16498, 1, 0, null], [25777, 2, 0, null], [35760, 3, 0, 12], [38524, 3, 12, null], [40028, 4, 0, 16], [48583, 4, 16, 28], [51535, 4, 28, null]];
-  const test = (item, season, items) => seenTest(seasons, item, season, parts, items);
-  it('counts a later part from its own first episode', () => {
-    const item = { id: '51535', status: 'watching', progress: 1 };
-    const seen = test(item, 4);
-    expect([seen(4, 28), seen(4, 29), seen(4, 30)]).toEqual([true, true, false]);
-    expect(hereOf(seasons, item, seen)).toMatchObject({ season: 4, n: 29 });
+  it('keeps the parts of a season together and says which episode is which', () => {
+    expect(series.groups.map((g) => [g.label, g.name, g.parts.map((s) => s.id)])).toEqual([['Season 1', null, ['1']], ['Season 2', 'The Sea', ['2', '3']], ['Arc', null, ['4']]]);
+    expect([whichEpisode(series, at(0, 2)), whichEpisode(series, at(2, 1)), whichEpisode(series, at(2, 1), true), whichEpisode(series, extra(0)), whichEpisode(series, extra(1, 2))])
+      .toEqual(['Season 1, episode 2', 'Season 2 Part 2, episode 1', 'S2 P2 · E1', 'Beach', 'Special, episode 2']);
+    expect(whichEpisode(readSeries({ seasons: [{ id: '1', no: 1, episodes: eps(8) }] }), { x: 0, n: 1 })).toBe('Episode 1'); // the only season
+    expect([average(series.seasons[0].episodes), average([])]).toEqual([8, null]);
+    expect(readSeries({ seasons: [{ id: '1', no: 1, episodes: [[8, 1, 'Episode #1.4', 'tt1']] }] }).seasons[0].episodes[0].title).toBeNull();
+    expect(readSeries(undefined)).toEqual({ seasons: [], groups: [], extras: [] });
   });
-  it('a finished part does not give away the next one', () => {
-    const seen = test({ id: '35760', status: 'completed' }, 3);
-    expect([seen(3, 12), seen(3, 13), seen(4, 1)]).toEqual([true, false, false]);
-    expect(test({ id: '38524', status: 'completed' }, 3)(3, 22)).toBe(true);
-  });
-  it('counts the other entries on the list, planned ones aside', () => {
-    const items = { 38524: { id: '38524', status: 'completed' }, 40028: { id: '40028', status: 'watching', progress: 2 }, 48583: { id: '48583', status: 'plan_to_watch' } };
-    const seen = test({ id: '16498', status: 'completed' }, 1, items);
-    expect([seen(3, 22), seen(4, 2), seen(4, 3), seen(4, 17)]).toEqual([true, true, false, false]);
-    expect(test(undefined, 4, items)(3, 22)).toBe(true); // looking at one not on the list
-  });
-  it('a special or film shows nothing of the series by itself', () => {
-    const special = { id: '18397', status: 'completed' };
-    expect(test(special, 0)(1, 1)).toBe(false);
-    expect(test(special, 0, { 16498: { id: '16498', status: 'completed' } })(1, 25)).toBe(true);
-  });
-});
 
-describe('where entries sit in IMDb seasons', () => {
-  const size = (...n) => n.flatMap((count, i) => Array.from({ length: count }, (_, k) => ({ season: i + 1, episode: k + 1 })));
-  const place = (entries, rows, open) => placeEntries(entries.map(([mal_id, season]) => ({ mal_id, season })), new Map(entries.map(([id, , n]) => [id, n])), rows, open).map((e) => [e.mal_id, e.season, e.from, e.to]);
-  it('follows on in a season that is in parts', () => {
-    expect(place([[3, 3, 12], [4, 3, 10], [1, 1, 25], [2, 2, 12]], size(25, 12, 22))).toEqual([[1, 1, 0, null], [2, 2, 0, null], [3, 3, 0, 12], [4, 3, 12, null]]);
+  it('counts a season from its own first episode, and what came before as seen', () => {
+    const item = { id: '3', status: 'watching', progress: 1 };
+    const seen = seenTest(series, item);
+    expect([seen(at(0, 3)), seen(at(1, 2)), seen(at(2, 1)), seen(at(2, 2))]).toEqual([true, true, true, false]);
+    expect(hereOf(series, item)).toBe(at(2, 1));
+    expect(hereOf(series, { id: '3', status: 'completed', progress: 2 })).toBeNull();
+    expect(hereOf(series, { id: '4', status: 'watching', progress: 2 })).toBeNull(); // no ratings there
   });
-  it('gives a part its own season where IMDb has one', () => {
-    expect(place([[1, 1, 13], [2, 1, 12]], size(13, 12))).toEqual([[1, 1, 0, null], [2, 2, 0, null]]); // Fate/Zero
-    expect(place([[1, 1, 12], [2, 1, 12], [3, 2, 12], [4, 3, 13], [5, 3, 11]], size(12, 12, 12, 13, 11)).map((e) => e[1])).toEqual([1, 2, 3, 4, 5]); // Bungo Stray Dogs
-    expect(place([[1, 1, 14], [2, 1, 12], [3, 1, 10], [4, 1, 24]], size(15, 12, 10, 24)).map((e) => e[1])).toEqual([1, 2, 3, 4]); // Ascendance of a Bookworm
-    expect(place([[1, 3, 12], [2, 3, 0]], [...size(24, 23, 12), { season: 4, episode: 1 }]).map((e) => e[1])).toEqual([3, 4]); // announced
+
+  it('a finished season does not give away the next one, and planned ones count nothing', () => {
+    const seen = seenTest(series, { id: '1', status: 'completed' }, list(['2', 'plan_to_watch']));
+    expect([seen(at(0, 3)), seen(at(1, 1)), seen(at(2, 1))]).toEqual([true, false, false]);
+    const none = seenTest(series, { id: '2', status: 'plan_to_watch' });
+    expect([none(at(0, 1)), none(at(1, 1)), none(extra(0))]).toEqual([false, false, false]);
+    expect(seenTest(series, null)(at(0, 1))).toBe(false);
   });
-  it('leaves out something else that is linked to the same season', () => {
-    expect(place([[93, 1, 50], [94, 1, 50]], size(50)).map((e) => e[1])).toEqual([1, 0]); // Gundam SEED and SEED Destiny
-    expect(place([[1, 1, 6], [2, 1, 26]], size(26)).map((e) => e[1])).toEqual([0, 1]);
+
+  it('counts the other entries on the list, also when looking at one that is not on it', () => {
+    const seen = seenTest(series, undefined, list(['2', 'completed'], ['3', 'on_hold', 1]));
+    expect([seen(at(0, 1)), seen(at(1, 2)), seen(at(2, 1)), seen(at(2, 2))]).toEqual([true, true, true, false]);
   });
-  it('runs a long entry on over the seasons IMDb has it in', () => {
-    const rows = size(20, 21, 22);
-    const [bleach] = placeEntries([{ mal_id: 269, season: 1 }], new Map([[269, 63]]), rows);
-    expect(bleach).toEqual({ mal_id: 269, season: 1, from: 0, to: null, through: 3 });
-    expect([locate(bleach, 20, rows), locate(bleach, 21, rows), locate(bleach, 63, rows), locate(bleach, 64, rows)]).toEqual([[1, 20], [2, 1], [3, 22], null]);
-    const seasons = bySeason(rows.map((r) => [r.season, r.episode, 8, 1, null, null]));
-    const seen = seenTest(seasons, { id: '269', status: 'watching', progress: 25 }, 1, [[269, 1, 0, null, 3]]);
-    expect([seen(1, 20), seen(2, 5), seen(2, 6)]).toEqual([true, true, false]);
-    expect(seenTest(seasons, { id: '269', status: 'completed' }, 1, [[269, 1, 0, null, 3]])(3, 22)).toBe(true);
-    // The next season is another entry's: IMDb only misses episodes.
-    expect(place([[1, 1, 25], [2, 2, 12]], size(5, 12))).toEqual([[1, 1, 0, null], [2, 2, 0, null]]);
-  });
-  it('places entries linked to the series without a season by their length', () => {
-    const at = (list, rows, numbered) => placeWhole(list.map(([id]) => id), new Map(list), rows, numbered).map((e) => [e.mal_id, e.season, e.through]);
-    expect(at([[21, 1100]], size(60, 80))).toEqual([[21, null, null]]); // One Piece: the whole series
-    expect(at([[249, 167]], size(27, 27, 27, 18, 27, 20, 21, 26), [{ mal_id: 6811, season: 8 }])).toEqual([[249, 1, 7]]); // Inuyasha
-    expect(at([[918, 201]], size(201, 51, 13, 51, 12), [{ mal_id: 9969, season: 5 }])).toEqual([[918, 1, 1]]); // Gintama
-    expect(at([[35972, 51], [6702, 175], [22043, 102]], size(48, 48, 54, 25, 51, 39, 12, 51))).toEqual([[6702, 1, 4], [22043, 5, 7], [35972, 8, 8]]); // Fairy Tail
-    expect(at([[39967, 20]], size(76), [{ mal_id: 36531, season: 1 }])).toEqual([[39967, 0, 0]]);
-  });
-  it('keeps to the list when IMDb misses episodes, or a part is still airing', () => {
-    expect(place([[1, 1, 25], [2, 2, 12], [3, 3, 12], [4, 3, 10], [5, 4, 28]], size(25, 1, 5, 28)).map((e) => e[1])).toEqual([1, 2, 3, 3, 4]);
-    expect(place([[1, 1, 12], [2, 1, 3]], size(24, 1), new Set([2]))).toEqual([[1, 1, 0, 12], [2, 1, 12, null]]);
+
+  it('counts a special by its own entry, or with the season before it', () => {
+    const finished = { id: '1', status: 'completed' };
+    expect([seenTest(series, finished)(extra(0)), seenTest(series, finished)(extra(1))]).toEqual([true, false]);
+    expect(seenTest(series, finished, list(['8', 'plan_to_watch']))(extra(0))).toBe(false);
+    expect(seenTest(series, { id: '8', status: 'completed' })(extra(0))).toBe(true);
+    expect(seenTest(series, { id: '8', status: 'completed' })(at(0, 1))).toBe(false); // it says nothing of the seasons
+    expect(seenTest(series, { id: '1', status: 'watching', progress: 2 })(extra(0))).toBe(false);
   });
 });
 
@@ -146,27 +115,6 @@ describe('IMDb sync', () => {
   it('keeps one row per episode number, the most voted', () => {
     const rows = unique([{ parent: 'p', season: 1, episode: 1, votes: 3, imdb: 'a' }, { parent: 'p', season: 1, episode: 1, votes: 9, imdb: 'b' }]);
     expect(rows.map((r) => r.imdb)).toEqual(['b']);
-  });
-});
-
-describe('/api/episodes', () => {
-  const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-  const fake = (tables) => async (url) => {
-    const table = new URL(url).pathname.split('/').pop();
-    return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-  };
-  it('returns the series with its episodes', async () => {
-    const res = await episodes(new Request('https://x/api/episodes?id=40852'), env, fake({
-      mal_imdb: [{ imdb: 'tt9679542', season: 2 }],
-      imdb_series: [{ title: 'Dr. Stone', updated_at: '2026-12-14T00:00:00Z' }],
-      imdb_episodes: [{ season: 0, episode: 1, rating: 7 }, { season: 1, episode: 1, imdb: 'tt1', title: 'Stone World', rating: 8.4, votes: 900 }],
-    }));
-    expect(await res.json()).toMatchObject({ found: true, season: 2, title: 'Dr. Stone', episodes: [[1, 1, 8.4, 900, 'Stone World', 'tt1']] });
-  });
-  it('says when a show is not linked, and refuses a bad id', async () => {
-    expect(await (await episodes(new Request('https://x/api/episodes?id=1'), env, fake({}))).json()).toEqual({ found: false });
-    expect((await episodes(new Request('https://x/api/episodes?id=abc'), env, fake({}))).status).toBe(400);
-    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, fake({}))).status).toBe(503);
   });
 });
 
@@ -196,18 +144,6 @@ describe('English names from Jikan (when Kitsu is down)', () => {
     expect((await jikanTitles(1, async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
     expect((await jikanTitles(1, async () => new Response('{}', { status: 429 }), Date.now() + 5000)).size).toBe(0);
   });
-  it('replaces IMDb names with the English ones in the answer, and keeps the rest', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const fake = async (url) => {
-      if (url.includes('kitsu.io')) return new Response('{}', { status: 503 });
-      if (url.includes('api.jikan.moe')) return page([{ mal_id: 1, title: 'English One', title_romanji: 'Romaji One' }]);
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = { mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }], imdb_series: [{ title: 'Show' }], imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'Romaji One', rating: 8, votes: 5 }, { season: 1, episode: 2, imdb: 'b', title: 'Two', rating: 9, votes: 5 }] };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=5'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['English One', 'Two']);
-  });
 });
 
 describe('English names from AniList streaming listings', () => {
@@ -218,22 +154,6 @@ describe('English names from AniList streaming listings', () => {
   });
   it('gives nothing when AniList fails', async () => {
     expect((await anilistTitles([1], async () => { throw new Error('down'); }, Date.now() + 5000)).size).toBe(0);
-  });
-});
-
-describe('long series', () => {
-  it('reads every page of episodes, not just the first thousand', async () => {
-    const all = Array.from({ length: 2300 }, (_, i) => ({ season: 1, episode: i + 1, imdb: `t${i}`, title: `E${i + 1}`, rating: 8, votes: 1 }));
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const fake = async (url) => {
-      const u = new URL(url);
-      const table = u.pathname.split('/').pop();
-      if (table !== 'imdb_episodes') return new Response(JSON.stringify(table === 'mal_imdb' ? (url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }]) : []), { status: 200 });
-      const at = Number(u.searchParams.get('offset') ?? 0);
-      return new Response(JSON.stringify(all.slice(at, at + Math.min(1000, Number(u.searchParams.get('limit'))))), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=21'), env, fake)).json();
-    expect(body.episodes).toHaveLength(2300);
   });
 });
 
@@ -263,107 +183,154 @@ describe('English names from Kitsu', () => {
   it('fails quietly when Kitsu cannot be reached', async () => {
     expect((await kitsuStep(1, {}, async () => { throw new Error('down'); }, Date.now() + 5000)).failed).toBe(true);
   });
-  it('uses saved names in the answer and keeps asking while some are missing', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+});
+
+describe('/api/episodes', () => {
+  const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
+  const down = () => null;
+  let visitor = 0;
+  /** The function with these tables behind it. What is outside the database is down, unless `outside` answers. */
+  function serve(tables, outside = down, extra = {}) {
     const saved = [];
-    const fake = async (url, init) => {
-      if (init?.method === 'POST') { saved.push([url, init.body]); return new Response('', { status: 201 }); }
-      if (url.includes('kitsu.io')) return new Response(JSON.stringify({ included: [{ id: '12' }], meta: { count: 1000000 }, data: [{ attributes: { number: 2, titles: titles(2) } }, ...Array.from({ length: 19 }, (_, i) => ({ attributes: { number: i + 3, titles: titles(i + 3) } }))] }), { status: 200 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: 1 }], imdb_series: [{ title: 'Show' }],
-        imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'Romaji 1', rating: 8, votes: 5 }, { season: 1, episode: 2, imdb: 'b', title: 'Romaji 2', rating: 9, votes: 5 }],
-        episode_titles: [{ mal_id: 7, episode: 1, title: 'Saved English 1' }], episode_title_state: [],
-      };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=7'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['Saved English 1', 'English 2']);
-    expect(body.partial).toBe(true);
-    expect(saved.some(([url]) => url.includes('episode_title_state'))).toBe(true);
-  });
-});
-
-describe('names across seasons and parts', () => {
-  it('keeps each season its own names, numbers later parts after earlier ones, and ignores repeated AniList lists', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const stored = [[1, 1, 'S1 One'], [1, 2, 'S1 Two'], [2, 1, 'S2 One'], [3, 1, 'S3 One'], [3, 2, 'S3 Two'], [4, 1, 'S3P2 One']];
-    const fake = async (url, opts) => {
-      if (url.includes('kitsu.io')) return new Response('{}', { status: 503 });
-      if (url.includes('jikan')) return new Response('{}', { status: 503 });
-      if (url.includes('anilist')) {
-        const repeat = [{ title: 'Episode 1 - S1 One' }, { title: 'Episode 2 - S1 Two' }];
-        return new Response(JSON.stringify({ data: { Page: { media: [{ idMal: 1, streamingEpisodes: repeat }, { idMal: 2, streamingEpisodes: repeat }] } } }), { status: 200 });
+    const fetchImpl = async (url, init) => {
+      const u = new URL(url);
+      if (u.hostname !== 'db.example') return (await outside(u, init)) ?? new Response('{}', { status: 503 });
+      const table = u.pathname.split('/').pop();
+      if (init?.method) { saved.push([table, JSON.parse(init.body)]); return new Response('', { status: 201 }); }
+      if (tables[table] === 'down') return new Response('{}', { status: 500 });
+      let rows = tables[table] ?? [];
+      for (const key of ['mal_id', 'imdb', 'parent']) {
+        const q = u.searchParams.get(key);
+        const wanted = q && new Set(q.startsWith('eq.') ? [q.slice(3)] : q.slice(4, -1).split(','));
+        if (wanted) rows = rows.filter((r) => wanted.has(String(r[key])));
       }
-      if (opts?.method === 'POST') return new Response('', { status: 201 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [{ mal_id: 1, season: 1 }, { mal_id: 3, season: 3 }, { mal_id: 4, season: 3 }] : [{ imdb: 'tt1', season: 2 }],
-        imdb_series: [{ title: 'Show' }],
-        episode_title_state: [1, 2, 3, 4].map((m) => ({ mal_id: m, kitsu_id: m, total: m === 3 ? 2 : 1, next_offset: 20, done: true })),
-        episode_titles: stored.map(([mal_id, episode, title]) => ({ mal_id, episode, title })),
-        imdb_episodes: [[1, 1], [1, 2], [2, 1], [2, 2], [3, 1], [3, 2], [3, 3]].map(([season, episode]) => ({ season, episode, imdb: `${season}${episode}`, title: `IMDb ${season}.${episode}`, rating: 8, votes: 1 })),
-      };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
+      const at = Number(u.searchParams.get('offset') ?? 0);
+      return Response.json(rows.slice(at, at + Math.min(1000, Number(u.searchParams.get('limit') ?? 1000))));
     };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=2'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['S1 One', 'S1 Two', 'S2 One', 'IMDb 2.2', 'S3 One', 'S3 Two', 'S3P2 One']);
-    expect(body.parts).toEqual([[1, 1, 0, null, 1], [2, 2, 0, null, 2], [3, 3, 0, 2, 3], [4, 3, 2, null, 3]]);
-  });
-});
-
-describe('one entry for a whole series', () => {
-  it('does not stretch season 1 to the length of all of it', async () => {
-    const fake = async (url, opts) => {
-      if (url.includes('anilist')) return Response.json({ data: { Page: { media: [{ idMal: 21, format: 'TV', status: 'RELEASING', episodes: null, nextAiringEpisode: { episode: 900 } }] } } });
-      if (url.includes('kitsu.io') || url.includes('jikan')) return new Response('{}', { status: 503 });
-      if (opts?.method === 'POST') return new Response('', { status: 201 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [] : [{ imdb: 'tt1', season: null }],
-        imdb_series: [{ title: 'Long' }],
-        imdb_episodes: [[1, 1], [1, 2], [2, 1]].map(([season, episode]) => ({ season, episode, imdb: `${season}${episode}`, title: 'x', rating: 8, votes: 1 })),
-      };
-      return Response.json(tables[table] ?? []);
+    const ask = async (id, v = 8) => {
+      const res = await episodes(new Request(`https://x/api/episodes?id=${id}&v=${v}`, { headers: { 'x-forwarded-for': `10.0.0.${++visitor}` } }), { ...env, ...extra }, fetchImpl);
+      return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json() };
     };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=21'), { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' }, fake)).json();
-    expect(body.episodes.map((e) => [e[0], e[1]])).toEqual([[1, 1], [1, 2], [2, 1]]);
-    expect(body.season).toBe(null);
+    return { ask, saved };
+  }
+  const now = new Date().toISOString();
+  const card = (id, title, n, more = {}) => ({ mal_id: id, st: more.airing ?? 'FINISHED', fetched_at: now, card: { id: String(id), title, altTitles: [], format: 'TV', episodes: n, duration: 24, airing: 'FINISHED', year: 2010 + (id % 10), genres: [], whole: true, seen: true, ...more } });
+  const related = (id, ...edges) => ({ mal_id: id, fmt: 'TV', st: 'FINISHED', edges, k: true, fetched_at: now });
+  const rows = (sizes) => Object.entries(sizes).flatMap(([s, list]) => list.map((title, i) => ({ parent: 'tt1', season: Number(s), episode: i + 1, imdb: `tt${s}${i + 1}`, title, rating: 8 + i / 10, votes: 100 + i })));
+  /** A series of three entries: a season, and a second one in two parts. IMDb has two seasons. */
+  const show = () => ({
+    mal_imdb: [{ mal_id: 1, imdb: 'tt1', season: 1 }, { mal_id: 2, imdb: 'tt1', season: 2 }, { mal_id: 3, imdb: 'tt1', season: 2 }],
+    imdb_series: [{ imdb: 'tt1', title: 'Show', updated_at: '2026-12-14T00:00:00Z' }],
+    imdb_episodes: rows({ 1: ['Dawn', 'Noon', 'Dusk'], 2: ['Rain', 'Snow', 'Wind', 'Storm'] }),
+    anime_cards: [card(1, 'Show', 3), card(2, 'Show Season 2', 2), card(3, 'Show Season 2 Part 2', 2)],
+    anime_graph: [related(1, ['SEQUEL', '2', 'TV']), related(2, ['PREQUEL', '1', 'TV'], ['SEQUEL', '3', 'TV']), related(3, ['PREQUEL', '2', 'TV'])],
+    episode_title_state: [1, 2, 3].map((m) => ({ mal_id: m, kitsu_id: m, total: 2, next_offset: 20, done: true })),
   });
-});
 
-describe('repeated names', () => {
-  it('keeps IMDb names where a borrowed name turns up in two seasons', async () => {
-    const env = { SUPABASE_URL: 'https://db.example', SUPABASE_SERVICE_ROLE_KEY: 'k' };
-    const fake = async (url, opts) => {
-      if (url.includes('kitsu.io') || url.includes('jikan') || url.includes('anilist')) return new Response('{}', { status: 503 });
-      if (opts?.method === 'POST') return new Response('', { status: 201 });
-      const table = new URL(url).pathname.split('/').pop();
-      const tables = {
-        mal_imdb: url.includes('neq') ? [{ mal_id: 2, season: 2 }] : [{ imdb: 'tt1', season: 1 }],
-        imdb_series: [{ title: 'Show' }],
-        episode_title_state: [1, 2].map((m) => ({ mal_id: m, kitsu_id: m, total: 1, next_offset: 20, done: true })),
-        episode_titles: [{ mal_id: 1, episode: 1, title: 'To You' }, { mal_id: 2, episode: 1, title: 'To You' }],
-        imdb_episodes: [{ season: 1, episode: 1, imdb: 'a', title: 'IMDb 1.1', rating: 8, votes: 1 }, { season: 2, episode: 1, imdb: 'b', title: 'Beast Titan', rating: 9, votes: 1 }],
-      };
-      return new Response(JSON.stringify(tables[table] ?? []), { status: 200 });
-    };
-    const body = await (await episodes(new Request('https://x/api/episodes?id=1'), env, fake)).json();
-    expect(body.episodes.map((e) => e[4])).toEqual(['IMDb 1.1', 'Beast Titan']);
+  it('gives every season of the series, as MyAnimeList has them', async () => {
+    const { body, cache } = await serve(show()).ask(3);
+    expect(body).toMatchObject({ found: true, imdb: 'tt1', title: 'Show', updatedAt: '2026-12-14T00:00:00Z', extras: [] });
+    expect(body.seasons.map((s) => [s.id, s.no, s.part, s.n, s.episodes.map((e) => e[2])])).toEqual([['1', 1, null, 3, ['Dawn', 'Noon', 'Dusk']], ['2', 2, 1, 2, ['Rain', 'Snow']], ['3', 2, 2, 2, ['Wind', 'Storm']]]);
+    expect(body.seasons[2].episodes[1]).toEqual([8.3, 103, 'Storm', 'tt24']);
+    expect(body.partial || body.rough).toBeFalsy();
+    expect(cache).toBe('public, max-age=3600, s-maxage=21600');
   });
-});
 
-describe('seasons as long as MyAnimeList says', () => {
-  it('adds the episodes and seasons IMDb lacks, without a rating', async () => {
-    const { fillSeasons } = await import('../server/episodes.js');
-    const rows = [{ season: 1, episode: 1, rating: 8 }, { season: 1, episode: 3, rating: 9 }, { season: 2, episode: 1, rating: 7 }];
-    const got = fillSeasons(rows, [{ mal_id: 1, season: 1 }, { mal_id: 2, season: 2 }, { mal_id: 3, season: 2 }, { mal_id: 4, season: 3 }, { mal_id: 5, season: 0 }], new Map([[1, 3], [2, 2], [3, 1], [4, 2], [5, 9]]));
-    expect(got.map((r) => `${r.season}:${r.episode}:${r.rating ?? '-'}`)).toEqual(['1:1:8', '1:2:-', '1:3:9', '2:1:7', '2:2:-', '2:3:-', '3:1:-', '3:2:-']);
+  it('gives a page that was open before the update the answer it understands', async () => {
+    const { body } = await serve(show()).ask(3, 6);
+    expect(body.episodes.map((e) => [e[0], e[1], e[4]])).toEqual([[1, 1, 'Dawn'], [1, 2, 'Noon'], [1, 3, 'Dusk'], [2, 1, 'Rain'], [2, 2, 'Snow'], [2, 3, 'Wind'], [2, 4, 'Storm']]);
+    expect(body).toMatchObject({ found: true, season: 2, parts: [[1, 1, 0, null, 1], [2, 2, 0, 2, 2], [3, 2, 2, null, 2]] });
   });
-  it('counts aired episodes of an airing show and leaves films out', async () => {
-    const { episodeCounts } = await import('../server/episodes.js');
-    const reply = { data: { Page: { media: [{ idMal: 1, format: 'TV', episodes: 24, nextAiringEpisode: { episode: 6 } }, { idMal: 2, format: 'MOVIE', episodes: 1 }, { idMal: 3, format: 'TV', episodes: 12 }] } } };
-    const got = await episodeCounts([1, 2, 3], async () => new Response(JSON.stringify(reply), { status: 200 }));
-    expect([...got]).toEqual([[1, 5], [3, 12]]);
+
+  it('says when a show is not linked, and refuses a bad id', async () => {
+    expect((await serve({}).ask(1)).body).toEqual({ found: false });
+    expect((await serve({}).ask('abc')).status).toBe(400);
+    expect((await episodes(new Request('https://x/api/episodes?id=1'), {}, down)).status).toBe(503);
+    expect((await serve({ mal_imdb: 'down' }).ask(1)).status).toBe(502);
+  });
+
+  it('shows a special with the series it belongs to, though nobody linked it', async () => {
+    const tables = show();
+    tables.imdb_episodes.push({ parent: 'tt1', season: 1, episode: 4, imdb: 'tt14', title: 'OVA: The Hot Spring Trip', rating: 7, votes: 9 });
+    tables.anime_cards.push(card(9, 'Show: The Hot Spring Trip', 1, { format: 'OVA' }), card(10, 'Another Show', 1, { format: 'OVA' }));
+    tables.anime_graph.push(related(9, ['PARENT', '1', 'TV']), related(10, ['PARENT', '1', 'TV']));
+    tables.anime_graph[0].edges.push(['SIDE_STORY', '9', 'OVA'], ['SIDE_STORY', '10', 'OVA']);
+    const { ask } = serve(tables);
+    const { body } = await ask(9);
+    expect(body.seasons.map((s) => s.episodes.length)).toEqual([3, 2, 2]);
+    expect(body.extras).toEqual([{ id: '9', title: 'Show: The Hot Spring Trip', name: 'The Hot Spring Trip', after: 0, episodes: [[7, 9, 'OVA: The Hot Spring Trip', 'tt14']] }]);
+    expect((await ask(10)).body).toEqual({ found: false }); // IMDb does not have that one
+  });
+
+  it('finds a season the link list misses', async () => {
+    const tables = show();
+    tables.mal_imdb.pop();
+    tables.imdb_episodes = rows({ 1: ['Dawn', 'Noon', 'Dusk'], 2: ['Rain', 'Snow', 'Wind', 'Storm', 'Hail', 'Fog', 'Sun', 'Frost'] });
+    tables.anime_cards = [card(1, 'Show', 3), card(2, 'Show Season 2', 4), card(3, 'Show Season 2 Part 2', 4)];
+    const { body } = await serve(tables).ask(1);
+    expect(body.seasons.map((s) => [s.id, s.no, s.part, s.episodes.map((e) => e[2])])).toEqual([['1', 1, null, ['Dawn', 'Noon', 'Dusk']], ['2', 2, 1, ['Rain', 'Snow', 'Wind', 'Storm']], ['3', 2, 2, ['Hail', 'Fog', 'Sun', 'Frost']]]);
+  });
+
+  it('gives an episode its own name, never one of another season', async () => {
+    const tables = show();
+    const titles = (id, ...list) => list.map((title, i) => ({ mal_id: id, episode: i + 1, title }));
+    tables.imdb_episodes[1].title = 'Hiru'; // only romaji there
+    tables.imdb_episodes[2].title = 'Episode #1.3';
+    // The second season has the names of the first (this was on every season of Attack on Titan), and the third a better one.
+    tables.episode_titles = [...titles(1, 'Dawn', 'High Noon', 'At Dusk'), ...titles(2, 'Dawn', 'High Noon'), ...titles(3, 'Winds', 'Dusk Again')];
+    const { body } = await serve(tables).ask(1);
+    expect(body.seasons.map((s) => s.episodes.map((e) => e[2]))).toEqual([['Dawn', 'High Noon', 'At Dusk'], ['Rain', 'Snow'], ['Winds', 'Dusk Again']]);
+  });
+
+  it('shows the episodes that have aired of a season on air', async () => {
+    const tables = show();
+    tables.anime_cards[2] = card(3, 'Show Season 2 Part 2', 12, { airing: 'RELEASING' });
+    const anilist = (u, init) => (u.hostname === 'graphql.anilist.co' && !init.body.includes('streamingEpisodes')
+      ? Response.json({ data: { Page: { media: [{ idMal: 3, status: 'RELEASING', episodes: 12, nextAiringEpisode: { episode: 4 } }] } } }) : null);
+    const { body } = await serve(tables, anilist).ask(3);
+    expect(body.seasons[2]).toMatchObject({ n: 3, open: true });
+    expect(body.seasons[2].episodes.map((e) => e[0])).toEqual([8.2, 8.3, null]);
+    // AniList cannot be reached: as far as IMDb has them, and asked again soon.
+    const later = await serve(tables).ask(3);
+    expect(later.body.seasons[2].episodes).toHaveLength(2);
+    expect(later.body.rough).toBe(true);
+    expect(later.cache).toBe('public, max-age=300, s-maxage=300');
+  });
+
+  it('reads every page of a long series, and counts an episode listed twice once', async () => {
+    const all = Array.from({ length: 2300 }, (_, i) => ({ parent: 'tt1', season: 1, episode: i + 1, imdb: `t${i}`, title: `Tale ${i + 1}`, rating: 8, votes: 5 }));
+    const twice = { ...all[3], season: 2, episode: 1, rating: 7, votes: 1 }; // an old number of it
+    const { body } = await serve({ mal_imdb: [{ mal_id: 21, imdb: 'tt1', season: null }], imdb_series: [{ imdb: 'tt1', title: 'Long' }], imdb_episodes: [...all, twice], anime_cards: [card(21, 'Long', 2300)] }).ask(21);
+    expect(body.seasons).toHaveLength(1);
+    expect(body.seasons[0].episodes).toHaveLength(2300);
+    expect(body.extras).toEqual([]);
+  });
+
+  it('keeps asking while English names are still being read, and saves how far it is', async () => {
+    const tables = { ...show(), episode_title_state: [], episode_titles: [{ mal_id: 1, episode: 1, title: 'Saved Dawn' }] };
+    const page = (n) => ({ attributes: { number: n, titles: { en_us: `English ${n}`, en_jp: 'x' } } });
+    const kitsu = (u) => (u.hostname === 'kitsu.io' ? Response.json({ included: [{ id: '12' }], meta: { count: 1000000 }, data: Array.from({ length: 20 }, (_, i) => page(i + 2)) }) : null);
+    const { ask, saved } = serve(tables, kitsu);
+    const { body, cache } = await ask(1);
+    expect(body.partial).toBe(true);
+    expect(cache).toBe('no-store');
+    expect(body.seasons[0].episodes.map((e) => e[2])).toEqual(['Saved Dawn', 'English 2', 'English 3']);
+    expect(saved.some(([table]) => table === 'episode_title_state')).toBe(true);
+  });
+
+  it('goes by MyAnimeList where AniList does not know a show', async () => {
+    const tables = show();
+    tables.anime_cards.pop();
+    const mal = (u) => (u.hostname === 'api.myanimelist.net' ? Response.json({ id: 3, title: 'Show Season 2 Part 2', num_episodes: 2, media_type: 'tv', status: 'finished_airing', start_date: '2013-04-02' }) : null);
+    const { body } = await serve(tables, mal, { MAL_CLIENT_ID: 'x' }).ask(1);
+    expect(body.seasons.map((s) => [s.id, s.episodes.length])).toEqual([['1', 3], ['2', 2], ['3', 2]]);
+    expect(body.rough).toBeUndefined();
+  });
+
+  it('counts aired episodes of an airing show', async () => {
+    const reply = { data: { Page: { media: [{ idMal: 1, status: 'RELEASING', episodes: 24, nextAiringEpisode: { episode: 6 } }, { idMal: 3, status: 'FINISHED', episodes: 12 }] } } };
+    const got = await airedCounts([1, 2, 3], async () => Response.json(reply));
+    expect([...got]).toEqual([[1, { n: 5, airing: 'RELEASING' }], [3, { n: 12, airing: 'FINISHED' }]]);
+    expect((await airedCounts([1], async () => { throw new Error('down'); })).size).toBe(0);
   });
 });

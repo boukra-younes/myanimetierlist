@@ -1,286 +1,269 @@
-// IMDb episode ratings for one MyAnimeList show. GET /api/episodes?id=MAL_ID
-// The data is copied from IMDb's datasets once a day (scripts/imdb-sync.mjs); it is public, so no login is needed.
+// IMDb's episode ratings for the series a MyAnimeList show belongs to. GET /api/episodes?id=MAL_ID&v=8
+// IMDb's data is copied from its datasets once a day (scripts/imdb-sync.mjs); it is public, so no login is needed.
+//
+// The seasons are MyAnimeList's: every entry with its own episodes, counted from 1. Which of IMDb's episodes those are is worked
+// out in align.js, what is a season and what an extra in seasons.js, and what they are called in labels.js.
+import { cardsFor, countCards, graphFor, lookups, saveCards } from './graph.js';
 import { json } from './http.js';
+import { NUMBERED, alike } from './align.js';
+import { beyond, label, titlesOf } from './labels.js';
 import { malFacts } from './malFacts.js';
-import { locate, placeEntries, placeWhole } from './seasons.js';
+import { episodeNames } from './names.js';
+import { arrange } from './seasons.js';
 
-const JIKAN = 'https://api.jikan.moe/v4';
+const APART = new Set(['MOVIE', 'MUSIC']); // not episodes of anything
+const NOT_THEIRS = new Set(['ALTERNATIVE', 'SUMMARY', 'SPIN_OFF', 'COMPILATION', 'CONTAINS', 'SOURCE', 'ADAPTATION']); // related, but another series
+const CHAIN = new Set(['SEQUEL', 'PREQUEL']);
 
-/**
- * English episode names of one MyAnimeList entry from Jikan: Map of episode number -> title.
- * MyAnimeList lists the romaji or Japanese name separately, so a title that is only that is not English.
- * Stops at `until` (a time), keeping what it has; any failure just means fewer names.
- */
-export async function jikanTitles(malId, fetchImpl, until, maxPages = 12, health = { down: false }) {
-  const out = new Map();
-  for (let page = 1; page <= maxPages && Date.now() < until && !health.down; page++) {
-    let body;
-    try {
-      const res = await fetchImpl(`${JIKAN}/anime/${malId}/episodes?page=${page}`, { signal: AbortSignal.timeout(Math.max(500, Math.min(1500, until - Date.now()))) });
-      if (!res.ok) { health.down = true; break; }
-      body = await res.json();
-    } catch { health.down = true; break; } // once it fails, the other seasons do not wait for it too
-    for (const e of Array.isArray(body?.data) ? body.data : []) {
-      const title = typeof e?.title === 'string' ? e.title.trim().slice(0, 300) : '';
-      if (!Number.isInteger(e?.mal_id) || !title || title === e.title_romanji || title === e.title_japanese) continue;
-      out.set(e.mal_id, title);
-    }
-    if (!body?.pagination?.has_next_page) break;
-    await new Promise((r) => setTimeout(r, 380)); // Jikan allows about 3 requests a second
-  }
-  return out;
-}
-
-/**
- * English episode names from AniList's streaming listings ("Episode 3 - City of Heresy"): Map of MAL id -> Map of number -> title.
- * Not every episode is listed; the rest keep their other names.
- */
-export async function anilistTitles(malIds, fetchImpl, until) {
-  const out = new Map();
-  if (!malIds.length || Date.now() >= until) return out;
-  try {
-    const res = await fetchImpl('https://graphql.anilist.co', {
-      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:10){media(idMal_in:$ids,type:ANIME){idMal streamingEpisodes{title}}}}', variables: { ids: malIds.slice(0, 10) } }),
-      signal: AbortSignal.timeout(Math.max(500, Math.min(4000, until - Date.now()))),
-    });
-    if (!res.ok) return out;
-    for (const m of (await res.json())?.data?.Page?.media ?? []) {
-      const names = new Map();
-      for (const e of m.streamingEpisodes ?? []) {
-        const hit = /^\s*(?:Episode|Ep\.?|E)\s*(\d+)\s*[-–—:.]\s*(\S.*)$/i.exec(e?.title ?? '');
-        if (hit && !names.has(Number(hit[1]))) names.set(Number(hit[1]), hit[2].trim().slice(0, 300));
-      }
-      if (m.idMal && names.size) out.set(m.idMal, names);
-    }
-  } catch { /* fewer names, nothing more */ }
-  return out;
-}
-
-const KITSU = 'https://kitsu.io/api/edge';
-const KITSU_HEADERS = { accept: 'application/vnd.api+json' };
-const PAGE = 20; // Kitsu gives at most 20 episodes a page
-
-/**
- * One step of reading English episode names from Kitsu for a MyAnimeList entry. `state` is what was done so far:
- * { kitsu_id, total, next_offset, done }. Returns { titles: Map(number -> title), state }; never throws.
- * Several pages are read at once; only an unbroken run from the saved offset counts, so nothing is skipped.
- */
-export async function kitsuStep(malId, state, fetchImpl, until, pages = 4) {
-  const next = { kitsu_id: null, total: null, next_offset: 0, done: false, ...state };
-  const titles = new Map();
-  const timeout = () => AbortSignal.timeout(Math.max(500, Math.min(3000, until - Date.now())));
-  try {
-    if (next.kitsu_id == null) {
-      const res = await fetchImpl(`${KITSU}/mappings?filter%5BexternalSite%5D=myanimelist%2Fanime&filter%5BexternalId%5D=${malId}&include=item&fields%5Banime%5D=canonicalTitle`, { headers: KITSU_HEADERS, signal: timeout() });
-      if (!res.ok) return { titles, state: next, failed: true };
-      const id = Number((await res.json())?.included?.[0]?.id);
-      if (!Number.isInteger(id)) return { titles, state: { ...next, done: true } };
-      next.kitsu_id = id;
-    }
-    const got = await Promise.all(Array.from({ length: pages }, async (_, i) => {
-      try {
-        const res = await fetchImpl(`${KITSU}/anime/${next.kitsu_id}/episodes?page%5Blimit%5D=${PAGE}&page%5Boffset%5D=${next.next_offset + i * PAGE}&fields%5Bepisodes%5D=number,titles`, { headers: KITSU_HEADERS, signal: timeout() });
-        return res.ok ? res.json() : null;
-      } catch { return null; }
-    }));
-    for (const body of got) {
-      if (!body) return { titles, state: next, failed: titles.size === 0 && next.next_offset === (state?.next_offset ?? 0) };
-      if (Number.isInteger(body.meta?.count)) next.total = body.meta.count;
-      const rows = Array.isArray(body.data) ? body.data : [];
-      for (const e of rows) {
-        const t = e?.attributes?.titles ?? {};
-        const title = typeof t.en_us === 'string' ? t.en_us.trim().slice(0, 300) : '';
-        if (Number.isInteger(e?.attributes?.number) && title && title !== t.en_jp && title !== t.ja_jp) titles.set(e.attributes.number, title);
-      }
-      next.next_offset += PAGE;
-      if (rows.length < PAGE || (next.total != null && next.next_offset >= next.total)) { next.done = true; break; }
-    }
-  } catch { return { titles, state: next, failed: true }; }
-  return { titles, state: next };
-}
-
-/**
- * Episode counts of MyAnimeList entries from AniList (an airing show counts what has aired): Map of MAL id -> count.
- * `kinds` (a Map) is told what each is: 'MOVIE', or AniList's status.
- */
-export async function episodeCounts(malIds, fetchImpl, kinds = new Map()) {
+/** How many episodes of these shows have aired, from AniList: Map of MAL id -> { n, airing }. Never throws. */
+export async function airedCounts(malIds, fetchImpl, timeout = 4000) {
   const out = new Map();
   for (let i = 0; i < malIds.length; i += 50) {
     try {
       const res = await fetchImpl('https://graphql.anilist.co', {
         method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' },
-        body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal format status episodes nextAiringEpisode{episode}}}}', variables: { ids: malIds.slice(i, i + 50) } }),
-        signal: AbortSignal.timeout(4000),
+        body: JSON.stringify({ query: 'query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){idMal status episodes nextAiringEpisode{episode}}}}', variables: { ids: malIds.slice(i, i + 50) } }),
+        signal: AbortSignal.timeout(timeout),
       });
       if (!res.ok) continue;
       for (const m of (await res.json())?.data?.Page?.media ?? []) {
-        const n = m.nextAiringEpisode?.episode ? m.nextAiringEpisode.episode - 1 : m.episodes;
-        if (m.idMal) kinds.set(m.idMal, m.format === 'MOVIE' ? 'MOVIE' : m.nextAiringEpisode ? 'RELEASING' : m.status ?? null);
-        if (m.idMal && m.format !== 'MOVIE' && Number.isInteger(n) && n > 0) out.set(m.idMal, n);
+        if (!m.idMal) continue;
+        const next = m.nextAiringEpisode?.episode;
+        out.set(m.idMal, { n: next ? next - 1 : m.episodes ?? null, airing: next > 1 ? 'RELEASING' : m.status ?? null });
       }
-    } catch { /* fewer counts: those seasons show what IMDb has */ }
+    } catch { /* those are laid out as far as IMDb has ratings */ }
   }
   return out;
 }
 
-/** The counts to use: MyAnimeList's own for finished shows, as the two sites count some differently. Never throws. */
-async function countEntries(malIds, { env, fetchImpl, get, until }) {
-  const kinds = new Map();
-  const cards = get(`anime_cards?mal_id=in.(${malIds.join(',')})&select=mal_id,card`).catch(() => []);
-  const counts = await episodeCounts(malIds, fetchImpl, kinds);
-  const known = new Set();
-  for (const { mal_id, card } of await cards) {
-    if (!card?.whole || card.format === 'MOVIE' || !(card.episodes > 0)) continue;
-    counts.set(mal_id, card.episodes);
-    known.add(mal_id);
+/** The IMDb series a show belongs to: its own link, or that of a show it follows or belongs to. { imdb } or null. */
+async function seriesOf(id, get, ctx) {
+  const [link] = await get(`mal_imdb?mal_id=eq.${id}&select=imdb,season`);
+  if (link) return link;
+  const seen = new Set([id]);
+  let level = [id];
+  for (let round = 0; round < 3 && level.length; round++) {
+    const { records } = await graphFor(level, ctx);
+    const edges = [...records.values()].flatMap((r) => r.e).filter(([type, other]) => !NOT_THEIRS.has(type) && !seen.has(other));
+    const near = [...new Set(edges.map((e) => e[1]))].slice(0, 50);
+    if (!near.length) return null;
+    for (const other of near) seen.add(other);
+    const links = await get(`mal_imdb?mal_id=in.(${near.join(',')})&select=mal_id,imdb,season`);
+    const found = near.map((x) => links.find((l) => String(l.mal_id) === x)).filter(Boolean);
+    const best = found.find((l) => l.season !== 0) ?? found[0];
+    if (best) return best;
+    level = [...new Set(edges.filter(([type]) => CHAIN.has(type)).map((e) => e[1]))];
   }
-  const ask = env.MAL_CLIENT_ID ? malIds.filter((id) => kinds.get(id) === 'FINISHED' && !known.has(id)).slice(0, 12) : [];
-  await Promise.all(ask.map(async (id) => {
-    const { facts } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(2500, until - Date.now()))).catch(() => ({}));
-    if (facts?.episodes) counts.set(id, facts.episodes);
-  }));
-  return { counts, kinds };
+  return null;
 }
 
 /**
- * IMDb misses episodes, and whole seasons, of many anime. Every season gets as many episodes as its MyAnimeList entries have
- * (`entries`: [{ mal_id, season }], `counts`: MAL id -> episodes); the ones IMDb lacks come with no rating.
+ * Shows related to a series' entries `ids` that the link list does not have in it. { found: their ids, near: Map id -> ids it is
+ * related to, done: all of it could be read }.
  */
-export function fillSeasons(rows, entries, counts) {
-  const have = new Set(rows.map((r) => `${r.season}:${r.episode}`));
-  const total = new Map();
-  for (const e of entries) if (e.season > 0 && counts.has(e.mal_id)) total.set(e.season, (total.get(e.season) ?? 0) + counts.get(e.mal_id));
-  const out = [...rows];
-  for (const [season, n] of total) {
-    for (let ep = 1; ep <= Math.min(n, 3000); ep++) if (!have.has(`${season}:${ep}`)) out.push({ season, episode: ep, rating: null, votes: 0, title: null, imdb: null });
+async function relatives(ids, imdb, get, ctx) {
+  const found = [];
+  const near = new Map(ids.map((id) => [id, new Set()]));
+  const known = new Set(ids);
+  let level = ids, done = true;
+  for (let round = 0; round < 3 && level.length; round++) {
+    if (Date.now() > ctx.until - 1500) { done = false; break; }
+    const { records, missing } = await graphFor(level.slice(0, 50), ctx);
+    if (missing.length) done = false;
+    const fresh = new Map(); // id -> it is a sequel or prequel
+    for (const [id, { e }] of records) {
+      for (const [type, other, format] of e) {
+        if (NOT_THEIRS.has(type) || APART.has(format)) continue;
+        if (!near.has(other)) near.set(other, new Set());
+        near.get(other).add(id);
+        near.get(id)?.add(other);
+        if (!known.has(other)) fresh.set(other, fresh.get(other) || CHAIN.has(type));
+      }
+    }
+    if (!fresh.size) break;
+    const links = await get(`mal_imdb?mal_id=in.(${[...fresh.keys()].join(',')})&select=mal_id,imdb`);
+    for (const l of links) if (l.imdb !== imdb) fresh.delete(String(l.mal_id));
+    for (const id of fresh.keys()) { known.add(id); found.push(id); }
+    level = [...fresh].filter(([, chain]) => chain).map(([id]) => id);
   }
-  return out.sort((a, b) => a.season - b.season || a.episode - b.episode);
+  return { found, near, done };
+}
+
+/**
+ * What is known of these shows: Map id -> { id, title, altTitles, format, year, n, open }, with the episodes MyAnimeList counts, and
+ * only those that have aired for a show on air. Films and what is not out yet are left out. `rough`: some could not be looked up.
+ */
+async function readShows(ids, ctx) {
+  const { env, fetchImpl, until } = ctx;
+  const cards = await cardsFor(ids, ctx);
+  await countCards(cards, ctx);
+  const gone = new Set(); // MyAnimeList does not have it either
+  const out = new Map();
+  for (const [id, c] of cards) out.set(id, { id, title: c.title, altTitles: c.altTitles, format: c.format ?? null, year: c.year ?? null, n: c.episodes ?? null, airing: c.airing ?? null });
+  // AniList does not know some of them.
+  await Promise.all(ids.filter((id) => !out.has(id)).slice(0, env.MAL_CLIENT_ID ? 12 : 0).map(async (id) => {
+    const { facts, status } = await malFacts(id, env, fetchImpl, Math.max(500, Math.min(2500, until - Date.now()))).catch(() => ({}));
+    if (facts) out.set(id, { id, title: facts.title ?? null, altTitles: [], format: facts.format ?? null, year: facts.year ?? null, n: facts.episodes ?? null, airing: facts.airing ?? null });
+    else if (status === 404) gone.add(id);
+  }));
+  // Counts not compared with MyAnimeList yet have their turn on the next visit.
+  let rough = ids.some((id) => !out.has(id) && !gone.has(id)) || (!!env.MAL_CLIENT_ID && [...cards.values()].some((c) => c.airing === 'FINISHED' && !c.whole));
+  const airing = [...out.values()].filter((s) => s.airing !== 'FINISHED' && !APART.has(s.format)).map((s) => Number(s.id));
+  const aired = airing.length ? await airedCounts(airing, fetchImpl, Math.max(500, Math.min(4000, until - Date.now()))) : new Map();
+  for (const s of out.values()) {
+    const now = aired.get(Number(s.id));
+    if (now) { s.airing = now.airing; s.n = now.n; } else if (s.airing !== 'FINISHED' && !APART.has(s.format)) { if (s.airing === 'RELEASING') s.n = null; rough = true; }
+    s.open = s.airing === 'RELEASING';
+  }
+  return { shows: out, rough };
+}
+
+const cut = (t) => (t ?? '').slice(0, 300) || null;
+/**
+ * The name of an episode: the borrowed one for its number (`names`), unless IMDb says it is another episode's. IMDb's own name
+ * otherwise; "Episode #1.5" is none.
+ */
+function namer(seasons, names) {
+  const titles = seasons.map((s) => (s.rows ?? []).map((r) => (r?.title && !NUMBERED.test(r.title) ? r.title : null)));
+  const lists = [];
+  for (const s of seasons) {
+    const list = names.get(s.show?.id);
+    const repeated = (other) => { const same = [...list].filter(([n, t]) => other.get(n) === t).length; return same > 2 || (same > 0 && same === list.size); };
+    // A season with the first one's names has none of its own.
+    lists.push(list && !lists.some((l) => l && repeated(l)) ? list : null);
+  }
+  const given = new Map(); // borrowed name -> the seasons it is given in
+  lists.forEach((list, x) => { for (const t of list?.values() ?? []) { if (!given.has(t)) given.set(t, new Set()); given.get(t).add(x); } });
+  const all = new Map(); // IMDb's names in the whole series -> where
+  titles.forEach((list, x) => list.forEach((t, i) => { if (t) { const k = t.toLowerCase(); if (!all.has(k)) all.set(k, []); all.get(k).push(`${x}:${i}`); } }));
+  return (x, i) => {
+    const theirs = titles[x][i];
+    const name = lists[x]?.get(i + 1);
+    if (!name || NUMBERED.test(name)) return cut(theirs);
+    if (!theirs || alike(name, theirs) >= 0.7) return cut(name);
+    // A list of another season's names, or one that counts differently.
+    const elsewhere = all.get(name.toLowerCase());
+    return given.get(name).size > 1 || (elsewhere && !elsewhere.includes(`${x}:${i}`)) ? cut(theirs) : cut(name);
+  };
+}
+
+/** What a page open since before the seasons were MyAnimeList's understands: [season, episode, …] rows, and where each entry starts. */
+function before(answer, id) {
+  const rows = [], parts = [];
+  let season = 0, from = 0, mine = 0, last = null;
+  for (const s of answer.seasons) {
+    if (!s.episodes) continue;
+    if (!last || !(s.part > 1)) { season++; from = 0; }
+    if (last && s.part > 1) parts.at(-1)[3] = from;
+    s.episodes.forEach(([rating, votes, title, imdb], i) => rows.push([season, from + i + 1, rating, votes, title, imdb]));
+    parts.push([Number(s.id), season, from, null, season]);
+    if (s.id === id) mine = season;
+    from += s.episodes.length;
+    last = s;
+  }
+  return { found: true, imdb: answer.imdb, season: mine, title: answer.title, updatedAt: answer.updatedAt, episodes: rows, parts, ...(answer.partial && { partial: true }) };
 }
 
 export async function episodes(request, env, fetchImpl = fetch) {
-  const id = new URL(request.url).searchParams.get('id') ?? '';
+  const params = new URL(request.url).searchParams;
+  const id = params.get('id') ?? '';
   if (!/^\d{1,8}$/.test(id)) return json({ error: 'bad id' }, 400);
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return json({ error: 'ratings are not configured on this server' }, 503);
   const base = `${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1`;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers = { apikey: env.SUPABASE_SERVICE_ROLE_KEY, authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` };
   const get = async (path) => {
-    const res = await fetchImpl(`${base}/${path}`, { headers: { apikey: key, authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(8000) });
+    const res = await fetchImpl(`${base}/${path}`, { headers, signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(String(res.status));
     return res.json();
   };
-  const cache = { 'cache-control': 'public, max-age=3600, s-maxage=21600' };
+  const save = async (table, body, conflict) => {
+    try { await fetchImpl(`${base}/${table}?on_conflict=${conflict}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) }); } catch { /* it is read again next time */ }
+  };
+  const keep = (seconds) => ({ 'cache-control': `public, max-age=${Math.min(seconds, 3600)}, s-maxage=${seconds}` });
+  const ctx = lookups(request, env, fetchImpl, Date.now() + 7500);
   try {
-    const [link] = await get(`mal_imdb?mal_id=eq.${id}&select=imdb,season`);
-    if (!link) return json({ found: false }, 200, cache);
-    const [series] = await get(`imdb_series?imdb=eq.${link.imdb}&select=title,updated_at`);
+    const link = await seriesOf(id, get, ctx);
+    if (!link) return json({ found: false }, 200, keep(21600));
+    const { imdb } = link;
     // The database answers at most 1000 rows at a time, and long series have more (One Piece has over 1100).
-    const rows = [];
-    for (let at = 0; at < 10000; at += 1000) {
-      const part = await get(`imdb_episodes?parent=eq.${link.imdb}&select=season,episode,imdb,title,rating,votes&order=season.asc,episode.asc&limit=1000&offset=${at}`);
-      rows.push(...part);
-      if (part.length < 1000) break;
-    }
-    // English names from Jikan for this entry (and the other seasons IMDb lumps into the same series), within a time limit.
-    const until = Date.now() + 6500;
-    const entries = [{ mal_id: Number(id), season: link.season }];
-    try {
-      const others = await get(`mal_imdb?imdb=eq.${link.imdb}&mal_id=neq.${id}&or=(season.gt.0,season.is.null)&select=mal_id,season&order=season.asc&limit=40`);
-      entries.push(...others);
-    } catch { /* the asked show alone is enough */ }
-    const seasoned = entries.filter((e) => e.season !== 0).sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || a.mal_id - b.mal_id);
-    const raw = new Map(seasoned.map((e) => [e.mal_id, new Map()])); // MAL id -> episode number -> English title
-    const put = (entry, n, title) => raw.get(entry.mal_id).set(n, title);
-
-    // Kitsu's English names are kept in the database as they are read, so a long series fills in over a few visits.
-    const ids = seasoned.map((e) => e.mal_id);
-    const inList = `in.(${ids.join(',')})`;
-    const counting = countEntries(ids, { env, fetchImpl, get, until });
-    const states = new Map();
-    try {
-      for (const row of await get(`episode_title_state?mal_id=${inList}&select=mal_id,kitsu_id,total,next_offset,done`)) states.set(row.mal_id, row);
-      for (let at = 0; at < 10000; at += 1000) {
-        const part = await get(`episode_titles?mal_id=${inList}&select=mal_id,episode,title&order=mal_id.asc,episode.asc&limit=1000&offset=${at}`);
-        for (const r of part) { const entry = seasoned.find((e) => e.mal_id === r.mal_id); if (entry) put(entry, r.episode, r.title); }
-        if (part.length < 1000) break;
-      }
-    } catch { /* not stored yet: the steps below start from nothing */ }
-    const save = async (table, body, conflict) => {
-      try { await fetchImpl(`${base}/${table}?on_conflict=${conflict}`, { method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(body), signal: AbortSignal.timeout(4000) }); } catch { /* it will be read again next time */ }
+    const readRows = async () => {
+      const page = (at) => get(`imdb_episodes?parent=eq.${imdb}&select=season,episode,imdb,title,rating,votes&order=season.asc,episode.asc&limit=1000&offset=${at}`);
+      const out = await page(0);
+      if (out.length === 1000) for (const more of await Promise.all([1000, 2000, 3000, 4000].map(page))) out.push(...more);
+      // The same episode under an old number and a new one: the one with more votes is the current one.
+      const best = new Map();
+      for (const r of out) if (!best.has(r.imdb) || (r.votes ?? 0) >= (best.get(r.imdb).votes ?? 0)) best.set(r.imdb, r);
+      return out.filter((r) => !r.imdb || best.get(r.imdb) === r);
     };
-    const kitsuUntil = Math.min(until, Date.now() + 4500);
-    let partial = false;
-    let kitsuDown = false;
-    for (const entry of seasoned) {
-      let state = states.get(entry.mal_id) ?? {};
-      for (let step_ = 0; step_ < 8 && !state.done && !kitsuDown && Date.now() < kitsuUntil; step_++) {
-        const step = await kitsuStep(entry.mal_id, state, fetchImpl, kitsuUntil);
-        if (step.failed) { kitsuDown = true; break; }
-        for (const [n, title] of step.titles) put(entry, n, title);
-        state = step.state;
-        states.set(entry.mal_id, state);
-        await Promise.all([
-          step.titles.size ? save('episode_titles', [...step.titles].map(([episode, title]) => ({ mal_id: entry.mal_id, episode, title })), 'mal_id,episode') : null,
-          save('episode_title_state', [{ mal_id: entry.mal_id, kitsu_id: state.kitsu_id, total: state.total, next_offset: state.next_offset, done: !!state.done, updated_at: new Date().toISOString() }], 'mal_id'),
-        ]);
-      }
-      if (!state.done && !kitsuDown) partial = true;
-    }
+    const [[series], rows, links] = await Promise.all([
+      get(`imdb_series?imdb=eq.${imdb}&select=title,updated_at`), readRows(), get(`mal_imdb?imdb=eq.${imdb}&select=mal_id,season&order=mal_id.asc&limit=200`),
+    ]);
+    const hints = new Map(links.map((l) => [String(l.mal_id), l.season]));
+    if (!hints.has(id)) hints.set(id, 0); // not on the link list: it gets what is its own, if anything
+    const linked = [...hints.keys()];
+    const main = linked.filter((x) => hints.get(x) !== 0);
 
-    // AniList's streaming listings only fill gaps: for sequels they often repeat the first season's episodes.
-    const listed = await anilistTitles(ids, fetchImpl, until);
-    const firstNames = new Set();
-    for (const entry of seasoned) {
-      const names = listed.get(entry.mal_id);
-      if (!names) continue;
-      const first = names.get(Math.min(...names.keys()));
-      if (firstNames.has(first)) continue; // the same list as an earlier season
-      firstNames.add(first);
-      for (const [n, title] of names) if (!raw.get(entry.mal_id).has(n)) put(entry, n, title);
+    const naming = episodeNames(main.map(Number), { get, save, fetchImpl, until: Date.now() + 6500 });
+    let { shows, rough } = await readShows(linked, ctx);
+    let near = new Map(), names = new Map(), totals = new Map();
+    /** Everything known so far, laid out. */
+    const lay = () => arrange([...new Set([...main, ...shows.keys()])].map((x) => {
+      const part = main.includes(x);
+      const s = shows.get(x) ?? { id: x, title: null, altTitles: [], format: null, year: null, n: null, open: false };
+      if (APART.has(s.format) || s.airing === 'NOT_YET_RELEASED' || s.airing === 'CANCELLED') return null;
+      const n = s.n ?? (s.open ? null : totals.get(Number(x)) ?? null);
+      return { ...s, id: Number(x), n, hint: hints.get(x) ?? null, part, near: new Set([...(near.get(x) ?? [])].map(Number)), names: names.get(Number(x)) };
+    }).filter(Boolean), rows, series?.title);
+
+    // Episodes that belong to nothing: a season or special the link list misses, found among the shows related to these.
+    const first = lay();
+    if (first.extras.some((e) => !e.show) || first.seasons.some((s) => !s.show) || !main.includes(id)) {
+      try {
+        const kin = await relatives(main, imdb, get, ctx);
+        const more = await readShows(kin.found.filter((x) => !shows.has(x)), ctx);
+        shows = new Map([...shows, ...more.shows]);
+        near = kin.near;
+        rough ||= more.rough || !kin.done;
+      } catch { rough = true; } // the seasons themselves are known
     }
-    // Jikan is only asked when Kitsu could not be reached.
-    if (kitsuDown) {
-      const health = { down: false };
-      const jikanUntil = Math.min(until, Date.now() + 3000);
-      for (const entry of seasoned) {
-        if (health.down || Date.now() >= jikanUntil) break;
-        for (const [n, title] of await jikanTitles(entry.mal_id, fetchImpl, jikanUntil, 12, health)) if (!raw.get(entry.mal_id).has(n)) put(entry, n, title);
-      }
+    let partial;
+    ({ names, totals, partial } = await naming);
+    const made = lay();
+    const mine = (s) => String(s.show?.id) === id;
+    if (!made.seasons.some((s) => s.rows) || !(links.some((l) => String(l.mal_id) === id) || made.seasons.some((s) => s.rows && mine(s)) || made.extras.some(mine))) {
+      return json({ found: false }, 200, keep(rough ? 300 : 21600));
     }
-    // Parts of one IMDb season (Season 3 Part 2) number their episodes from 1 again: they follow the earlier parts.
-    const { counts, kinds } = await counting;
-    const lengths = new Map(ids.map((m) => {
-      const names = raw.get(m);
-      return [m, kinds.get(m) === 'MOVIE' ? 0 : counts.get(m) ?? states.get(m)?.total ?? (names.size ? Math.max(...names.keys()) : 0)];
-    }));
-    const numbered = placeEntries(seasoned, lengths, rows, new Set(ids.filter((m) => kinds.get(m) === 'RELEASING')));
-    const placed = [...placeWhole(seasoned.filter((e) => e.season === null).map((e) => e.mal_id), lengths, rows, numbered), ...numbered];
-    const named = new Map(); // "season:episode" -> English title
-    for (const e of placed) {
-      // Over several seasons the numbers only tell which episode it is when IMDb has them all.
-      if (e.through > e.season && rows.filter((r) => r.episode > 0 && r.season >= e.season && r.season <= e.through).length !== lengths.get(e.mal_id)) continue;
-      for (const [n, title] of raw.get(e.mal_id)) { const at = locate(e.season === null ? { ...e, season: 1, through: 1 } : e, n, rows); if (at) named.set(at.join(':'), title); }
+    // The names of the seasons found this way, where there is time for it.
+    const found = made.seasons.filter((s) => s.show && s.rows && !names.has(s.show.id)).map((s) => s.show.id);
+    if (found.length) {
+      const theirs = await episodeNames(found, { get, save, fetchImpl, until: ctx.until });
+      for (const [x, list] of theirs.names) names.set(x, list);
+      partial ||= theirs.partial;
     }
-    // A borrowed name that turns up in more than one season is a repeat (a list of the first season given for a later one):
-    // those episodes keep IMDb's own name.
-    const seasonsOf = new Map();
-    for (const [k, title] of named) { const season = k.split(':')[0]; if (!seasonsOf.has(title)) seasonsOf.set(title, new Set()); seasonsOf.get(title).add(season); }
-    const nameOf = (r) => { const t = named.get(`${r.season}:${r.episode}`); return t && seasonsOf.get(t).size === 1 ? t : r.title; };
-    // Every season as long as MyAnimeList says it is, and the seasons IMDb does not have.
-    // An entry over several seasons says nothing about the length of each.
-    const single = rows.every((r) => r.season <= 1);
-    const full = fillSeasons(rows, placed.filter((e) => e.through === e.season).map((e) => (e.season === null && single ? { ...e, season: 1 } : e)), counts);
-    const mine = placed.find((e) => e.mal_id === Number(id));
-    return json({
-      found: true, imdb: link.imdb, season: mine ? mine.season : link.season, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
-      // [season, episode, rating or null, votes, title, imdb id]: compact, as long series have over a thousand.
-      episodes: full.filter((r) => r.season > 0 && r.episode > 0).map((r) => [r.season, r.episode, r.rating, r.votes ?? 0, nameOf(r), r.imdb]),
-      // Where each MyAnimeList entry sits: [id, season, episodes before it, its last episode or null for the
-      // rest of the season, the last season it runs on into].
-      parts: placed.map((e) => [e.mal_id, e.season, e.from, e.to, e.through]),
-      // More English names are still being read: ask again soon.
+    await saveCards(ctx);
+
+    const nameOf = namer(made.seasons, names);
+    const bases = made.seasons.flatMap((s) => (s.show ? titlesOf(s.show) : []));
+    const last = (list) => { const r = list.findLast(Boolean); return r.season * 10000 + r.episode; };
+    const answer = {
+      found: true, imdb, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
+      // Every season in order: its MyAnimeList id and title (null: only IMDb has it), its number (null: it only has a name), which part
+      // of the season it is, and [rating or null, votes, name, IMDb id] for every episode (null: not in this IMDb series).
+      seasons: label(made.seasons, series?.title).map(({ show: s, rows: list, no, part, name, also }, x) => ({
+        id: s ? String(s.id) : null, title: s?.title ?? null, n: s?.n ?? list?.length ?? null, no, part, name, also, ...(s?.open && { open: true }),
+        episodes: list && list.map((r, i) => [r?.rating ?? null, r?.votes ?? 0, nameOf(x, i), r?.imdb ?? null]),
+      })),
+      // OVAs, specials and recaps, each after the season it is listed with.
+      extras: made.extras.map((e) => ({
+        id: e.show ? String(e.show.id) : null, title: e.show?.title ?? null, name: e.show?.title ? beyond(e.show.title, bases) || e.show.title : null,
+        after: made.seasons.findLastIndex((s) => s.rows?.some(Boolean) && last(s.rows) < e.rows[0].season * 10000 + (e.rows[0].episode || 0)),
+        episodes: e.rows.map((r) => [r.rating ?? null, r.votes ?? 0, r.title && !NUMBERED.test(r.title) ? cut(r.title) : null, r.imdb]),
+      })),
+      // More names are still being read: ask again soon.
       ...(partial && { partial: true }),
-    }, 200, partial ? {} : cache);
+      ...(rough && { rough: true }),
+    };
+    return json(Number(params.get('v')) >= 8 ? answer : before(answer, id), 200, partial ? {} : keep(rough ? 300 : 21600));
   } catch {
     return json({ error: 'could not load the ratings' }, 502);
   }

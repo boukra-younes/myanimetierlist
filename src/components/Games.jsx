@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MINI, RIGHT, VERSUS, WRONG } from '../lib/ui.js';
 import { getDetails, getEpisodeRatings, getMalFacts } from '../lib/anilist.js';
-import { bySeason, seenTest } from '../lib/episodes.js';
+import { readSeries, seenTest, whichEpisode } from '../lib/episodes.js';
 import { advanceStreak, agreement, choicesFor, compare, currentStreak, dailyPick, maskSynopsis, shuffle, tierRank, watched } from '../lib/games.js';
 import { pref } from '../lib/storage.js';
 import { Cover } from './AnimeCard.jsx';
@@ -373,9 +373,9 @@ export function EpisodeDuel({ list }) {
     const data = await getEpisodeRatings(item.id).catch(() => null);
     let eps = [];
     if (data?.found) {
-      const seasons = bySeason(data.episodes);
-      const seen = seenTest(seasons, item, data.season, data.parts);
-      eps = seasons.flatMap((s) => s.episodes).filter((e) => e.rating && seen(e.season, e.n));
+      const series = readSeries(data);
+      const seen = seenTest(series, item);
+      eps = series.seasons.flatMap((s) => s.episodes ?? []).filter((e) => e.rating && seen(e)).map((e) => ({ ...e, label: whichEpisode(series, e), short: whichEpisode(series, e, true) }));
     }
     shelf.current.set(item.id, eps);
     return eps;
@@ -416,7 +416,6 @@ export function EpisodeDuel({ list }) {
     keepBest('ep-best', tally.right);
     return <div className={`panel ${RESULT}`}><h3>{tally.right} of {ROUNDS}</h3><button className="primary" onClick={start}>Play again</button></div>;
   }
-  const label = (e) => `Season ${e.season}, episode ${e.n}`;
   return (
     <>
       <Score items={[['round', `${Math.min(tally.played + (round.picked === undefined ? 1 : 0), ROUNDS)}/${ROUNDS}`], ['right', tally.right]]} />
@@ -424,10 +423,10 @@ export function EpisodeDuel({ list }) {
         <div className="flex items-center gap-2.5 text-[1.1rem]"><span className={MINI}><Cover item={round.item} /></span><strong>{round.item.title}</strong></div>
         <div className="grid grid-cols-2 max-[560px]:grid-cols-1 gap-3">
           {round.pair.map((e, i) => (
-            <button key={`${e.season}:${e.n}`} disabled={round.picked !== undefined} onClick={() => pick(i)} aria-label={`Pick ${label(e)}`}
+            <button key={`${e.x}:${e.n}`} disabled={round.picked !== undefined} onClick={() => pick(i)} aria-label={`Pick ${e.label}`}
               className={`grid gap-2 justify-items-start content-start text-left p-4 min-h-[140px] max-[560px]:min-h-0 rounded-card bg-surface disabled:opacity-100 [&_strong]:[overflow-wrap:anywhere] ${round.picked === undefined ? '' : mark(e.rating >= round.pair[1 - i].rating ? 'good' : 'bad')}`}>
-              <span className="text-muted text-[.85rem] tabular-nums">S{e.season} · E{e.n}</span>
-              <strong>{e.title && !/^Episode #?\d/.test(e.title) ? e.title : label(e)}</strong>
+              <span className="text-muted text-[.85rem] tabular-nums">{e.short}</span>
+              <strong>{e.title ?? e.label}</strong>
               <span className={VALUE}>{round.picked === undefined ? 'Rating hidden' : <><Icon name="star" /> {e.rating.toFixed(1)} on IMDb</>}</span>
             </button>
           ))}
