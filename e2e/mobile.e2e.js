@@ -6,7 +6,7 @@ test('phone: five tabs, the rest behind More, and the title follows the section'
   await page.goto('/');
   const bar = page.getByRole('navigation');
   await expect(bar.getByRole('button', { name: 'More' })).toBeVisible(); // drawn, before reading the tabs
-  const tabs = await bar.getByRole('button').evaluateAll((bs) => bs.filter((b) => b.offsetParent && !b.classList.contains('avatar')).map((b) => b.textContent.trim()));
+  const tabs = await bar.locator('a, button').evaluateAll((bs) => bs.filter((b) => b.offsetParent && !b.classList.contains('avatar')).map((b) => b.textContent.trim()));
   expect(tabs).toEqual(['Editor', 'Library', 'For you', 'Discover', 'More']);
   await expect(page.locator('.top-title')).toHaveText('Tier list');
   await bar.getByRole('button', { name: 'More' }).click();
@@ -39,7 +39,7 @@ test('desktop keeps the side bar with every section and no More tab', async ({ p
   await seed(page, workspace(10));
   await page.goto('/');
   const bar = page.getByRole('navigation');
-  for (const name of ['Editor', 'Library', 'Statistics', 'For you', 'Discover', 'Seasonal', 'Play']) await expect(bar.getByRole('button', { name })).toBeVisible();
+  for (const name of ['Editor', 'Library', 'Statistics', 'For you', 'Discover', 'Seasonal', 'Play']) await expect(bar.getByRole('link', { name })).toBeVisible();
   await expect(bar.getByRole('button', { name: 'More' })).toBeHidden();
 });
 

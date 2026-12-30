@@ -1111,7 +1111,7 @@ test('preferences follow the account: a device setting goes up, and the account\
   await wire(other);
   await other.addInitScript(() => { localStorage.setItem('atl:guest', '1'); if (!localStorage.getItem('atl:lib-view')) localStorage.setItem('atl:lib-view', 'rows'); });
   await other.goto('/');
-  await other.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Library' }).click();
+  await other.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: 'Library' }).click();
   await expect(other.getByRole('button', { name: 'Posters' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
   await expect.poll(() => other.evaluate(() => localStorage.getItem('atl:lib-view'))).toBe('grid');
 });

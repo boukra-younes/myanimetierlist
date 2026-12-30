@@ -146,7 +146,7 @@ button.legend:disabled { opacity: 1; }
   nav .keys-button { display: none; }
   .poster.small { width: 68px; height: 97px; }
 }
-@media (max-width: 860px) and (pointer: coarse) { nav button { min-width: 0; } }
+@media (max-width: 860px) and (pointer: coarse) { nav button, nav a { min-width: 0; } }
 progress { width: 100%; accent-color: var(--accent); }
 .center { justify-content: center; text-align: center; }
 input[type='number'] { width: 90px; }
@@ -207,8 +207,8 @@ label.check { display: inline-flex; align-items: center; gap: 6px; }
 .face { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; background: var(--accent); color: var(--bg); font-weight: 800; }
 .face img { width: 100%; height: 100%; object-fit: cover; }
 /* Seven labels share the bar: no side padding or gaps, so the longest words fit even at 320px. */
-@media (max-width: 860px) { nav { gap: 0; padding-inline: 3px; } nav button { padding-inline: 0; letter-spacing: -.02em; overflow: visible; text-overflow: clip; } nav button .ic svg { width: 18px; height: 18px; } }
-@media (max-width: 400px) { nav button { font-size: .52rem; } }
+@media (max-width: 860px) { nav { gap: 0; padding-inline: 3px; } nav button, nav a { padding-inline: 0; letter-spacing: -.02em; overflow: visible; text-overflow: clip; } nav button .ic svg, nav a .ic svg { width: 18px; height: 18px; } }
+@media (max-width: 400px) { nav button, nav a { font-size: .52rem; } }
 
 /* The tier shows inside the card: a soft wash behind the details and a medallion on the cover. No coloured edges. */
 .shows a.button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--pill); font-weight: 700; text-decoration: none; color: inherit; }

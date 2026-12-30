@@ -15,7 +15,7 @@ export default function Login({ auth, onGuest }) {
   const [problem, setProblem] = useState(() => {
     const params = new URLSearchParams(location.search);
     if (!['failed', 'link-failed'].includes(params.get('login'))) return '';
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(history.state, '', location.pathname);
     return params.get('why')?.slice(0, 200) || 'MyAnimeList login failed. Please try again.';
   });
   const [aniOk, setAniOk] = useState(true);

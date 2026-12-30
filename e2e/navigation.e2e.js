@@ -11,10 +11,10 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
       await page.goto('/');
       await expect(page).toHaveTitle('Anime Tier List');
       await nav(page, 'Library');
-      await expect(page).toHaveURL(/#library$/);
+      await expect(page).toHaveURL(/\/library$/);
       await expect(page).toHaveTitle('Library · Anime Tier List');
       await nav(page, 'Statistics');
-      await expect(page).toHaveURL(/#stats$/);
+      await expect(page).toHaveURL(/\/stats$/);
       await page.goBack();
       await view(page, 'library');
       await page.goBack();
@@ -24,7 +24,7 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
       await view(page, 'library');
       await page.reload();
       await view(page, 'library');
-      await page.goto('/#seasonal');
+      await page.goto('/seasonal');
       await view(page, 'seasonal');
     });
 
@@ -65,7 +65,7 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
 
     test('going back returns to the same place on the page; a new page starts at its top', async ({ page }) => {
       await seed(page, workspace(600));
-      await page.goto('/#library');
+      await page.goto('/library');
       await expect(page.getByRole('button', { name: 'Details of Show 1', exact: true })).toBeVisible();
       await page.evaluate(() => scrollTo(0, 2500));
       // The place is what is at the top of the screen: the list measures its rows, so the number itself may shift a little.
@@ -95,7 +95,7 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
 
 test('filters chosen in Statistics come back with the back button', async ({ page }) => {
   await seed(page, workspace(40));
-  await page.goto('/#stats');
+  await page.goto('/stats');
   await page.getByTitle('Show S in the Library').first().click();
   await view(page, 'library');
   const count = page.getByText(/ match/).first();
@@ -107,4 +107,28 @@ test('filters chosen in Statistics come back with the back button', async ({ pag
   await expect(count).toHaveText(text);
   await nav(page, 'Library'); // the tab itself shows everything
   await expect(count).not.toHaveText(text);
+});
+
+test('addresses from before still work, and one that names nothing shows the tier list', async ({ page }) => {
+  await seed(page, workspace(6));
+  await page.goto('/#library');
+  await view(page, 'library');
+  await expect(page).toHaveURL(/\/library$/);
+  await page.goto('/#stats');
+  await view(page, 'stats');
+  await expect(page).toHaveURL(/\/stats$/);
+  await page.goto('/nothing/here');
+  await view(page, 'editor');
+  await expect(page).toHaveURL(/4173\/$/);
+});
+
+test('the sections are links, so they open in a new tab too', async ({ page, context }) => {
+  await seed(page, workspace(6));
+  await page.goto('/');
+  const library = page.getByRole('navigation').getByRole('link', { name: 'Library' });
+  await expect(library).toHaveAttribute('href', '/library');
+  const opened = context.waitForEvent('page');
+  await library.click({ modifiers: ['ControlOrMeta'] });
+  await expect(await opened).toHaveURL(/\/library$/);
+  await view(page, 'editor'); // this tab stays where it was
 });

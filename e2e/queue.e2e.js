@@ -18,7 +18,7 @@ async function facts(page) {
   await page.route('**/api/anime?graph=**', (r) => r.fulfill({ json: { g: Object.fromEntries(new URL(r.request().url()).searchParams.get('graph').split(',').map((id) => [id, { f: 'TV', e: id === '903' ? [['PREQUEL', '901', 'TV']] : id === '901' ? [['SEQUEL', '903', 'TV']] : [] }])) } }));
 }
 const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('atl:queue') ?? '[]'));
-const library = async (page) => { await page.goto('/#library'); return page.getByRole('region', { name: 'Up next' }); };
+const library = async (page) => { await page.goto('/library'); return page.getByRole('region', { name: 'Up next' }); };
 
 test('up next: tap covers in the picker, reorder, start one, and it is kept', async ({ page }) => {
   await seed(page, saved(4));
@@ -50,7 +50,7 @@ test('up next: tap covers in the picker, reorder, start one, and it is kept', as
   await more('Queued 1', 'Take off Up next');
   await expect.poll(names).toEqual(['Queued 3']);
   await panel.getByRole('button', { name: 'Start watching Queued 3' }).click();
-  await page.getByRole('navigation').getByRole('button', { name: 'Editor' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Editor' }).click();
   await expect(page.getByRole('article', { name: 'Queued 3' })).toBeVisible(); // now in Currently watching
   await expect(page.getByRole('region', { name: 'Up next' })).toHaveCount(0); // not shown in the Editor
   expect(await stored(page)).toEqual(['903']); // the stale id is dropped on the next change only
@@ -140,7 +140,7 @@ test('up next: drag a row to another place, or onto the big card to watch it fir
 test('up next: a show leaving Plan to Watch leaves the queue, and details can queue it', async ({ page }) => {
   await seed(page, saved(2));
   await page.goto('/');
-  await page.getByRole('navigation').getByRole('button', { name: 'Library' }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Details of Queued 2' }).first().click();
   const dialog = page.getByRole('dialog', { name: /Queued 2/ });
   await dialog.getByRole('button', { name: 'Add to Up next' }).click();

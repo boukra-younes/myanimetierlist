@@ -62,7 +62,7 @@ export const test = base.extend({
 // On a phone the last sections sit behind the More tab.
 export const nav = async (page, name) => {
   const bar = page.getByRole('navigation');
-  const tab = bar.getByRole('button', { name: new RegExp(`${name}$`) });
+  const tab = bar.getByRole('link', { name: new RegExp(`${name}$`) });
   const more = bar.getByRole('button', { name: 'More' });
   // Wait for whichever is on screen: right after loading, neither may be drawn yet.
   await tab.or(more).filter({ visible: true }).first().waitFor();

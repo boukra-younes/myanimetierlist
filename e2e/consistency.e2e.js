@@ -28,7 +28,7 @@ test('keyboard help opens from every page', async ({ page }) => {
 
 test('a random pick can be jumped to from a page without the board', async ({ page }) => {
   await seed(page, workspace(6, { pooled: 2 }));
-  await page.goto('/#stats');
+  await page.goto('/stats');
   await page.getByRole('button', { name: 'Account' }).first().click();
   await page.getByRole('menuitem', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });

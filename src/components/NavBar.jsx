@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { PATHS } from '../lib/route.js';
 import Icon from './Icon.jsx';
 import AvatarMenu from './Avatar.jsx';
 import logoDark from '../logos/MyAnimeTierList-Midnight-Neon.svg';
@@ -19,7 +21,7 @@ const NAV = [
   'max-tab:fixed max-tab:inset-x-0 max-tab:bottom-0 max-tab:border-t max-tab:bg-surface max-tab:px-[max(4px,env(safe-area-inset-left))] max-tab:pt-1.5 max-tab:pb-[calc(6px+env(safe-area-inset-bottom))]',
 ].join(' ');
 const TAB = [
-  'group relative z-1 flex items-center whitespace-nowrap border-0 bg-transparent font-semibold text-muted transition-colors duration-150 current:text-accent',
+  'group relative z-1 flex items-center whitespace-nowrap border-0 bg-transparent font-semibold text-muted no-underline transition-colors duration-150 current:text-accent active:scale-[.97]',
   'tab:min-h-[38px] tab:gap-[7px] tab:rounded-full tab:px-[13px] tab:py-1.5 tab:text-[.92rem] tab:hover:text-fg tab:hover:not-aria-[current=page]:bg-raised tab:hover:current:text-accent tab:max-wide:[&>.ic]:hidden',
   'max-tab:min-h-[50px] max-tab:min-w-0 max-tab:flex-1 max-tab:basis-0 max-tab:flex-col max-tab:justify-center max-tab:gap-[3px] max-tab:rounded-[14px] max-tab:p-0 max-tab:text-[.7rem]',
   'max-tab:[&>.ic]:grid max-tab:[&>.ic]:h-[30px] max-tab:[&>.ic]:w-14 max-tab:[&>.ic]:place-items-center max-tab:[&_svg]:size-[22px]',
@@ -46,11 +48,20 @@ export default function NavBar({ view, onView, onMore, onEarly, news, account })
     return () => { watcher.disconnect(); cancelAnimationFrame(frame); };
   }, [view]);
 
-  const tab = (key, label, { on, where = '', ...rest }) => (
-    <button key={key} className={`${TAB}${where}`} aria-current={on ? 'page' : undefined} onPointerEnter={() => onEarly(key)} onFocus={() => onEarly(key)} {...rest}>
-      <Icon name={key} />{label}{key === 'discover' && news && <i className={NEW_DOT} aria-hidden="true" />}
-    </button>
-  );
+  // Sections are links, so they can be opened in a new tab; "More" is a button that opens a menu.
+  const tab = (key, label, { on, where = '', to, ...rest }) => {
+    const As = to ? Link : 'button';
+    return (
+      <As key={key} to={to} className={`${TAB}${where}`} aria-current={on ? 'page' : undefined} onPointerEnter={() => onEarly(key)} onFocus={() => onEarly(key)} {...rest}>
+        <Icon name={key} />{label}{key === 'discover' && news && <i className={NEW_DOT} aria-hidden="true" />}
+      </As>
+    );
+  };
+  const open = (key) => (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // a new tab or window: the browser's job
+    e.preventDefault();
+    onView(key);
+  };
   return (
     <nav aria-label="Sections" className={NAV}>
       <span className="flex items-center pl-2.5 max-tab:hidden">
@@ -62,7 +73,7 @@ export default function NavBar({ view, onView, onMore, onEarly, news, account })
       </span>
       <div ref={row} className="relative flex tab:gap-0.5">
         {spot && <span className={`${PILL}${moving ? ' transition-[translate,width] duration-250 ease-(--ease) motion-reduce:transition-none' : ''}`} style={spot} aria-hidden="true" />}
-        {SECTIONS.map(([key, label, extra]) => tab(key, label, { on: view === key, where: extra ? ' max-tab:hidden' : '', onClick: () => onView(key) }))}
+        {SECTIONS.map(([key, label, extra]) => tab(key, label, { on: view === key, where: extra ? ' max-tab:hidden' : '', to: PATHS[key], onClick: open(key) }))}
         {tab('more', 'More', { on: EXTRA.includes(view), where: ' tab:hidden', 'aria-haspopup': 'dialog', onClick: onMore })}
       </div>
       <AvatarMenu className={`inline-flex justify-self-end rounded-full max-tab:hidden ${view === 'profile' ? 'outline-2 outline-offset-2 outline-accent' : ''}`} {...account} />

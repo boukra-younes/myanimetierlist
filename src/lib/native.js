@@ -64,8 +64,9 @@ export function goBack(win, leave) {
   if (overlay) return overlay.classList.remove('overlay');
   const main = doc.querySelector('main[data-view]');
   if (main && main.dataset.view !== 'editor') {
-    const editor = [...doc.querySelectorAll('nav button')].find((b) => b.textContent.trim() === 'Editor');
-    if (editor) return editor.click();
+    if (win.history.state?.idx > 0) return win.history.back(); // the page before this one
+    const editor = [...doc.querySelectorAll('nav a')].find((a) => a.textContent.trim() === 'Editor');
+    if (editor) return editor.click(); // opened here directly: the tier list
   }
   return leave();
 }

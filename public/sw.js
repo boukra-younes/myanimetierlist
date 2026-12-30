@@ -27,7 +27,8 @@ self.addEventListener('fetch', (event) => {
   // Pages: always the newest from the network; the last copy only when offline.
   if (request.mode === 'navigate') {
     event.respondWith(Promise.resolve(event.preloadResponse).then((early) => early ?? fetch(request)).then((response) => {
-      if (response.ok && !response.redirected && url.pathname === '/') {
+      // Every page of the app is the same file, so whichever was asked for is the copy to keep.
+      if (response.ok && !response.redirected && response.headers.get('content-type')?.startsWith('text/html')) {
         const copy = response.clone();
         caches.open(CACHE).then((c) => c.put('/', copy));
       }

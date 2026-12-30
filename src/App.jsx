@@ -139,7 +139,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => () => pref.unfollow(following), [following]);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   // `preset`: Library filters chosen in Statistics or on the Profile.
-  const [{ view, data: preset, key: step }, setView] = useRoute(VIEWS);
+  const [{ view, data: preset, key: step }, setView] = useRoute();
   useEffect(() => { document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view]);
   const phone = usePhone();
   const [numbers, setNumbers] = useState(false); // the numbers of the tier list, under its toolbar
@@ -228,7 +228,7 @@ function Editor({ auth, onLogout, onSignIn }) {
     const linked = params.get('linked');
     const failed = params.get('login') === 'link-failed' || params.get('login') === 'failed';
     if (!linked && !failed) return;
-    window.history.replaceState(null, '', location.pathname); // `history` is the undo history in this component
+    window.history.replaceState(window.history.state, '', location.pathname); // `history` is the undo history in this component
     if (linked) notify(`${linked === 'ani' ? 'AniList' : 'MyAnimeList'} is linked. Your two lists are now kept the same.`);
     else notify(params.get('why')?.slice(0, 200) || 'Linking did not finish. Please try again.', true);
   }, [notify]);

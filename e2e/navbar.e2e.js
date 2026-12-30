@@ -20,7 +20,7 @@ for (const width of [320, 390, 861, 1181, 1600]) {
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     const outside = await bar.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      return [...el.querySelectorAll('button, img')].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left || r.right > box.right + 0.5 || r.bottom > box.bottom; }).length;
+      return [...el.querySelectorAll('a, button, img')].filter((b) => b.offsetWidth).filter((b) => { const r = b.getBoundingClientRect(); return r.left < box.left || r.right > box.right + 0.5 || r.bottom > box.bottom; }).length;
     });
     expect(outside).toBe(0);
   });
