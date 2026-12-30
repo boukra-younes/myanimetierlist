@@ -90,11 +90,13 @@ test('an episode taken back with −1 is taken back on AniList too, and stays th
   await card.getByRole('button', { name: /^\+1 episode/ }).click();
   await expect.poll(() => [ani(11), ani(12)], { timeout: 15000 }).toEqual(['COMPLETED 1', 'CURRENT 0']);
   await card.getByRole('button', { name: `Details of ${FINAL}` }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Back one episode' }).click();
+  await page.getByRole('article').getByRole('button', { name: 'Back one episode' }).click();
   await expect.poll(() => [ani(11), ani(12)], { timeout: 15000 }).toEqual(['CURRENT 0', 'PLANNING 0']);
   expect(onMal).toMatchObject({ status: 'watching', progress: 0 });
 
   await page.waitForTimeout(700);
+  await page.getByRole('button', { name: 'Back', exact: true }).click(); // from the show's page to the tier list
+  await expect(page.locator('main')).toHaveAttribute('data-view', 'editor');
   await page.reload();
   await expect(card).toContainText('Episode 0 of 2');
   await page.waitForTimeout(2500); // the sync has run

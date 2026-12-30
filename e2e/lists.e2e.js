@@ -7,7 +7,7 @@ test('custom lists: make one from the details, add shows in bulk, filter by it, 
 
   // From a show's details: a new list takes the show.
   await page.locator('.library .entry').getByRole('button', { name: /Show 1$/ }).first().click();
-  const details = page.getByRole('dialog', { name: 'Show 1' });
+  const details = page.getByRole('article', { name: 'Show 1' });
   await details.getByLabel('New list name').fill('Comfort anime');
   await details.getByRole('button', { name: 'Create' }).click();
   await expect(details.getByRole('button', { name: 'Comfort anime' })).toHaveAttribute('aria-pressed', 'true');
@@ -60,7 +60,7 @@ test('watch order: a franchise in story order, with where each part stands on th
   await page.goto('/');
   await nav(page, 'Library');
   await page.locator('.library .entry').getByRole('button', { name: /Show 1$/ }).first().click();
-  const order = page.getByRole('dialog', { name: 'Show 1' }).getByRole('region', { name: 'Watch order' });
+  const order = page.getByRole('article', { name: 'Show 1' }).getByRole('region', { name: 'Watch order' });
   await order.getByRole('button', { name: 'Show the watch order' }).click();
   const rows = order.getByRole('listitem');
   await expect(rows.first()).toContainText('Show 1');
@@ -80,7 +80,7 @@ test('save a poster: pick one, a size and a kind of file', async ({ page }) => {
   await page.route('**/api/img?**', (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(r.request().url().includes('22l') ? second : first, 'base64') }));
   await nav(page, 'Library');
   await page.getByRole('button', { name: /Show 1\b/ }).first().click();
-  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
+  await page.getByRole('article', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save poster' });
   await dialog.getByRole('group', { name: 'Choose a poster' }).getByRole('button').last().click();
   await expect(dialog.getByRole('radio', { name: /Original 300 × 420/ })).toBeChecked();
@@ -104,7 +104,7 @@ test('save a poster: pick one, a size and a kind of file', async ({ page }) => {
   expect(jpg.name).toBe('show-1-225px.jpg');
   expect([...jpg.bytes.subarray(0, 2)]).toEqual([0xff, 0xd8]);
   await dialog.getByRole('button', { name: 'Close' }).last().click();
-  await expect(page.getByRole('dialog', { name: 'Show 1' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Show 1' })).toBeVisible();
 });
 
 test('Unranked waits for a score before it shows what is on hold or dropped', async ({ page }) => {

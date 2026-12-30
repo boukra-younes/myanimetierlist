@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { upgradeAddress, viewAt } from '../src/lib/route.js';
+import { pageAt, upgradeAddress, viewAt } from '../src/lib/route.js';
 
 const upgraded = (address) => {
   const url = new URL(address, 'https://x.test');
@@ -15,6 +15,14 @@ describe('page addresses', () => {
     expect(viewAt('/stats/genres')).toBe('stats');
     expect(viewAt('/editor')).toBe('editor');
     expect(viewAt('/constructor')).toBe('editor');
+  });
+  it('knows which show or series an address is about', () => {
+    expect(pageAt('/anime/52991')).toEqual({ view: 'anime', id: '52991' });
+    expect(pageAt('/series/1')).toEqual({ view: 'series', id: '1' });
+    expect(pageAt('/anime')).toEqual({ view: 'editor', id: null });
+    expect(pageAt('/anime/a%20b')).toEqual({ view: 'editor', id: null });
+    expect(upgraded('/anime/1')).toBeNull();
+    expect(upgraded('/anime')).toBe('/');
   });
   it('leads old #addresses to their page, keeping the query', () => {
     expect(upgraded('/#library')).toBe('/library');

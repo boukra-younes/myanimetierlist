@@ -234,7 +234,7 @@ const openPoster = async (page) => {
   await seed(page, workspace(3));
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1, / }).click();
-  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
+  await page.getByRole('article', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save poster' });
   await dialog.getByRole('button', { name: 'Save poster' }).click();
   return dialog.getByRole('status');
@@ -249,7 +249,7 @@ test('android app: a poster is written to the gallery, a backup to the Download 
   expect(picture.path).toMatch(/^Pictures\/Tier List\/show-1-\d+px\.\w+$/);
   expect(Buffer.from(picture.data, 'base64').length).toBeGreaterThan(50); // the picture itself, not an address
   await page.getByRole('dialog', { name: 'Save poster' }).getByRole('button', { name: 'Close' }).last().click();
-  await expect(page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' })).toBeFocused(); // closed, and back where it was opened
+  await expect(page.getByRole('article', { name: 'Show 1' }).getByRole('button', { name: 'Save poster' })).toBeFocused(); // closed, and back where it was opened
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await nav(page, 'Library');
@@ -291,7 +291,7 @@ test('android app: widgets get the lists, and what was changed on them comes in'
   await page.evaluate(() => { window.widgetEdits = [{ id: '1', progress: 4, sent: true, n: 3, at: Date.now() }]; window.nativeListeners.edited({}); });
   await expect.poll(async () => (await given(page)).watching.find((i) => i.id === '1').progress).toBe(4);
   await page.evaluate(() => window.nativeListeners.appUrlOpen({ url: 'com.myanimetierlist.app://open?show=1&t=1' }));
-  await expect(page.getByRole('dialog', { name: 'Show 1' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Show 1' })).toBeVisible();
   await page.evaluate(() => window.nativeListeners.appUrlOpen({ url: 'com.myanimetierlist.app://open?view=stats&t=2' }));
   await expect(page.locator('main')).toHaveAttribute('data-view', 'stats');
   await expect(page.getByRole('dialog')).toHaveCount(0);

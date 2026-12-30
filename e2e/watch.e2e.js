@@ -37,7 +37,7 @@ test('where to watch: the streaming services AniList lists, https only, once eac
   });
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1, / }).click();
-  const where = page.getByRole('dialog', { name: 'Show 1' }).getByRole('region', { name: 'Where to watch' });
+  const where = page.getByRole('article', { name: 'Show 1' }).getByRole('region', { name: 'Where to watch' });
   await expect(where.getByRole('link')).toHaveCount(1);
   await expect(where.getByRole('link', { name: /Crunchyroll/ })).toHaveAttribute('href', 'https://www.crunchyroll.com/x');
 });
@@ -46,5 +46,5 @@ test('where to watch: says so when no service is listed', async ({ page }) => {
   await seed(page, workspace(6));
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1, / }).click();
-  await expect(page.getByRole('dialog', { name: 'Show 1' }).getByRole('region', { name: 'Where to watch' })).toContainText('No streaming service is listed');
+  await expect(page.getByRole('article', { name: 'Show 1' }).getByRole('region', { name: 'Where to watch' })).toContainText('No streaming service is listed');
 });

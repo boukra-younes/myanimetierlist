@@ -158,7 +158,7 @@ test('statistics, AniList style: rankings of genres, tags, staff and voice actor
   await section('Staff');
   await expect(page.getByRole('list', { name: 'Person ranking' }).locator('.rank-card').first()).toContainText('Director');
   await voices.or(page.getByRole('list', { name: 'Person ranking' })).locator('.rank-covers button').first().click();
-  await expect(page.getByRole('dialog').first()).toBeVisible();
+  await expect(page.getByRole('article')).toBeVisible();
   await page.keyboard.press('Escape');
 
   await section('Activity');

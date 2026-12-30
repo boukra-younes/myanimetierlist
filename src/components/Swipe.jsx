@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { Covered } from '../lib/covered.js';
 import { STATUS_LABELS } from '../../shared/schema.js';
 import { getDetails, getDiscover, getFollows, getMalFacts, getSeason, getSeedLinks, toItem } from '../lib/anilist.js';
 import { prepareFamily } from '../lib/family.js';
@@ -54,6 +55,7 @@ async function loadDeck(deck, { genre, year, format }, cursor, { list, seeds }) 
 
 export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, onDetails, notify }) {
   const sites = useSites();
+  const covered = useContext(Covered);
   const [seeds] = useState(() => pickSeeds(list));
   const [source, setSource] = useState(() => {
     const saved = pref.get('swipe-deck');
@@ -172,7 +174,7 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
 
   useLayoutEffect(() => { // in place as soon as a card is drawn, so no key press is lost
     const onKey = (e) => {
-      if (view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
+      if (covered || view !== 'deck' || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
       if (k === 'enter' && e.target.closest?.('button, a')) return;
       let run;
@@ -192,10 +194,10 @@ export default function Swipe({ ws, list, malIds, act, synced, onAdd, onLater, o
     return () => window.removeEventListener('keydown', onKey);
   });
   useEffect(() => {
-    if (!full) return undefined;
+    if (!full || covered) return undefined;
     document.body.style.overflow = 'hidden';
     return () => { document.body.style.overflow = ''; };
-  }, [full]);
+  }, [full, covered]);
 
   const release = (x, y) => {
     const to = direction(x, y);

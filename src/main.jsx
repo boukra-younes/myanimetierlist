@@ -24,4 +24,5 @@ if (aniToken) {
   finishAnilistLogin(aniToken).then((next) => location.replace(next));
 } else root.render(shared
   ? <Suspense fallback={<p className="loading" role="status">Loading…</p>}><SharedList id={shared} /></Suspense>
-  : <BrowserRouter><App /></BrowserRouter>);
+  // A page is drawn with the click or key that asks for it, so the next key press is already heard by it.
+  : <BrowserRouter useTransitions={false}><App /></BrowserRouter>);

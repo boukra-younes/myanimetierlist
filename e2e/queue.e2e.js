@@ -142,7 +142,7 @@ test('up next: a show leaving Plan to Watch leaves the queue, and details can qu
   await page.goto('/');
   await page.getByRole('navigation').getByRole('link', { name: 'Library' }).click();
   await page.getByRole('button', { name: 'Details of Queued 2' }).first().click();
-  const dialog = page.getByRole('dialog', { name: /Queued 2/ });
+  const dialog = page.getByRole('article', { name: /Queued 2/ });
   await dialog.getByRole('button', { name: 'Add to Up next' }).click();
   await expect(dialog.getByRole('button', { name: 'In Up next' })).toBeVisible();
   await dialog.getByRole('button', { name: 'In Up next' }).click();
@@ -168,7 +168,7 @@ test('details show the watch time of all seasons next to the show\'s own', async
   await facts(page);
   const panel = await library(page);
   await panel.getByRole('button', { name: 'Details of Queued 3' }).click();
-  await expect(page.getByRole('dialog', { name: /Queued 3/ }).getByLabel('Binge time of both seasons: 28h 48m')).toBeVisible();
+  await expect(page.getByRole('article', { name: /Queued 3/ }).getByLabel('Binge time of both seasons: 28h 48m')).toBeVisible();
 });
 
 test('up next never suggests a sequel before the part that comes first is finished', async ({ page }) => {

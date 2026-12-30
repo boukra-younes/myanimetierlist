@@ -28,7 +28,9 @@ test('keyboard moves, shortcuts dialog and focus return', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(tier(page, 'A').locator('.card')).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toContainText('Show 1');
+  await expect(page.getByRole('article', { name: 'Show 1' })).toBeVisible();
+  await page.keyboard.press('Escape'); // back to the board, and to the card
+  await expect(tier(page, 'A').locator('.card')).toBeFocused();
 });
 
 test('3000 shows load and move quickly', async ({ page }) => {
@@ -369,7 +371,7 @@ test('adding from the details returns to them after the sequel question', async 
   await nav(page, 'Library');
   await page.getByRole('button', { name: /^Plan to Watch/ }).click();
   await page.locator('.library .entry').getByRole('button', { name: /Season One/ }).first().click();
-  const details = page.getByRole('dialog', { name: 'Season One' });
+  const details = page.getByRole('article', { name: 'Season One' });
   await details.getByLabel('Add to my tier list as').selectOption('completed');
   const dialog = page.getByRole('dialog', { name: 'More from “Season One”' });
   await expect(dialog.getByRole('checkbox', { name: /Season Two/ })).toBeChecked({ timeout: 15_000 });
@@ -666,11 +668,11 @@ test('one card per series: movies join, the score counts only the main story, ea
   await expect(page.locator('.board .card, .pool .card')).toHaveCount(10);
 
   await card.click();
-  const dialog = page.getByRole('dialog', { name: 'Show 1' });
+  const dialog = page.getByRole('article', { name: 'Show 1' });
   await expect(dialog).toContainText('2 of 3 main story parts watched');
   await expect(dialog.locator('.part-list').first()).toContainText('Show 50');
   await expect(dialog.locator('.part-list').nth(1)).toContainText('Show 3');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Back' }).click();
 
   await card.dragTo(tier(page, 'S'), { steps: 10 });
   await expect(tier(page, 'S').getByRole('button', { name: /^Show 1, 3 parts/ })).toBeVisible();
@@ -686,7 +688,7 @@ test('one card per series: movies join, the score counts only the main story, ea
   await expect(page.getByRole('button', { name: 'All parts of Show 1' })).toBeVisible();
   await expect(page.locator('.series-entry')).toContainText('3 watched · 1 planned');
   await page.getByRole('button', { name: 'See all parts' }).click();
-  await expect(page.getByRole('dialog', { name: 'Show 1' })).toContainText('Movies and extras');
+  await expect(page.getByRole('article', { name: 'Show 1' })).toContainText('Movies and extras');
 });
 
 test('a series being watched shows how many of its parts are on the list, on the board and in Currently watching', async ({ page }) => {
@@ -786,17 +788,17 @@ test('details: binge time next to the name, and with the optional content saved 
   });
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1,/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Show 1' });
+  const dialog = page.getByRole('article', { name: 'Show 1' });
   // 12 episodes of 24 minutes; the saved OVA (2 x 30) adds an hour. The OVA that is not saved does not count.
   await expect(dialog.getByLabel('Binge time 4h 48m')).toBeVisible({ timeout: 15_000 });
   await expect(dialog.getByLabel('Binge time with 1 optional: 5h 48m')).toBeVisible();
   await expect(dialog.getByLabel('Binge time 4h 48m')).toHaveAttribute('title', '12 episodes × 24 min');
   await expect(dialog.locator('.binge.left')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Back' }).click();
 
   // A show being watched also says how long is left; with nothing saved next to it there is just one badge.
   await page.getByRole('button', { name: /^Show 2,/ }).click();
-  const second = page.getByRole('dialog', { name: 'Show 2' });
+  const second = page.getByRole('article', { name: 'Show 2' });
   await expect(second.getByLabel('Binge time 4h 48m')).toBeVisible({ timeout: 15_000 });
   await expect(second.locator('.binge.left')).toHaveText('2h 48m left'); // 7 episodes of 24 minutes
   await expect(second.locator('.binge.plus')).toHaveCount(0);
@@ -833,13 +835,13 @@ test('currently watching: +1 episode, the finale asks to complete, and IMDb rati
   await expect(finish).toBeVisible();
   await expect(done).toContainText('Episode 12 of 12');
   await finish.getByRole('button', { name: 'Mark Completed' }).click();
-  await expect(page.getByRole('dialog', { name: 'Almost Done' })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Almost Done' })).toBeVisible();
   await expect.poll(() => writes).toEqual([{ id: '5000', progress: 12, onlyIfMissing: false }, { id: '5000', status: 'completed', onlyIfMissing: false }]);
-  await page.getByRole('dialog', { name: 'Almost Done' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('article', { name: 'Almost Done' }).getByRole('button', { name: 'Back' }).click();
   await expect(strip.getByRole('article', { name: 'Almost Done' })).toHaveCount(0);
 
   await strip.getByRole('article', { name: 'Just Started' }).getByRole('button', { name: 'Details of Just Started' }).click();
-  const details = page.getByRole('dialog', { name: 'Just Started' });
+  const details = page.getByRole('article', { name: 'Just Started' });
   const ratings = details.getByRole('region', { name: 'Episode ratings' });
   await expect(details.getByRole('region', { name: 'Milestones' })).toContainText('1 of 3 episodes');
   const tracker = details.getByRole('region', { name: 'Episode tracking' });
@@ -893,7 +895,7 @@ test('episode ratings: every season with its own episodes, parts together, and t
   await page.goto('/');
   await nav(page, 'Library');
   await page.getByRole('button', { name: 'Details of Second Part' }).first().click();
-  let ratings = page.getByRole('dialog', { name: 'Second Part' }).getByRole('region', { name: 'Episode ratings' });
+  let ratings = page.getByRole('article', { name: 'Second Part' }).getByRole('region', { name: 'Episode ratings' });
   await expect(ratings.getByRole('region')).toHaveCount(4); // three seasons and the specials
   await expect(ratings.getByRole('region', { name: 'Season 1' }).locator('[data-ep]')).toHaveCount(1);
   const season = ratings.getByRole('region', { name: 'Season 2' });
@@ -908,9 +910,9 @@ test('episode ratings: every season with its own episodes, parts together, and t
   await expect(ratings.getByLabel('The Special, 7.5 from 90 votes')).toBeVisible(); // watched, by its own entry
   await expect(ratings).toContainText('1 episode you have not watched is hidden.');
   await expect(ratings.getByRole('link', { name: 'IMDb' })).toHaveAttribute('href', 'https://www.imdb.com/title/tt9/episodes/'); // where this part is on IMDb
-  await page.getByRole('dialog', { name: 'Second Part' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('article', { name: 'Second Part' }).getByRole('button', { name: 'Back' }).click();
   await page.getByRole('button', { name: 'Details of The Special' }).first().click();
-  ratings = page.getByRole('dialog', { name: 'The Special' }).getByRole('region', { name: 'Episode ratings' });
+  ratings = page.getByRole('article', { name: 'The Special' }).getByRole('region', { name: 'Episode ratings' });
   await expect(ratings.getByLabel('Season 2 Part 2, episode 1, 8.3 from 900 votes')).toBeVisible(); // seen, from the list
   await expect(ratings.getByLabel('Season 2 Part 2, episode 2, hidden')).toBeVisible(); // finishing a special does not reveal it
 });
@@ -928,7 +930,7 @@ test('episode ratings: a long season opens a hundred at a time, at the episode b
   await page.goto('/');
   await nav(page, 'Library');
   await page.getByRole('button', { name: 'Details of Endless' }).first().click();
-  const ratings = page.getByRole('dialog', { name: 'Endless' }).getByRole('region', { name: 'Episode ratings' });
+  const ratings = page.getByRole('article', { name: 'Endless' }).getByRole('region', { name: 'Episode ratings' });
   await expect(ratings).toContainText('420 episodes · airing');
   const blocks = ratings.getByRole('button', { name: /^Episodes / });
   await expect(blocks).toHaveCount(4);
@@ -955,7 +957,7 @@ test('alternative versions: the person decides, the pair shares a tier and stays
   });
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1,/ }).click();
-  const details = page.getByRole('dialog', { name: 'Show 1' });
+  const details = page.getByRole('article', { name: 'Show 1' });
   const card = details.getByRole('region', { name: 'Alternative versions' });
   // Show 1 is ranked in A and Show 2 in B: nothing moves until the person says where both go.
   await expect(card).toContainText('Same show to you?');
@@ -963,6 +965,7 @@ test('alternative versions: the person decides, the pair shares a tier and stays
   await card.getByRole('button', { name: 'Count as one in B' }).click();
   await expect(card).toContainText('Counts as one item with this show.');
   await page.keyboard.press('Escape');
+  await expect(page.locator('main')).toHaveAttribute('data-view', 'editor');
   const names = await tier(page, 'B').locator('.card').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label').split(',')[0]));
   expect(names.slice(0, 2)).toEqual(['Show 1', 'Show 2']);
   await expect(tier(page, 'B').locator('.card.twin')).toHaveCount(2);
@@ -970,7 +973,7 @@ test('alternative versions: the person decides, the pair shares a tier and stays
 
   // Placing one places both.
   await page.getByRole('button', { name: /^Show 2,/ }).click();
-  await page.getByRole('dialog', { name: 'Show 2' }).getByRole('region', { name: 'On your list' }).getByRole('button', { name: 'S', exact: true }).click();
+  await page.getByRole('article', { name: 'Show 2' }).getByRole('region', { name: 'On your list' }).getByRole('button', { name: 'S', exact: true }).click();
   await expect(tier(page, 'S').locator('.card.twin')).toHaveCount(2);
   await expect(tier(page, 'B').locator('.card.twin')).toHaveCount(0);
   await page.waitForFunction(() => !history.state?.dialog); // closing the details goes one step back; a reload would cut that off
@@ -979,7 +982,7 @@ test('alternative versions: the person decides, the pair shares a tier and stays
 
   // Separate them again.
   await page.getByRole('button', { name: /^Show 1,/ }).click();
-  await page.getByRole('dialog', { name: 'Show 1' }).getByRole('button', { name: 'Separate them' }).click();
+  await page.getByRole('article', { name: 'Show 1' }).getByRole('button', { name: 'Separate them' }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.card.twin')).toHaveCount(0);
 });
@@ -1030,7 +1033,7 @@ test('remove: only Plan to Watch cards have the corner button, with a confirmati
 
   await nav(page, 'Editor');
   await page.getByRole('button', { name: /^Show 4,/ }).click();
-  await page.getByRole('dialog', { name: 'Show 4' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('article', { name: 'Show 4' }).getByRole('button', { name: 'Remove from list' }).click();
   await page.getByRole('dialog', { name: 'Remove “Show 4” from your list?' }).getByRole('button', { name: 'Remove from list' }).click();
   await expect(page.getByRole('button', { name: /^Show 4,/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -1054,7 +1057,7 @@ test('removing a show only offers its saved sequels, never ones that are watched
   });
   await page.goto('/');
   await page.getByRole('button', { name: /^Saga 8001,/ }).click();
-  await page.getByRole('dialog', { name: 'Saga 8001' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('article', { name: 'Saga 8001' }).getByRole('button', { name: 'Remove from list' }).click();
   await page.getByRole('dialog', { name: 'Remove “Saga 8001” from your list?' }).getByRole('button', { name: 'Remove from list' }).click();
   const dialog = page.getByRole('dialog', { name: 'Also remove from “Saga 8001”?' });
   await expect(dialog.getByRole('checkbox')).toHaveCount(1, { timeout: 15_000 });
@@ -1071,13 +1074,13 @@ test('logged in: removing a watched show from the details also deletes it from M
   await page.route('**/api/mallist', (r) => { writes.push(r.request().postDataJSON()); return r.fulfill({ json: { removed: true } }); });
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 3,/ }).click();
-  await page.getByRole('dialog', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('article', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
   const ask = page.getByRole('dialog', { name: 'Remove “Show 3” from your list and MyAnimeList?' });
   await expect(ask).toContainText('deleted from your MyAnimeList');
   await expect(ask).toContainText('cannot be undone');
   await ask.getByRole('button', { name: 'Cancel' }).click();
   expect(writes).toEqual([]);
-  await page.getByRole('dialog', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
+  await page.getByRole('article', { name: 'Show 3' }).getByRole('button', { name: 'Remove from list' }).click();
   await ask.getByRole('button', { name: 'Remove from list' }).click();
   await expect(page.getByRole('button', { name: /^Show 3,/ })).toHaveCount(0);
   await expect.poll(() => writes).toEqual([{ id: '3', remove: true, everything: true }]);

@@ -4,6 +4,7 @@ import { getFamily } from '../lib/family.js';
 import { seriesScore } from '../lib/series.js';
 import { Cover } from './AnimeCard.jsx';
 import { words } from '../lib/words.js';
+import DetailPage from './DetailPage.jsx';
 import Dialog from './Dialog.jsx';
 import Icon from './Icon.jsx';
 
@@ -22,11 +23,28 @@ function Part({ item, note, twin, onOpen, children }) {
   );
 }
 
+const WIDTH = 'mx-auto w-full max-w-[640px]';
+
 /**
  * Every part of one series: what was watched, what is saved for later, and what is not on the list yet.
  * `infoOf(id)` gives the saved entry (watched or planned), `tierOf(id)` its tier name on the season board.
+ * `page`: on a page of its own, where `members` is null while the series are still being grouped, and empty for a show
+ * that is on no list; `onClose` goes back.
  */
-export default function Series({ members, same, series, infoOf, tierOf, watchlist, onDetails, onLater, onClose }) {
+export default function Series({ page = false, members, onDetails, onClose, id, ...props }) {
+  if (page && !members?.length) {
+    return (
+      <DetailPage title="Series" onBack={onClose} className={WIDTH}>
+        {members
+          ? <><p>This show is not on your list.</p><p><button onClick={() => onDetails(id)}>See the show</button></p></>
+          : <p className="muted" role="status">Grouping series…</p>}
+      </DetailPage>
+    );
+  }
+  return <Parts key={members[0]} page={page} members={members} onDetails={onDetails} onClose={onClose} {...props} />;
+}
+
+function Parts({ page, members, same, series, infoOf, tierOf, watchlist, onDetails, onLater, onClose }) {
   const lead = infoOf(members[0]);
   const isCanon = (id) => !series || series.canon.has(id) || !series.groupOf.has(id);
   const [missing, setMissing] = useState(null);
@@ -64,14 +82,19 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
     );
   };
 
+  const Frame = page ? DetailPage : Dialog;
   return (
-    <Dialog title={lead.title} className="w-[min(640px,calc(100vw-24px))]" onClose={onClose}>
+    <Frame title={lead.title} {...(page ? { onBack: onClose, className: WIDTH } : { onClose, className: 'w-[min(640px,calc(100vw-24px))]' })}>
       <p className="muted flex flex-wrap items-center gap-1 [&_svg]:size-[.9em]" role="status">
         {main.filter(watched).length} of {missing ? mainTotal : `${main.length}+`} main story parts watched
-        {score > 0 && <> · <Icon name="star" /> {score} average of the main story</>}
+        {score > 0 && <> · <Icon name="star" /> {score} {main.some(watched) ? 'average of the main story' : 'average'}</>}
       </p>
-      <h3>Main story</h3>
-      <ul className="plain part-list grid gap-2 mb-3">{main.map(row)}</ul>
+      {main.length > 0 && (
+        <>
+          <h3>Main story</h3>
+          <ul className="plain part-list grid gap-2 mb-3">{main.map(row)}</ul>
+        </>
+      )}
       {extras.length > 0 && (
         <>
           <h3>Movies and extras <span className="muted">not counted in the score</span></h3>
@@ -94,6 +117,6 @@ export default function Series({ members, same, series, infoOf, tierOf, watchlis
           </ul>
         </Fragment>
       ))}
-    </Dialog>
+    </Frame>
   );
 }

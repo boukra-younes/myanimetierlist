@@ -105,7 +105,7 @@ test('details show the characters, their voice actors and the staff; the profile
   });
   await page.goto('/');
   await page.getByRole('button', { name: /^Show 1, / }).click();
-  const dlg = page.getByRole('dialog', { name: 'Show 1' });
+  const dlg = page.getByRole('article', { name: 'Show 1' });
   await expect(dlg.getByRole('region', { name: 'Characters' })).toContainText('Main Hero');
   await expect(dlg.getByRole('region', { name: 'Characters' })).toContainText('Voice Person');
   await expect(dlg.getByRole('region', { name: 'Staff' })).toContainText('Director, Storyboard');

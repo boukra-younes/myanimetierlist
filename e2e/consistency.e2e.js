@@ -10,7 +10,7 @@ test('messages name the site the account uses, and a bulk change counts only wha
   await aniOnly(page);
   await page.goto('/');
   await tier(page, 'A').locator('.card').first().click();
-  const details = page.getByRole('dialog').first();
+  const details = page.getByRole('article');
   await details.getByRole('button', { name: 'Remove from list' }).click();
   const confirm = page.getByRole('dialog', { name: /^Remove “Show \d” from your list and AniList\?$/ });
   await expect(confirm).toContainText('deleted from your AniList');

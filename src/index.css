@@ -238,7 +238,7 @@ i.st-completed, i.st-watching, i.st-on_hold, i.st-dropped, i.st-plan_to_watch { 
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
 @keyframes pop { from { opacity: 0; transform: scale(.5); } }
-main:is([data-view='stats'], [data-view='profile'], [data-view='foryou'], [data-view='seasonal'], [data-view='discover'], [data-view='play']) > :not([role='alert']) { animation: page-in 260ms var(--ease) both; }
+main:is([data-view='stats'], [data-view='profile'], [data-view='foryou'], [data-view='seasonal'], [data-view='discover'], [data-view='play']) > [data-page] > :not([role='alert']), main > article { animation: page-in 260ms var(--ease) both; }
 .ss .stat-grid > *, .ss .tiles > li, .profile .p-section > .panel, .profile .goal-list > li, .facts > li { animation: page-in 320ms var(--ease) both; }
 .ss .stat-grid > :nth-child(2), .ss .tiles > li:nth-child(2) { animation-delay: 40ms; }
 .ss .stat-grid > :nth-child(3), .ss .tiles > li:nth-child(3) { animation-delay: 80ms; }

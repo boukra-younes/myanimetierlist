@@ -33,7 +33,7 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
       await page.goto('/');
       await nav(page, 'Library');
       await page.getByRole('button', { name: 'Details of Show 1', exact: true }).first().click();
-      const details = page.getByRole('dialog', { name: 'Show 1' });
+      const details = page.getByRole('article', { name: 'Show 1' });
       await expect(details).toBeVisible();
       await details.getByRole('button', { name: 'Remove from list' }).click();
       const ask = page.getByRole('dialog', { name: /Remove/ });
@@ -54,8 +54,8 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
       await nav(page, 'Library');
       for (const id of [1, 10]) {
         await page.getByRole('button', { name: `Details of Show ${id}`, exact: true }).first().click();
-        await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.getByRole('article').getByRole('button', { name: 'Back' }).click();
+        await expect(page.getByRole('article')).toHaveCount(0);
         await nav(page, 'Library'); // at once, while the step back is still on its way
       }
       await view(page, 'library');
@@ -131,4 +131,52 @@ test('the sections are links, so they open in a new tab too', async ({ page, con
   await library.click({ modifiers: ['ControlOrMeta'] });
   await expect(await opened).toHaveURL(/\/library$/);
   await view(page, 'editor'); // this tab stays where it was
+});
+
+test('a show has its own address: it opens from a link, and going back finds the page as it was left', async ({ page }) => {
+  await seed(page, workspace(300));
+  await page.goto('/library');
+  await page.getByRole('searchbox').fill('Show 2');
+  const count = page.getByText(/ match/).first();
+  await expect(count).toContainText('111 of 300');
+  const matches = await count.textContent();
+  await page.evaluate(() => scrollTo(0, 900));
+  const target = page.locator('.entry button[aria-label^="Details of"]').filter({ visible: true }).nth(12);
+  const name = (await target.getAttribute('aria-label')).replace('Details of ', '');
+  await target.click();
+  await expect(page).toHaveURL(/\/anime\/\d+$/);
+  await expect(page).toHaveTitle(`${name} · Anime Tier List`);
+  const show = page.getByRole('article', { name, exact: true });
+  await expect(show).toBeFocused(); // the keyboard is on the new page
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.reload();
+  await expect(show).toBeVisible(); // opened from its address, with nothing underneath
+  await page.goBack();
+  await view(page, 'library');
+  await expect(show).toHaveCount(0);
+
+  await page.getByRole('searchbox').fill('Show 2');
+  await page.evaluate(() => scrollTo(0, 900));
+  const before = await page.evaluate(() => scrollY);
+  await page.locator('.entry button[aria-label^="Details of"]').filter({ visible: true }).nth(12).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await view(page, 'library');
+  await expect(page.getByRole('searchbox')).toHaveValue('Show 2'); // the search was not lost
+  await expect(count).toHaveText(matches);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(before);
+});
+
+test('a show opened from its address can be left for the tier list, and unknown ids are harmless', async ({ page }) => {
+  await seed(page, workspace(6));
+  await page.goto('/anime/3');
+  await expect(page.getByRole('article', { name: 'Show 3' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await view(page, 'editor');
+  await expect(page).toHaveURL(/4173\/$/);
+  await page.goto('/anime');
+  await view(page, 'editor');
+  await page.goto('/series/999');
+  await expect(page.getByRole('article', { name: 'Series' })).toContainText('This show is not on your list.');
 });

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { Covered } from '../lib/covered.js';
 import { HALL, MINI, VERSUS } from '../lib/ui.js';
 import { getSeriesRecords } from '../lib/anilist.js';
 import { replay } from '../lib/bracket.js';
@@ -291,6 +292,7 @@ function Champion({ order, byId, onReview, onAgain }) {
 }
 
 export default function Tournament({ list, act, notify }) {
+  const covered = useContext(Covered);
   const [game, setGame] = useState(() => load(list));
   const [view, setView] = useState(game ? 'stopped' : 'setup');
   const [discard, setDiscard] = useState(false);
@@ -321,7 +323,7 @@ export default function Tournament({ list, act, notify }) {
   useEffect(() => {
     if (view !== 'duel') return undefined;
     const onKey = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
+      if (covered || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.dlg') || e.target.closest?.('input, select, textarea')) return;
       const k = e.key.toLowerCase();
       const r = { arrowleft: 'a', arrowright: 'b', arrowdown: 'tie', s: 'skip' }[k];
       if (r) { e.preventDefault(); choose(r); } else if (k === 'z') undo();

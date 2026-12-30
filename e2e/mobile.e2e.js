@@ -61,7 +61,7 @@ test.describe('phone tier list', () => {
     // Picking again and choosing Details opens the page for that show.
     await tray.locator('.card').first().tap();
     await bar.getByRole('button', { name: 'Details' }).tap();
-    await expect(page.getByRole('dialog', { name: /Show 34/ })).toBeVisible();
+    await expect(page.getByRole('article', { name: /Show 34/ })).toBeVisible();
   });
 
   test('four posters share a row and the unranked shows sit in a drawer above the tab bar', async ({ page }) => {

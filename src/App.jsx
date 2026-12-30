@@ -38,7 +38,8 @@ import { initState, storeReducer } from './lib/store.js';
 import { keyFor, loadWorkspace, pref, saveWorkspace } from './lib/storage.js';
 import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
-import { useRoute } from './lib/route.js';
+import { PATHS, leavePage, useRoute, viewAt } from './lib/route.js';
+import { Covered } from './lib/covered.js';
 import { useWidgets } from './lib/useWidgets.js';
 import { clearWidgets } from './lib/widgets.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
@@ -51,6 +52,7 @@ import { Sites, siteNames } from './lib/sites.js';
 // Everything but the tier list itself is downloaded after it, in this order (see preloadPages).
 const WAIT = <p className="muted" role="status">Loading…</p>;
 const Details = lazyPage(() => import('./components/Details.jsx'));
+const DetailsPage = lazyPage(() => import('./components/Details.jsx'), WAIT); // the same, at an address of its own
 const Queue = lazyPage(() => import('./components/Queue.jsx'));
 const TierNumbers = lazyPage(() => import('./components/TierNumbers.jsx'));
 const Library = lazyPage(() => import('./components/Library.jsx'), WAIT);
@@ -61,6 +63,7 @@ const Discover = lazyPage(() => import('./components/Discover.jsx'), WAIT);
 const ForYou = lazyPage(() => import('./components/ForYou.jsx'), WAIT);
 const Seasonal = lazyPage(() => import('./components/Seasonal.jsx'), WAIT);
 const Series = lazyPage(() => import('./components/Series.jsx'));
+const SeriesPage = lazyPage(() => import('./components/Series.jsx'), WAIT);
 const SequelReview = lazyPage(() => import('./components/SequelReview.jsx'));
 const ShareImage = lazyPage(() => import('./components/ShareImage.jsx'));
 const ShareLink = lazyPage(() => import('./components/ShareLink.jsx'));
@@ -123,8 +126,8 @@ function boot(user) {
   return { ws, unreadable: found.unreadable, lost };
 }
 
-const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile' };
-const VIEWS = Object.keys(TITLES);
+// The sections, and the pages a show or a series has to itself (/anime/:id, /series/:id).
+const TITLES = { editor: 'Tier list', library: 'Library', stats: 'Statistics', foryou: 'For you', discover: 'Discover', seasonal: 'Seasonal', play: 'Play', profile: 'Profile', anime: 'Details', series: 'Series' };
 const PAGES = { library: Library, stats: Stats, foryou: ForYou, discover: Discover, seasonal: Seasonal, play: Play, profile: Profile };
 
 function Editor({ auth, onLogout, onSignIn }) {
@@ -139,8 +142,13 @@ function Editor({ auth, onLogout, onSignIn }) {
   useEffect(() => () => pref.unfollow(following), [following]);
   const [prefEpoch, setPrefEpoch] = useState(0); // goes up when the account brought different preferences
   // `preset`: Library filters chosen in Statistics or on the Profile.
-  const [{ view, data: preset, key: step }, setView] = useRoute();
-  useEffect(() => { document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view]);
+  const [{ view, id: pageId, data: preset, key: step }, setView] = useRoute();
+  // A show or series has a page of its own, on top of the page it was opened from, which stays as it was underneath.
+  const detail = view === 'anime' || view === 'series';
+  const [under, setUnder] = useState(null);
+  if (!detail && (under?.view !== view || under.step !== step)) setUnder({ view, preset, step });
+  const base = detail ? under : { view, preset, step };
+  useEffect(() => { if (!detail) document.title = view === 'editor' ? 'Anime Tier List' : `${TITLES[view]} · Anime Tier List`; }, [view, detail]); // the others name themselves
   const phone = usePhone();
   const [numbers, setNumbers] = useState(false); // the numbers of the tier list, under its toolbar
   const [tools, setTools] = useState(false); // the editor's tools, a sheet on phones
@@ -178,7 +186,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const seriesIds = [...Object.keys(list.items), ...Object.keys(ws.watchlist)];
   // Which shows on any list are still airing (the green "Ongoing" badges).
   useAiringOf(useMemo(() => [...new Set([...Object.values(ws.lists).flatMap((l) => Object.keys(l.items)), ...Object.keys(ws.watchlist)])], [ws.lists, ws.watchlist]));
-  const { series, records: seriesRecords, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && view === 'editor') || (libSeries && view === 'library') || !!seriesOpen, list.same);
+  const { series, records: seriesRecords, busy: seriesBusy, error: seriesError } = useSeries(seriesIds, (grouped && base?.view === 'editor') || (libSeries && base?.view === 'library') || !!seriesOpen || view === 'series', list.same);
   const board = grouped && series ? seriesBoard(list, series) : list;
   // What the Unranked tray shows. A card for a series is there as long as one of its shows is.
   const resting = useMemo(() => restingIn(list), [list]);
@@ -233,7 +241,26 @@ function Editor({ auth, onLogout, onSignIn }) {
     else notify(params.get('why')?.slice(0, 200) || 'Linking did not finish. Please try again.', true);
   }, [notify]);
   const live = useRef({});
-  live.current = { ws, list: board, tray, selected, details, help, view, grouped: board !== list };
+  live.current = { ws, list: board, tray, selected, details, help, view, step, grouped: board !== list };
+  // Shows and series open on their own pages. Over a dialog, a fullscreen board or full-screen swiping they open on top
+  // instead, so what is underneath is not left.
+  const opened = useRef(new Map()); // by history step: what had the focus when a page was opened from it
+  const onTop = () => !!(document.fullscreenElement || document.querySelector('.dlg, .overlay, .sw.full'));
+  const openPage = useCallback((kind, id) => {
+    opened.current.set(live.current.step, document.activeElement);
+    setView(kind, null, id);
+  }, [setView]);
+  const openShow = useCallback((id) => (live.current.details || onTop() ? setDetails(id) : openPage('anime', id)), [openPage]);
+  const openSeries = useCallback((id) => (onTop() ? setSeriesOpen(id) : openPage('series', id)), [openPage]);
+  const leaveItem = useCallback(() => leavePage(() => setView('editor', null, null, true)), [setView]);
+  // The show is done with (removed): its dialog closes, or its page goes back.
+  const closeShow = useCallback(() => { setDetails(null); if (viewAt(window.location.pathname) === 'anime') leaveItem(); }, [leaveItem]);
+  useEffect(() => { // back from a show's page: the keyboard is where it was
+    const from = !detail && opened.current.get(step);
+    if (!from) return;
+    opened.current.delete(step);
+    if (from.isConnected) from.focus({ preventScroll: true });
+  }, [detail, step]);
   const searchRef = useRef(null);
   const boardRef = useRef(null);
   const engine = useRef(null);
@@ -283,10 +310,10 @@ function Editor({ auth, onLogout, onSignIn }) {
     const { selected: picked } = live.current;
     // On a phone there is no dragging: a tap picks the show up (Details is one tap away in the bar), then a tier places it.
     if (!picked && window.matchMedia?.('(max-width: 860px) and (pointer: coarse)').matches) return setSelected(id);
-    if (!picked) return live.current.grouped ? setSeriesOpen(id) : setDetails(id);
+    if (!picked) return live.current.grouped ? openSeries(id) : openShow(id);
     if (picked === id) return setSelected(null);
     return onMove([picked], zone, id);
-  }, [onMove]);
+  }, [onMove, openShow, openSeries]);
 
   // The writer lives as long as the editor, so it reads the latest workspace through a ref.
   const wsRef = useRef(ws);
@@ -362,7 +389,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const offerRelatives = useCallback(async (root, listId, status, quiet = false, back = false) => {
     // The question opens at once and fills in; after a swipe it only appears if there is something to ask.
     const ticket = quiet ? null : newId();
-    if (back) returnTo.current.add(ticket);
+    if (back && live.current.details) returnTo.current.add(ticket); // from the dialog: it closes now and reopens after
     if (ticket) { setDetails(null); setRelated((q) => [...q, { ticket, listId, root, loading: true }]); }
     const slow = ticket ? null : setTimeout(() => setLooking((l) => [...l, root.title]), 500);
     const settle = (row) => setRelated((q) => (ticket ? q.flatMap((r) => (r.ticket !== ticket ? [r] : row ? [{ ...r, ...row, loading: false }] : [])) : row ? [...q, { listId, root, ...row }] : q));
@@ -420,9 +447,9 @@ function Editor({ auth, onLogout, onSignIn }) {
   const removeShow = useCallback((item) => {
     act({ type: 'remove', ids: [item.id] });
     if (user) malWriter.remove(item.id, { everything: true });
-    setDetails(null);
+    closeShow();
     offerRemoval([item]);
-  }, [act, offerRemoval, user, malWriter]);
+  }, [act, offerRemoval, user, malWriter, closeShow]);
 
   const unsave = useCallback((id) => {
     dispatch({ type: 'watch', id, remove: true });
@@ -558,7 +585,7 @@ function Editor({ auth, onLogout, onSignIn }) {
       start: (show) => addToBoard(list.id, [{ ...show }], 'watching', show.id),
       saveLater: (show) => saveLater(show),
     },
-    open: ({ show, view: page }) => { if (show) setDetails(show); else if (VIEWS.includes(page)) { setDetails(null); setView(page); } },
+    open: ({ show, view: page }) => { if (show) { setDetails(null); openPage('anime', show); } else if (Object.hasOwn(PATHS, page)) { setDetails(null); setView(page); } },
   });
 
   // Phone notifications: when the app opens, the next episodes of what is being watched are planned again.
@@ -706,8 +733,8 @@ function Editor({ auth, onLogout, onSignIn }) {
     setSearch('');
     if (view !== 'editor') setView('editor');
     let tries = 0;
-    const find = () => { // the board may take a moment to be drawn
-      const card = boardRef.current?.querySelector(`.card[data-id="${cardOf(live.current.list, id)}"]`);
+    const find = () => { // the board may take a moment to be drawn, or to come out from under another page
+      const card = live.current.view === 'editor' && boardRef.current?.querySelector(`.card[data-id="${cardOf(live.current.list, id)}"]`);
       if (!card) { if (tries++ < 30) requestAnimationFrame(find); return; }
       card.scrollIntoView({ block: 'center' });
       card.focus();
@@ -716,7 +743,146 @@ function Editor({ auth, onLogout, onSignIn }) {
   };
 
   const drill = (filters) => { setSelected(null); setView('library', filters); };
+  // What a show's details are given, in the dialog and on its page.
+  const about = {
+    collections, onCollections: saveCollections, list, watchlist: ws.watchlist, queue: upNext, dispatch,
+    onQueue: (id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id))),
+    onAdd: (item, status) => addShow(item, status, 'back'), onLater: watchLater,
+    onRelatives: (show, status) => offerRelatives(show, list.id, status, false, true),
+    onFinished: setFinished, onEdit: user ? editMal : undefined, onMove, onSame: act, onRemove: removeShow,
+    onPick: (id) => { setSelected(cardOf(board, id)); setView('editor'); },
+  };
+  // The parts of the series a show belongs to, on a page or in a dialog.
+  const seriesOf = (id, page) => {
+    const group = series?.groupOf.get(id) ?? id;
+    const infoOf = (part) => list.items[part] ?? { ...ws.watchlist[part], status: 'plan_to_watch', score: 0, planned: true };
+    const members = (series ? seriesIds.filter((part) => (series.groupOf.get(part) ?? part) === group) : [id]).filter((part) => list.items[part] || ws.watchlist[part]);
+    if (!page && !members.length) return null;
+    const year = (part) => infoOf(part).year || 9999;
+    const isCanon = (part) => !series || series.canon.has(part);
+    members.sort((a, b) => Number(isCanon(b)) - Number(isCanon(a)) || year(a) - year(b) || Number(a) - Number(b));
+    const As = page ? SeriesPage : Series;
+    return <As key={group} page={page} id={id} members={page && !series && !seriesError ? null : keepTogether(members, list.same)} same={list.same} series={series} infoOf={infoOf} watchlist={ws.watchlist}
+      tierOf={(part) => list.tiers.find((t) => t.items.includes(part))?.name}
+      onDetails={page ? openShow : (part) => { setSeriesOpen(null); setDetails(part); }}
+      onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
+      onClose={page ? leaveItem : () => setSeriesOpen(null)} />;
+  };
   const account = { user, onProfile: () => setView('profile'), onSettings: () => setOptions(true), onShortcuts: () => setHelp(true), onLogout, onSignIn };
+
+  const section = ({ view, preset, step }) => (
+    view === 'discover' ? (
+      <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={openShow} notify={notify} />
+    ) : view === 'profile' ? (
+      <Profile {...account} ws={ws} list={list} badge={badge} onDetails={openShow} notify={notify}
+        onGo={(next) => setView(next)}
+        onDrill={drill}
+        onSync={user ? loadMal : undefined} />
+    ) : view === 'stats' ? (
+      <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={openShow} onDrill={drill} />
+    ) : view === 'foryou' ? (
+      <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={openShow} />
+    ) : view === 'seasonal' ? (
+      <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={openShow} />
+    ) : view === 'play' ? (
+      <Play key={list.id} list={list} act={act} notify={notify} />
+    ) : view === 'library' ? (
+      <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue list={list} queue={upNext} watchlist={ws.watchlist} onChange={setQueue} onStart={startQueued} onDetails={openShow} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
+        onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={openSeries} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={openShow} notify={notify} onEdit={user ? editMal : undefined} />
+    ) : (
+      <div ref={boardRef} className="editor">
+        {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
+        {newSequels.length > 0 && sequelKey !== seenSequels && (
+          <section className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-2 [&_p]:m-0" aria-label="New sequels">
+            <p>{newSequels.length === 1 ? 'A sequel of a show you watched is' : `${newSequels.length} sequels of shows you watched are`} not on your list.</p>
+            <div className="row">
+              <button className="primary" onClick={() => setReviewing(true)}>Choose which to add</button>
+              <button onClick={() => { pref.set('seq-seen', sequelKey); setSeenSequels(sequelKey); }}>Not now</button>
+            </div>
+          </section>
+        )}
+        <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={openShow} onFinished={setFinished} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:mt-0 max-tab:mb-2 max-tab:gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+            <button className="group inline-flex items-center gap-2.5 max-tab:gap-1.5 min-w-0 p-0 border-0 bg-transparent text-muted text-[.85rem] font-normal hover:text-fg" aria-expanded={numbers} aria-controls="tier-numbers" title="Numbers of this tier list" disabled={!total} onClick={() => setNumbers(!numbers)}>
+            <span>{phone ? `${ranked} of ${total - resting.size} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked - resting.size} unranked`}</span>
+            {/* How the shows are spread over the tiers. */}
+            <span className="flex w-[130px] max-tab:w-9 max-[370px]:hidden h-2 rounded-full overflow-hidden bg-raised" role="img" aria-label={`${Math.round((ranked / (total - resting.size || 1)) * 100)}% ranked`}>
+              {list.tiers.map((t) => <i key={t.id} style={{ width: `${(t.items.length / (total - resting.size || 1)) * 100}%`, background: t.color }} />)}
+            </span>
+            <span className={`transition-transform ${numbers ? '-rotate-90' : 'rotate-90'}`}><Icon name="chevronRight" /></span>
+            </button>
+            {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
+            {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
+            {mal.error && <span className="text-danger text-[.85rem]" role="alert">{mal.error}</span>}
+          </div>
+          <div className={TOOL_ACTIONS}>
+            {undoRedo}
+            {phone ? (
+              full ? <button onClick={toggleFull}><Icon name="shrink" /> Exit full screen</button>
+                : <button aria-haspopup="dialog" onClick={() => setTools(true)}><Icon name="filters" /> Tools</button>
+            ) : (
+              <>
+                {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
+                <button onClick={toggleFull}><Icon name="expand" /> Fullscreen</button>
+                {seasons}
+                <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
+                <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
+                <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
+              </>
+            )}
+          </div>
+          {numbers && total > 0 && <TierNumbers id="tier-numbers" list={list} onDetails={openShow} onDrill={drill} onStats={() => setView('stats')} />}
+        </div>
+        <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
+        {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}
+        <div
+          className={`board-area density-${settings.density}`}
+          data-bg={settings.background || undefined}
+          style={settings.background?.startsWith('#') ? { background: settings.background } : undefined}
+          onContextMenu={(e) => {
+            // Right click or long press picks a card up, then one tap on a tier button places it.
+            const card = e.target.closest('.card');
+            if (card) { e.preventDefault(); setSelected(card.dataset.id); }
+          }}
+        >
+          <BoardDnd onMove={onMove} renderCard={(id) => board.items[id] && <AnimeCard item={board.items[id]} showTitle={settings.titles} showScore={settings.scores} />}>
+          <TierBoard list={board} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
+          <section className={`pool panel ${POOL} ${tall ? POOL_TALL : POOL_SHORT}`} aria-label="Unranked">
+            {selected && board.items[selected] && (
+              <div className={`row ${PLACING}`} role="group" aria-label="Place the picked show">
+                <strong>{board.items[selected].title}</strong>
+                {[...list.tiers.filter((t) => !t.locked), { id: 'pool', name: 'Unranked' }].map((t) => (
+                  <button key={t.id} style={t.color ? { background: t.color, color: '#14152a' } : undefined} onClick={() => onMove([selected], t.id)}>{t.name}</button>
+                ))}
+                <button onClick={() => (board !== list ? openSeries(selected) : openShow(selected))}>Details</button>
+                <button onClick={() => setSelected(null)}>Cancel</button>
+              </div>
+            )}
+            <div className={`row ${POOL_ROW} ${tall ? POOL_ROW_TALL : POOL_ROW_SHORT}`}>
+              <h2>Unranked ({tray.length})</h2>
+              <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
+              <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
+                <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
+              </select>
+              <button className="order-1 max-tab:inline-flex max-tab:items-center max-tab:justify-center max-tab:order-0" disabled={!tray.length} onClick={() => { const from = list.pool.filter((id) => !resting.has(id)); openShow(from[Math.floor(Math.random() * from.length)]); }}>Random pick</button>
+              <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
+            </div>
+            {resting.size > 0 && (
+              <p className={`muted text-[.8rem] m-0 mb-2 ${tall ? '' : 'max-tab:hidden'}`}>
+                Not here until you score them: {[['on_hold', 'on hold'], ['dropped', 'dropped']].map(([status, name]) => [status, name, [...resting].filter((id) => list.items[id].status === status).length]).filter(([, , n]) => n).map(([status, name, n], i) => (
+                  <span key={status}>{i > 0 && ', '}<button className="link" onClick={() => drill({ status, ranked: 'no', score: 'none' })}>{n} {name}</button></span>
+                ))}
+              </p>
+            )}
+            <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
+              empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
+          </section>
+          </BoardDnd>
+        </div>
+      </div>
+    )
+  );
 
   return (
     <Sites.Provider value={siteNames(user)}>
@@ -728,7 +894,7 @@ function Editor({ auth, onLogout, onSignIn }) {
         <AvatarMenu className="hidden max-tab:inline-flex" {...account} />
       </header>
 
-      <NavBar view={view} onView={setView} onMore={() => setMore(true)} onEarly={(v) => PAGES[v]?.preload()} news={!pref.get('swiped')} account={account} />
+      <NavBar view={base?.view ?? view} onView={setView} onMore={() => setMore(true)} onEarly={(v) => PAGES[v]?.preload()} news={!pref.get('swiped')} account={account} />
       {installHelp && <Dialog title="Install the app" onClose={() => setInstallHelp(false)}><InstallApp notify={notify} /></Dialog>}
       {more && (
         <Dialog title="More" className="sheet" onClose={() => setMore(false)}>
@@ -783,126 +949,23 @@ function Editor({ auth, onLogout, onSignIn }) {
           </p>
         )}
 
-        {view === 'discover' ? (
-          <Discover ws={ws} list={list} malIds={malIds} searchRef={searchRef} act={act} onEdit={user ? editMal : undefined} onAdd={addShow} onLater={watchLater} onDetails={setDetails} notify={notify} />
-        ) : view === 'profile' ? (
-          <Profile {...account} ws={ws} list={list} badge={badge} onDetails={setDetails} notify={notify}
-            onGo={(next) => setView(next)}
-            onDrill={drill}
-            onSync={user ? loadMal : undefined} />
-        ) : view === 'stats' ? (
-          <Stats list={list} watchlist={Object.values(ws.watchlist)} planned={malPlanned} user={user} notify={notify} onDetails={setDetails} onDrill={drill} />
-        ) : view === 'foryou' ? (
-          <ForYou key={list.id} ws={ws} list={list} malIds={malIds} dispatch={dispatch} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
-        ) : view === 'seasonal' ? (
-          <Seasonal ws={ws} list={list} onAdd={addShow} onLater={watchLater} onDetails={setDetails} />
-        ) : view === 'play' ? (
-          <Play key={list.id} list={list} act={act} notify={notify} />
-        ) : view === 'library' ? (
-          <Library key={preset ? step : list.id} tools={undoRedo} collections={collections} onCollections={saveCollections} top={<Queue list={list} queue={upNext} watchlist={ws.watchlist} onChange={setQueue} onStart={startQueued} onDetails={setDetails} />} series={libSeries ? series : null} seriesBusy={libSeries ? seriesError || seriesBusy : ''} bySeries={libSeries}
-            onBySeries={(on) => { setLibSeries(on); pref.set('lib-series', on ? '1' : ''); }} onSeries={setSeriesOpen} onRemoved={offerRemoval} onRemoveMal={user ? (ids) => ids.forEach((id) => malWriter.remove(id, { everything: true })) : undefined} watchlist={ws.watchlist} onQueue={queueShows} onLater={watchLater} onAdd={addShow} list={list} preset={preset} searchRef={searchRef} act={act} dispatch={dispatch} onDetails={setDetails} notify={notify} onEdit={user ? editMal : undefined} />
-        ) : (
-          <div ref={boardRef} className="editor">
-            {!total && !user && <Importer key={list.id} open onImport={importItems} notify={notify} />}
-            {newSequels.length > 0 && sequelKey !== seenSequels && (
-              <section className="panel flex flex-wrap items-center justify-between gap-x-4 gap-y-2 [&_p]:m-0" aria-label="New sequels">
-                <p>{newSequels.length === 1 ? 'A sequel of a show you watched is' : `${newSequels.length} sequels of shows you watched are`} not on your list.</p>
-                <div className="row">
-                  <button className="primary" onClick={() => setReviewing(true)}>Choose which to add</button>
-                  <button onClick={() => { pref.set('seq-seen', sequelKey); setSeenSequels(sequelKey); }}>Not now</button>
-                </div>
-              </section>
-            )}
-            <Watching list={list} parts={partsOf} seriesOf={keyOf} onEdit={user ? editMal : undefined} onDetails={setDetails} onFinished={setFinished} />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-1 mb-3 max-tab:mt-0 max-tab:mb-2 max-tab:gap-1.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                <button className="group inline-flex items-center gap-2.5 max-tab:gap-1.5 min-w-0 p-0 border-0 bg-transparent text-muted text-[.85rem] font-normal hover:text-fg" aria-expanded={numbers} aria-controls="tier-numbers" title="Numbers of this tier list" disabled={!total} onClick={() => setNumbers(!numbers)}>
-                <span>{phone ? `${ranked} of ${total - resting.size} ranked` : `${total} anime · ${ranked} ranked · ${total - ranked - resting.size} unranked`}</span>
-                {/* How the shows are spread over the tiers. */}
-                <span className="flex w-[130px] max-tab:w-9 max-[370px]:hidden h-2 rounded-full overflow-hidden bg-raised" role="img" aria-label={`${Math.round((ranked / (total - resting.size || 1)) * 100)}% ranked`}>
-                  {list.tiers.map((t) => <i key={t.id} style={{ width: `${(t.items.length / (total - resting.size || 1)) * 100}%`, background: t.color }} />)}
-                </span>
-                <span className={`transition-transform ${numbers ? '-rotate-90' : 'rotate-90'}`}><Icon name="chevronRight" /></span>
-                </button>
-                {mal.busy && <span className="muted" role="status">{mal.busy}</span>}
-                {mal.syncing && <span className="muted" role="status">{mal.syncing}</span>}
-                {mal.error && <span className="text-danger text-[.85rem]" role="alert">{mal.error}</span>}
-              </div>
-              <div className={TOOL_ACTIONS}>
-                {undoRedo}
-                {phone ? (
-                  full ? <button onClick={toggleFull}><Icon name="shrink" /> Exit full screen</button>
-                    : <button aria-haspopup="dialog" onClick={() => setTools(true)}><Icon name="filters" /> Tools</button>
-                ) : (
-                  <>
-                    {(user || pref.get('username')) && <button disabled={!!mal.busy} onClick={loadMal}><Icon name="refresh" /> Refresh</button>}
-                    <button onClick={toggleFull}><Icon name="expand" /> Fullscreen</button>
-                    {seasons}
-                    <button onClick={() => setSharing(true)} disabled={!total}><Icon name="image" /> Save image</button>
-                    <button onClick={() => setLinking(true)} disabled={!total}><Icon name="link" /> Share link</button>
-                    <button onClick={() => setOptions(true)}><Icon name="gear" /> Settings</button>
-                  </>
-                )}
-              </div>
-              {numbers && total > 0 && <TierNumbers id="tier-numbers" list={list} onDetails={setDetails} onDrill={drill} onStats={() => setView('stats')} />}
-            </div>
-            <p className="touch-tip muted">Tap a show to pick it, then tap a tier to place it.</p>
-            {grouped && (seriesBusy || seriesError || !series) && <p className="muted" role="status">{seriesError || seriesBusy || 'Grouping series…'}</p>}
-            <div
-              className={`board-area density-${settings.density}`}
-              data-bg={settings.background || undefined}
-              style={settings.background?.startsWith('#') ? { background: settings.background } : undefined}
-              onContextMenu={(e) => {
-                // Right click or long press picks a card up, then one tap on a tier button places it.
-                const card = e.target.closest('.card');
-                if (card) { e.preventDefault(); setSelected(card.dataset.id); }
-              }}
-            >
-              <BoardDnd onMove={onMove} renderCard={(id) => board.items[id] && <AnimeCard item={board.items[id]} showTitle={settings.titles} showScore={settings.scores} />}>
-              <TierBoard list={board} selected={selected} act={act} onMove={onMove} onSelect={onSelect} />
-              <section className={`pool panel ${POOL} ${tall ? POOL_TALL : POOL_SHORT}`} aria-label="Unranked">
-                {selected && board.items[selected] && (
-                  <div className={`row ${PLACING}`} role="group" aria-label="Place the picked show">
-                    <strong>{board.items[selected].title}</strong>
-                    {[...list.tiers.filter((t) => !t.locked), { id: 'pool', name: 'Unranked' }].map((t) => (
-                      <button key={t.id} style={t.color ? { background: t.color, color: '#14152a' } : undefined} onClick={() => onMove([selected], t.id)}>{t.name}</button>
-                    ))}
-                    <button onClick={() => (board !== list ? setSeriesOpen(selected) : setDetails(selected))}>Details</button>
-                    <button onClick={() => setSelected(null)}>Cancel</button>
-                  </div>
-                )}
-                <div className={`row ${POOL_ROW} ${tall ? POOL_ROW_TALL : POOL_ROW_SHORT}`}>
-                  <h2>Unranked ({tray.length})</h2>
-                  <input ref={searchRef} type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search (/)" aria-label="Search unranked" />
-                  <select value={poolSort} onChange={(e) => setPoolSort(e.target.value)} aria-label="Sort unranked">
-                    <option value="added">List order</option><option value="title">Title</option><option value="score">My score</option>
-                  </select>
-                  <button className="order-1 max-tab:inline-flex max-tab:items-center max-tab:justify-center max-tab:order-0" disabled={!tray.length} onClick={() => { const from = list.pool.filter((id) => !resting.has(id)); setDetails(from[Math.floor(Math.random() * from.length)]); }}>Random pick</button>
-                  <button aria-pressed={tall} onClick={() => setTall((t) => !t)}>{tall ? 'Shrink' : 'Expand'}</button>
-                </div>
-                {resting.size > 0 && (
-                  <p className={`muted text-[.8rem] m-0 mb-2 ${tall ? '' : 'max-tab:hidden'}`}>
-                    Not here until you score them: {[['on_hold', 'on hold'], ['dropped', 'dropped']].map(([status, name]) => [status, name, [...resting].filter((id) => list.items[id].status === status).length]).filter(([, , n]) => n).map(([status, name, n], i) => (
-                      <span key={status}>{i > 0 && ', '}<button className="link" onClick={() => drill({ status, ranked: 'no', score: 'none' })}>{n} {name}</button></span>
-                    ))}
-                  </p>
-                )}
-                <Zone id="pool" center ids={pool} items={board.items} same={list.same} settings={settings} selected={selected} label="Unranked"
-                  empty={q ? 'No matches' : total ? 'Everything is ranked' : mal.busy || 'Import anime to begin'} onMove={onMove} onSelect={onSelect} />
-              </section>
-              </BoardDnd>
-            </div>
+        {base && (
+          // Under a show's page it stays in place, unseen, with its filters, search and games as they were.
+          <div className={detail ? 'invisible h-0 overflow-hidden' : 'contents'} data-page={base.view}>
+            <Covered.Provider value={detail}>{section(base)}</Covered.Provider>
           </div>
         )}
+        {view === 'anime' && <DetailsPage key={pageId} page {...about} id={pageId} onClose={leaveItem} onShow={(id) => openPage('anime', id)} />}
+        {view === 'series' && seriesOf(pageId, true)}
       </main>
 
-      {details && <Details key={details} collections={collections} onCollections={saveCollections} list={list} id={details} watchlist={ws.watchlist} queue={upNext} onQueue={(id, on) => (on ? queueShows([id]) : setQueue(dequeue(upNext, id)))} dispatch={dispatch} onAdd={(item, status) => addShow(item, status, 'back')} onLater={watchLater} onRelatives={(show, status) => offerRelatives(show, list.id, status, false, true)} onFinished={setFinished} onEdit={user ? editMal : undefined} onMove={onMove} onSame={act} onRemove={removeShow} onPick={(id) => { setSelected(cardOf(board, id)); setView('editor'); }} onClose={() => setDetails(null)} />}
+      {details && <Details key={details} {...about} id={details} onClose={() => setDetails(null)} />}
       {finished && (
         <Dialog title={`You finished “${finished.title}”`} onClose={() => setFinished(null)}>
           <p>Mark it Completed on {siteNames(user)}? You can score it next.</p>
           <div className="row end">
             <button onClick={() => setFinished(null)}>Not yet</button>
-            <button className="primary" onClick={() => { editMal(finished.id, { status: 'completed' }); setDetails(finished.id); setFinished(null); }}>Mark Completed</button>
+            <button className="primary" onClick={() => { editMal(finished.id, { status: 'completed' }); if (details) setDetails(finished.id); else if (!(view === 'anime' && pageId === finished.id)) openPage('anime', finished.id); setFinished(null); }}>Mark Completed</button>
           </div>
         </Dialog>
       )}
@@ -911,23 +974,10 @@ function Editor({ auth, onLogout, onSignIn }) {
           onAdd={(shows) => { shows.forEach((s) => watchLater(s, false)); if (shows.length) notify(`Saved ${shows.length} ${shows.length === 1 ? 'sequel' : 'sequels'} to Plan to Watch`); }}
           onSkip={(ids) => { const next = [...new Set([...skippedSequels, ...ids])].slice(-500); pref.set('seq-skip', JSON.stringify(next)); setSkippedSequels(next); }} />
       )}
-      {seriesOpen && (() => {
-        const group = series?.groupOf.get(seriesOpen) ?? seriesOpen;
-        const infoOf = (id) => list.items[id] ?? { ...ws.watchlist[id], status: 'plan_to_watch', score: 0, planned: true };
-        const members = series ? seriesIds.filter((id) => (series.groupOf.get(id) ?? id) === group) : [seriesOpen];
-        if (!members.length) return null;
-        const year = (id) => infoOf(id).year || 9999;
-        const isCanon = (id) => !series || series.canon.has(id);
-        members.sort((a, b) => Number(isCanon(b)) - Number(isCanon(a)) || year(a) - year(b) || Number(a) - Number(b));
-        return <Series key={group} members={keepTogether(members, list.same)} same={list.same} series={series} infoOf={infoOf} watchlist={ws.watchlist}
-          tierOf={(id) => list.tiers.find((t) => t.items.includes(id))?.name}
-          onDetails={(id) => { setSeriesOpen(null); setDetails(id); }}
-          onLater={(show) => { saveLater(show); notify(`Saved “${show.title}” to Plan to Watch`); }}
-          onClose={() => setSeriesOpen(null)} />;
-      })()}
+      {seriesOpen && seriesOf(seriesOpen, false)}
       {linking && <ShareLink list={list} user={user} onSignIn={onSignIn} notify={notify} onClose={() => setLinking(false)} />}
       {sharing && <ShareImage list={list} notify={notify} onClose={() => setSharing(false)} />}
-      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={setDetails} onClose={() => setOptions(false)} />}
+      {options && <Settings alerts={alerts} onAlerts={(on) => { setAlerts(on); pref.set('alerts', on ? '1' : ''); }} onSignIn={onSignIn} onLogout={onLogout} ws={ws} list={list} user={user} dispatch={dispatch} act={act} setting={setting} onImport={importItems} onReload={user || pref.get('username') ? loadMal : null} notify={notify} onJump={jump} onOpen={(id) => openPage('anime', id)} onClose={() => setOptions(false)} />}
       {looking.length > 0 && <p className="fixed left-1/2 -translate-x-1/2 bottom-4 z-30 m-0 py-2 px-4 w-max max-w-[92vw] text-[.85rem] bg-surface border border-accent rounded-full shadow-card max-tab:bottom-[calc(var(--tabbar)+10px)]" role="status">Looking for sequels and prequels of “{looking[looking.length - 1]}”…</p>}
       {related[0]?.mode === 'remove' && (
         <RemoveRelated key={related[0].root.id} found={related[0]}

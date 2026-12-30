@@ -9,6 +9,7 @@ import { useStories } from '../lib/useStories.js';
 import { locationOf } from '../lib/tierState.js';
 import { twinsOf } from '../lib/same.js';
 import { Cover } from './AnimeCard.jsx';
+import DetailPage from './DetailPage.jsx';
 import Dialog, { Confirm } from './Dialog.jsx';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
@@ -28,6 +29,9 @@ const EpisodeRatings = lazyPage(() => import('./EpisodeRatings.jsx')); // brings
 
 const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n));
 const LONG = 520; // characters of synopsis shown before "Read more"
+const DIALOG = 'full w-[min(1140px,calc(100vw-40px))] max-w-none max-h-[calc(100dvh-40px)] p-0 overflow-auto bg-surface [backdrop-filter:none] [&_.dialog-body]:p-0 [&_.dialog-body]:relative [&_.dialog-body>header]:absolute [&_.dialog-body>header]:top-3.5 [&_.dialog-body>header]:right-3.5 [&_.dialog-body>header]:z-4 [&_.dialog-body>header_h2]:sr-only [&_.dialog-body>header_button]:bg-black/45 [&_.dialog-body>header_button]:text-white [&_.dialog-body>header_button]:border-transparent [&_.dialog-body>header_button]:backdrop-blur-[8px] max-tab:w-full max-tab:max-w-full max-tab:h-dvh max-tab:max-h-dvh max-tab:m-0 max-tab:border-0 max-tab:rounded-none max-tab:[&_.dialog-body]:pt-[calc(16px+env(safe-area-inset-top))]';
+// As a page it is a card as wide as the page; on phones it reaches the screen's edges.
+const PAGE = 'mx-auto w-full max-w-[1140px] overflow-clip rounded-3xl border border-line bg-surface max-tab:-mt-2.5 max-tab:-mx-(--edge) max-tab:w-[calc(100%+var(--edge)*2)] max-tab:max-w-none max-tab:rounded-none max-tab:border-0';
 
 function Stat({ label, value, icon, note }) {
   return (
@@ -50,9 +54,12 @@ function Synopsis({ text }) {
   );
 }
 
-export default function Details({ list, id: startId, watchlist, collections = [], onCollections, queue = [], onQueue, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
-  const [trail, setTrail] = useState([{ id: startId }]);
+// `page`: shown as a page of its own, where `onShow` opens another show and `onClose` goes back. Otherwise a dialog
+// over what opened it, which keeps its own way back between the shows looked at.
+export default function Details({ page = false, titleHint, onShow, list, id: startId, watchlist, collections = [], onCollections, queue = [], onQueue, onMove, onSame, onRemove, onPick, onAdd, onLater, onRelatives, onEdit, onFinished, onClose }) {
+  const [trail, setTrail] = useState([{ id: startId, title: titleHint }]);
   const { id, title: trailTitle } = trail[trail.length - 1];
+  const openOther = (s) => (page ? onShow(s.id, s.title) : setTrail((t) => [...t, { id: s.id, title: s.title }]));
   const [info, setInfo] = useState({ status: 'loading' });
   const [mal, setMal] = useState(null);
   const credits = useShowCredits(id);
@@ -120,9 +127,13 @@ export default function Details({ list, id: startId, watchlist, collections = []
 
   const figures = 3 + Number(!!data?.anilistScore) + Number(item?.score > 0); // number tiles under the title
   const lockedHere = !!here && !!list.tiers.find((t) => t.id === here)?.locked;
+  const Frame = page ? DetailPage : Dialog;
+  const frame = page
+    ? { onBack: onClose, overlay: true, className: PAGE }
+    : { onClose, className: DIALOG };
   return (
     <>
-    <Dialog title={title} onClose={onClose} className="full w-[min(1140px,calc(100vw-40px))] max-w-none max-h-[calc(100dvh-40px)] p-0 overflow-auto bg-surface [backdrop-filter:none] [&_.dialog-body]:p-0 [&_.dialog-body]:relative [&_.dialog-body>header]:absolute [&_.dialog-body>header]:top-3.5 [&_.dialog-body>header]:right-3.5 [&_.dialog-body>header]:z-4 [&_.dialog-body>header_h2]:sr-only [&_.dialog-body>header_button]:bg-black/45 [&_.dialog-body>header_button]:text-white [&_.dialog-body>header_button]:border-transparent [&_.dialog-body>header_button]:backdrop-blur-[8px] max-tab:w-full max-tab:max-w-full max-tab:h-dvh max-tab:max-h-dvh max-tab:m-0 max-tab:border-0 max-tab:rounded-none max-tab:[&_.dialog-body]:pt-[calc(16px+env(safe-area-inset-top))]">
+    <Frame title={title} {...frame}>
       <div className="relative overflow-hidden isolate pt-[72px] px-9 pb-7 max-tab:pt-16 max-tab:px-5 max-tab:pb-5 after:content-[''] after:absolute after:inset-0 after:-z-1 after:bg-[linear-gradient(180deg,transparent_0,color-mix(in_srgb,var(--surface)_55%,transparent)_90px,var(--surface)_220px)]">
         {backdrop && <img className={`absolute inset-0 w-full object-cover -z-2 ${data?.banner ? 'h-[220px]' : 'h-full blur-[28px] saturate-[1.2] scale-[1.2] opacity-55'}`} src={backdrop} alt="" aria-hidden="true" decoding="async" />}
         {trail.length > 1 && <button className="absolute top-3.5 left-3.5 z-3 bg-black/45 text-white border-transparent backdrop-blur-[8px]" onClick={() => setTrail((t) => t.slice(0, -1))}><Icon name="left" /> Back</button>}
@@ -185,7 +196,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
                     style={t.color && here !== t.id ? { '--tier': t.color } : undefined} onClick={() => { onMove([id], t.id); onClose(); }}>{t.name}</button>
                 ))}
               </div>
-              <button onClick={() => { onPick(id); onClose(); }}>Choose a spot</button>
+              <button onClick={() => { onPick(id); if (!page) onClose(); }}>Choose a spot</button>
             </>
           ) : <div className="row"><SeenIt disabled={!data} onPick={(status) => onAdd(toItem(data), status)} /></div>}
           {!item && (
@@ -232,7 +243,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
             </section>
           )}
           {data && show.format !== 'MUSIC' && (
-            <WatchOrder key={id} root={{ id, title, format: show.format, year: show.year }} list={list} watchlist={watchlist} onOpen={(s) => setTrail((t) => [...t, { id: s.id, title: s.title }])} />
+            <WatchOrder key={id} root={{ id, title, format: show.format, year: show.year }} list={list} watchlist={watchlist} onOpen={openOther} />
           )}
           {onCollections && onList && <ListsCard lists={collections} id={id} onChange={onCollections} />}
           {data && (
@@ -277,7 +288,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
               <ul className="plain grid gap-1.5">
                 {data.relations.map((r) => (
                   <li key={r.id}>
-                    <button className="w-full grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-2 text-left px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-accent [&_svg]:col-start-2 [&_svg]:row-[1/3] [&_svg]:self-center [&_svg]:size-[1em] [&_svg]:text-muted" onClick={() => setTrail((t) => [...t, { id: r.id, title: r.title }])}>
+                    <button className="w-full grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-2 text-left px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-accent [&_svg]:col-start-2 [&_svg]:row-[1/3] [&_svg]:self-center [&_svg]:size-[1em] [&_svg]:text-muted" onClick={() => openOther(r)}>
                       <span className="text-[.72rem] font-bold tracking-[.04em] uppercase text-muted">{words(r.type)}</span>
                       <span className="col-start-1 font-semibold truncate">{r.title}</span>
                       <Icon name="right" />
@@ -290,7 +301,7 @@ export default function Details({ list, id: startId, watchlist, collections = []
           {data && <p className="muted text-[.78rem] m-0">Details from AniList; MAL figures from MyAnimeList.</p>}
         </aside>
       </div>
-    </Dialog>
+    </Frame>
     {savingPoster && <Poster id={id} title={title} covers={[item?.img, data?.img, watchlist[id]?.img]} onClose={() => setSavingPoster(false)} />}
     {removingSaved && (
       <Confirm title={`Remove “${title}” from Plan to Watch${onEdit ? ` and ${sites}` : ''}?`} action="Remove" onClose={() => setRemovingSaved(false)} onConfirm={() => { onLater({ ...show, id, title }); onClose(); }}
