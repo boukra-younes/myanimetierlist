@@ -40,6 +40,7 @@ import { createSync } from './lib/syncEngine.js';
 import { forget, startSession } from './lib/session.js';
 import { OVER, PATHS, leavePage, useRoute, viewAt } from './lib/route.js';
 import { Covered } from './lib/covered.js';
+import { forgetKept } from './lib/useKept.js';
 import { useWidgets } from './lib/useWidgets.js';
 import { clearWidgets } from './lib/widgets.js';
 import { lazyPage, preloadPages } from './lib/lazyPage.jsx';
@@ -796,6 +797,11 @@ function Editor({ auth, onLogout, onSignIn }) {
   };
   const account = { user, onProfile: () => setView('profile'), onSettings: openSettings, onShortcuts: () => setHelp(true), onLogout, onSignIn };
 
+  // The Library's own tab, while it shows what another page asked for, shows everything again.
+  const openSection = (next) => {
+    if (next === 'library' && view === 'library' && preset) forgetKept('library-query', 'library-filters');
+    setView(next);
+  };
   // A tab of a page has its own address; changing tabs does not add a step to go back through.
   const tabbed = (page) => (next) => setView(page, { stay: true }, next, true);
   const section = ({ view, preset, step, sub }) => (
@@ -916,13 +922,15 @@ function Editor({ auth, onLogout, onSignIn }) {
     <Sites.Provider value={siteNames(user)}>
     <div className={SHELL}>
       <header className={TOP}>
-        <img className="hidden size-[30px] flex-none max-tab:block" src={logoIcon} alt="MyAnimeTierList" />
+        {detail
+          ? <button className={`${ICON_BUTTON} tab:hidden -ml-1.5 border-transparent bg-transparent text-fg [&_svg]:size-[22px]`} aria-label="Back" onClick={leaveItem}><Icon name="left" /></button>
+          : <img className="hidden size-[30px] flex-none max-tab:block" src={logoIcon} alt="MyAnimeTierList" />}
         <span className="top-title hidden min-w-0 flex-1 truncate font-display text-[1.3rem] leading-tight font-bold tracking-[-.015em] max-tab:block" aria-hidden="true">{TITLES[view]}</span>
         <span className={`sync ${sync.status}`} role="status">{badge}</span>
         <AvatarMenu className="hidden max-tab:inline-flex" {...account} />
       </header>
 
-      <NavBar view={base?.view ?? view} onView={setView} onMore={() => setMore(true)} onEarly={(v) => PAGES[v]?.preload()} news={!pref.get('swiped')} account={account} />
+      <NavBar view={base?.view ?? view} onView={openSection} onMore={() => setMore(true)} onEarly={(v) => PAGES[v]?.preload()} news={!pref.get('swiped')} account={account} />
       {installHelp && <Dialog title="Install the app" onClose={() => setInstallHelp(false)}><InstallApp notify={notify} /></Dialog>}
       {more && (
         <Dialog title="More" className="sheet" onClose={() => setMore(false)}>

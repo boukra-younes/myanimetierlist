@@ -17,6 +17,7 @@ import TabRow from './TabRow.jsx';
 import { usePhone } from '../lib/usePhone.js';
 import { useSites } from '../lib/sites.js';
 import { MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, STORY, STORY_TONE } from '../lib/ui.js';
+import { useKept } from '../lib/useKept.js';
 
 const RANKINGS = {
   all: 'Top rated', airing: 'Top airing', bypopularity: 'Most popular', favorite: 'Most favourited', upcoming: 'Most anticipated',
@@ -51,9 +52,9 @@ const MODES = ['swipe', 'recs', 'rankings', 'browse'];
 export default function Discover({ tab: address, onTab, ws, list, malIds, searchRef, act, onAdd, onLater, onDetails, onEdit, notify }) {
   const [state, setState] = useState(kept);
   const [query, setQuery] = useState(kept.text.trim());
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const [sort, setSort] = useState('default');
-  const [hideMine, setHideMine] = useState(false);
+  const [filters, setFilters] = useKept('discover-filters', NO_FILTERS);
+  const [sort, setSort] = useKept('discover-sort', 'default');
+  const [hideMine, setHideMine] = useKept('discover-hide-mine', false);
   const [view, setView] = useState(() => pref.get('discover-view') ?? 'rows');
   const [recent, setRecent] = useState(recentSearches);
   const [attempt, setAttempt] = useState(0);

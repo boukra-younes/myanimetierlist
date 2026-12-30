@@ -20,6 +20,7 @@ import { reviewYears, yearReview } from '../lib/yearReview.js';
 import { THEMES, makeYearImage } from '../lib/tierImage.js';
 import { saveFile } from '../lib/saveFile.js';
 import { pref } from '../lib/storage.js';
+import { useKept } from '../lib/useKept.js';
 const COVERS = 'rank-covers list-none p-0 m-0 grid gap-1 [&_li]:relative [&_li]:min-w-0 [&_li]:pt-[150%] [&_button]:absolute [&_button]:inset-0 [&_button]:block [&_button]:w-full [&_button]:h-full [&_button]:p-0 [&_button]:border-0 [&_button]:[background:none] [&_button]:overflow-hidden [&_button]:rounded-md [&_img]:w-full [&_img]:h-full [&_img]:object-cover [&_img]:block [&_.nocover]:w-full [&_.nocover]:h-full [&_.nocover]:block [&_.nocover]:text-[.55rem] [&_.nocover]:overflow-hidden [&_.nocover]:[background:var(--raised)] [&_.nocover]:p-0.5';
 
 const TABS = [['overview', 'Overview'], ['genres', 'Genres'], ['tags', 'Tags'], ['studios', 'Studios'], ['people', 'Staff'], ['voices', 'Voice actors'], ['taste', 'Taste'], ['time', 'Time'], ['activity', 'Activity'], ['year', 'Year in review']];
@@ -564,7 +565,7 @@ export default function Stats({ tab: address, onTab, list, watchlist = [], plann
   const phone = usePhone();
   const tab = TABS.some(([key]) => key === address) ? address : 'overview'; // /stats/genres
   const setTab = (next) => { if (next !== tab) onTab(next === 'overview' ? null : next); };
-  const [scope, setScope] = useState('all');
+  const [scope, setScope] = useKept('stats-scope', 'all');
   // Plan to Watch from the Watch later list and from MyAnimeList, each show once.
   const saved = useMemo(() => {
     const seen = new Set(Object.keys(list.items));

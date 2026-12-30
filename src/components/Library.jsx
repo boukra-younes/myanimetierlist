@@ -18,6 +18,9 @@ import { usePhone } from '../lib/usePhone.js';
 import MalControls from './MalControls.jsx';
 import SeenIt from './SeenIt.jsx';
 import Icon from './Icon.jsx';
+import { useKept } from '../lib/useKept.js';
+import { libraryQuery, readLibrary } from '../lib/libraryAddress.js';
+import { PATHS } from '../lib/route.js';
 
 /** How many shows fit across the list, read from the grid the stylesheet lays out. */
 function useColumns(probe, view) {
@@ -109,12 +112,22 @@ const SeriesEntry = memo(function SeriesEntry({ members, items, same, series, ti
 });
 
 export default function Library({ top, tools, series, seriesBusy, bySeries, onBySeries, onSeries, onRemoved, onRemoveMal, watchlist, collections = [], onCollections, onQueue, onLater, onAdd, list: board, preset, searchRef, act, dispatch, onDetails, notify, onEdit }) {
-  const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState(() => ({ ...NO_FILTERS, ...preset }));
+  // Asked for by the address or by the page that led here; otherwise as they were left.
+  const [asked] = useState(() => readLibrary(window.location.search) ?? (preset ? { query: '', filters: { ...NO_FILTERS, ...preset } } : null));
+  const [query, setQuery] = useKept('library-query', '', asked?.query);
+  const [filters, setFilters] = useKept('library-filters', NO_FILTERS, asked?.filters);
+  useEffect(() => {
+    const write = () => { // also after a step back, which may land on an older address of this page
+      if (window.location.pathname === PATHS.library) window.history.replaceState(window.history.state, '', PATHS.library + libraryQuery(query, filters));
+    };
+    write();
+    window.addEventListener('popstate', write);
+    return () => window.removeEventListener('popstate', write);
+  }, [query, filters]);
   const [sort, setSort] = useState(() => (SORTS[pref.get('lib-sort')] ? pref.get('lib-sort') : 'title'));
-  const [reverse, setReverse] = useState(false);
+  const [reverse, setReverse] = useKept('library-reverse', false);
   const [view, setView] = useState(() => pref.get('lib-view') ?? 'grid');
-  const [group, setGroup] = useState('');
+  const [group, setGroup] = useKept('library-group', '');
   const [showFilters, setShowFilters] = useState(false);
   // The search bar floats under the top of the screen while the list scrolls, and settles back in place at the top.
   const markRef = useRef(null);

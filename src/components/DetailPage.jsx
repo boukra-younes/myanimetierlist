@@ -23,12 +23,12 @@ export default function DetailPage({ title, onBack, overlay = false, named = fal
         ? (
           <>
             <h1 className="sr-only">{title}</h1>
-            <button className="absolute top-3.5 left-3.5 z-4 bg-black/45 text-white border-transparent backdrop-blur-[8px]" onClick={onBack}><Icon name="left" /> Back</button>
+            <button className="max-tab:hidden absolute top-3.5 left-3.5 z-4 bg-black/45 text-white border-transparent backdrop-blur-[8px]" onClick={onBack}><Icon name="left" /> Back</button>
           </>
         )
         : (
           <header className="mb-3 grid justify-items-start gap-2">
-            <button onClick={onBack}><Icon name="left" /> Back</button>
+            <button className="max-tab:hidden" onClick={onBack}><Icon name="left" /> Back</button>
             <h1 className={`m-0 ${named ? PAGE_TITLE : ''}`}>{title}</h1>
           </header>
         )}

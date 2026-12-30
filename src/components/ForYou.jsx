@@ -10,6 +10,7 @@ import Options from './Options.jsx';
 import TabRow from './TabRow.jsx';
 import { usePhone } from '../lib/usePhone.js';
 import { MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_HEAD, SHELF_ROW, STORY, STORY_TONE } from '../lib/ui.js';
+import { useKept } from '../lib/useKept.js';
 
 const facts = (s) => [s.year, words(s.format), s.episodes && `${s.episodes} eps`, s.anilistScore && `${s.anilistScore}% score`].filter(Boolean);
 
@@ -75,7 +76,7 @@ export default function ForYou({ ws, list, malIds, dispatch, onAdd, onLater, onD
   const [result, setResult] = useState({ status: 'loading', links: [], extra: [] });
   const [attempt, setAttempt] = useState(0);
   const [hidden, setHidden] = useState(() => new Set());
-  const [filters, setFilters] = useState(NO_PICK_FILTERS);
+  const [filters, setFilters] = useKept('foryou-filters', NO_PICK_FILTERS);
   const [spot, setSpot] = useState(0);
   const phone = usePhone();
   const [sheet, setSheet] = useState(false); // phones: the filters

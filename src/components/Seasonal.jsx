@@ -12,6 +12,7 @@ import Icon from './Icon.jsx';
 import Options from './Options.jsx';
 import { usePhone } from '../lib/usePhone.js';
 import { ICON_BUTTON, MATCH, PAGE_TITLE, REC, REC_ACTIONS, REC_BODY, REC_COVER, REC_GRID, REC_META, REC_TITLE, REC_TOOLS, REC_WHY, SHELF, SHELF_GRID, STORY, STORY_TONE, TAB_ROW } from '../lib/ui.js';
+import { useKept } from '../lib/useKept.js';
 
 const SORTS = {
   popularity: ['Popularity', (a, b) => (b.alPopularity ?? 0) - (a.alPopularity ?? 0)],
@@ -64,16 +65,16 @@ export default function Seasonal({ tab: address, onTab, ws, list, onAdd, onLater
   const tab = address === 'watch' ? 'watch' : 'season'; // /seasonal/watch
   const setTab = (next) => { if (next !== tab) onTab(next === 'season' ? null : next); };
   const [view, setView] = useState(() => (VIEWS[pref.get('season-view')] ? pref.get('season-view') : 'posters'));
-  const [at, setAt] = useState(() => currentSeason());
+  const [at, setAt] = useKept('season-at', currentSeason);
   const [pages, setPages] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState({ status: 'loading', shows: [] });
-  const [filters, setFilters] = useState(NONE);
-  const [query, setQuery] = useState('');
-  const [fresh, setFresh] = useState(false); // hide what is already listed or saved
-  const [onlyMine, setOnlyMine] = useState(false);
+  const [filters, setFilters] = useKept('season-filters', NONE);
+  const [query, setQuery] = useKept('season-query', '');
+  const [fresh, setFresh] = useKept('season-fresh', false); // hide what is already listed or saved
+  const [onlyMine, setOnlyMine] = useKept('season-mine', false);
   const [showFilters, setShowFilters] = useState(false);
-  const [sort, setSort] = useState('popularity');
+  const [sort, setSort] = useKept('season-sort', 'popularity');
   const go = (next) => { setAt(next); setPages(1); setRefresh(0); setResult({ status: 'loading', shows: [] }); };
 
   useEffect(() => {

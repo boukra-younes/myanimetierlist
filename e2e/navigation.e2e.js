@@ -54,7 +54,7 @@ for (const [label, use] of [['wide screen', {}], ['phone', { viewport: { width: 
       await nav(page, 'Library');
       for (const id of [1, 10]) {
         await page.getByRole('button', { name: `Details of Show ${id}`, exact: true }).first().click();
-        await page.getByRole('article').getByRole('button', { name: 'Back' }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click(); // on a phone it is in the top bar
         await expect(page.getByRole('article')).toHaveCount(0);
         await nav(page, 'Library'); // at once, while the step back is still on its way
       }
@@ -251,4 +251,48 @@ test('tabs have addresses: links open them, reload keeps them, and back leaves t
   await expect(page.getByRole('heading', { name: 'Blind ranking' })).toBeVisible();
   await page.getByRole('button', { name: 'All games' }).click();
   await expect(page).toHaveURL(/\/play$/);
+});
+
+test('the library keeps its search and filters, and says them in its address', async ({ page }) => {
+  await seed(page, workspace(60));
+  await page.goto('/library');
+  const search = page.getByRole('searchbox');
+  const count = page.getByText(/ match/).first();
+  await search.fill('Show 1');
+  await page.getByRole('button', { name: /^Completed/ }).first().click();
+  await expect(page).toHaveURL(/\/library\?q=Show\+1&status=completed$/);
+  const matches = await count.textContent();
+
+  await nav(page, 'Editor'); // away and back: as it was left
+  await nav(page, 'Library');
+  await expect(search).toHaveValue('Show 1');
+  await expect(count).toHaveText(matches);
+  await expect(page).toHaveURL(/\/library\?q=Show\+1&status=completed$/);
+
+  await page.reload(); // and from the address alone
+  await expect(search).toHaveValue('Show 1');
+  await expect(count).toHaveText(matches);
+
+  await page.goto('/library?q=Show+2');
+  await expect(search).toHaveValue('Show 2');
+  await page.getByRole('searchbox').fill('');
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the way back from a show is in the top bar, and stays in reach', async ({ page }) => {
+    await seed(page, workspace(8));
+    await page.goto('/library');
+    await page.getByRole('button', { name: 'Details of Show 3' }).first().tap();
+    await expect(page.getByRole('article', { name: 'Show 3' })).toBeVisible();
+    const back = page.getByRole('banner').getByRole('button', { name: 'Back' });
+    await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveCount(1); // not twice
+    await page.mouse.wheel(0, 600);
+    await expect(back).toBeInViewport();
+    await back.tap();
+    await view(page, 'library');
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Back' })).toHaveCount(0);
+  });
 });
