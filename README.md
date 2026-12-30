@@ -3,6 +3,7 @@
 React + Vite app, deployed on **Vercel** with **Supabase** for account storage.
 
 ## Run
+Needs Node 22.12 or later.
 ```
 npm install
 npm run dev     # interface only (no username import, login or account saving)

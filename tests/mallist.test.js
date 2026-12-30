@@ -1,4 +1,3 @@
-import { sign } from '../server/session.js';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyWorkspace, newList } from '../shared/schema.js';
 import { mallist } from '../server/mallist.js';
