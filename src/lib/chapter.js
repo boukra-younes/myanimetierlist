@@ -18,6 +18,8 @@ export function isChapter(format, types, long) {
   if (!EXTRA_FORMATS.has(format)) return !format || STORY_FORMATS.has(format);
   const has = new Set(types);
   if (has.has('SEQUEL') && has.has('PREQUEL')) return true;
+  // Another version of one series that leads into its sequel (Steins;Gate 0's Divide by Zero).
+  if (has.has('SEQUEL') && has.has('ALTERNATIVE') && !has.has('PARENT')) return true;
   return !!long && !has.has('PARENT') && (has.has('SEQUEL') || has.has('PREQUEL'));
 }
 

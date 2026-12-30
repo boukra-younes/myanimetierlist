@@ -281,6 +281,22 @@ describe('/api/episodes', () => {
     }
   });
 
+  it('keeps a sequel with its series where a special of another version leads into it (Steins;Gate 0)', async () => {
+    const { ask } = serve({
+      mal_imdb: [{ mal_id: 1, imdb: 'tt1', season: 1 }, { mal_id: 3, imdb: 'tt3', season: 1 }],
+      imdb_series: [{ imdb: 'tt1', title: 'Gate', updated_at: now }, { imdb: 'tt3', title: 'Gate 0', year: 2018, until: 2018, keys: ['gate0'], updated_at: now }],
+      imdb_episodes: [...rows({ 1: ['One', 'Two', 'Three', 'Four'] }), ...['Zero A', 'Zero B', 'Zero C', 'Zero D'].map((title, i) => ({ parent: 'tt3', season: 1, episode: i + 1, imdb: `tt3${i}`, title, rating: 9, votes: 9, year: 2018 }))],
+      anime_cards: [card(1, 'Gate', 4, { year: 2011 }), card(2, 'Gate 0: Divide by Zero', 1, { format: 'OVA', year: 2015 }), card(3, 'Gate 0', 4, { year: 2018 })],
+      anime_graph: [related(1, ['ALTERNATIVE', '2', 'OVA']), { ...related(2, ['ALTERNATIVE', '1', 'TV'], ['SEQUEL', '3', 'TV']), fmt: 'OVA' }, related(3, ['PREQUEL', '2', 'OVA'], ['PREQUEL', '1', 'TV'])],
+    });
+    for (const id of [1, 2, 3]) {
+      const { body } = await ask(id);
+      expect(body.imdb).toBe('tt1');
+      expect(body.seasons.map((x) => [x.id, x.episodes?.length])).toEqual([['1', 4], ['3', 4]]);
+      expect(body.extras.map((x) => [x.id, x.of, x.episodes.length])).toEqual([['2', '3', 1]]);
+    }
+  });
+
   /** The three entries, a sequel and a special that nobody linked, and IMDb's series with these names: [id, name, year, episodes]. */
   const more = (...series) => {
     const tables = show();

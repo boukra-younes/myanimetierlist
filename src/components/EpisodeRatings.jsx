@@ -114,6 +114,14 @@ function Season({ series, group, mine, seen, hide, here, on }) {
   );
 }
 
+/** Where a special belongs: with the season it leads into, or after the one it follows. */
+function placeOf(series, x) {
+  if (series.seasons.length < 2) return null;
+  const into = x.of && series.seasons.find((s) => s.id === x.of);
+  const text = into ? `part of ${into.label}` : x.after >= 0 && `after ${series.seasons[x.after].label}`;
+  return text ? <span className="text-muted text-[.8rem]"> · {text}</span> : null;
+}
+
 /** OVAs, specials and recaps: beside the seasons, never counted with them. */
 function Extras({ series, mine, seen, hide, on }) {
   if (!series.extras.length) return null;
@@ -130,7 +138,7 @@ function Extras({ series, mine, seen, hide, on }) {
                 {x.episodes.map((e) => <Cell key={e.n} e={e} masked={masked(e)} on={e === on} name={whichEpisode(series, e)} />)}
               </span>
               <span className={`text-[.88rem] min-w-0 flex-[1_1_180px] ${x.id !== null && x.id === mine ? 'text-accent font-semibold' : ''}`}>
-                {title ?? 'Special'}{x.after >= 0 && series.seasons.length > 1 && <span className="text-muted text-[.8rem]"> · after {series.seasons[x.after].label}</span>}
+                {title ?? 'Special'}{placeOf(series, x)}
               </span>
             </li>
           );

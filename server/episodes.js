@@ -6,6 +6,7 @@
 // elsewhere.js, and what they are all called in labels.js.
 import { cardsFor, countCards, graphFor, lookups, saveCards } from './graph.js';
 import { json } from './http.js';
+import { nameKey } from '../shared/nameKey.js';
 import { NUMBERED, alike } from './align.js';
 import { elsewhere, isSpecial, strangers } from './elsewhere.js';
 import { beside, label, numberIn, titlesOf } from './labels.js';
@@ -51,11 +52,41 @@ async function relationsOf(ids, ctx) {
 }
 
 /**
+ * Specials among `ids` that lead from a series into its sequel as another version of the one (Steins;Gate, Divide by Zero, Steins;Gate 0):
+ * [{ special, from, to }] ids. The sequel has the series' name and more.
+ */
+async function bridges(ids, ctx) {
+  if (!ids.length) return [];
+  const { records } = await relationsOf(ids, ctx);
+  const found = [...records].flatMap(([special, { f, e }]) => {
+    const alt = e.find(([type, , format]) => type === 'ALTERNATIVE' && format === 'TV');
+    const next = e.find(([type, , format]) => type === 'SEQUEL' && format === 'TV');
+    return SHORT.has(f) && alt && next ? [{ special: String(special), from: String(alt[1]), to: String(next[1]) }] : [];
+  });
+  if (!found.length) return [];
+  const { shows } = await readShows(found.flatMap((b) => [b.from, b.to]), ctx);
+  const key = (id) => nameKey(shows.get(id)?.title ?? '');
+  return found.filter((b) => key(b.from) && key(b.to).startsWith(key(b.from)));
+}
+
+/** The series a show reaches through such a special, being it or its sequel: { imdb } or null. */
+async function bridgedSeries(id, { get, ctx }) {
+  const own = (await relationsOf([id], ctx)).records.get(id);
+  const specials = SHORT.has(own?.f) ? [id] : (own?.e ?? []).filter(([type, , format]) => type === 'PREQUEL' && SHORT.has(format)).map((e) => String(e[1]));
+  const [bridge] = (await bridges(specials, ctx)).filter((b) => b.special === id || b.to === id);
+  if (!bridge) return null;
+  const [link] = await get(`mal_imdb?mal_id=eq.${bridge.from}&select=imdb,season`);
+  return link && link.season !== 0 ? { imdb: link.imdb } : null;
+}
+
+/**
  * The IMDb series a show belongs to, or null: { imdb, as: the show whose very name it has, where nobody linked that one }. The one it is
  * linked to, else that of a show right beside it. Where those are not linked either: of the shows before and after it, the earliest
  * that is linked or has a title of its name there, so that it is the same series from wherever it is opened.
  */
 async function seriesOf(id, { get, readRows, ctx }) {
+  const bridged = await bridgedSeries(id, { get, ctx }).catch(() => null);
+  if (bridged) return bridged;
   const [link] = await get(`mal_imdb?mal_id=eq.${id}&select=imdb,season`);
   // A special may be linked to a title that nobody's seasons are linked to (the OVAs of Ranma ½ are).
   if (link && (link.season !== 0 || (await get(`mal_imdb?imdb=eq.${link.imdb}&select=season`)).some((l) => l.season !== 0))) return { imdb: link.imdb };
@@ -94,7 +125,7 @@ async function seriesOf(id, { get, readRows, ctx }) {
 /**
  * Shows related to a series' entries `ids` that the link list does not have in it; `open`: the open show, which may be one of them.
  * { found: Map id -> is it a sequel or prequel?, near: Map id -> ids it is related to, far: ids of spin-offs, recaps and loose: of those in
- * `found`, and of shorts of a spin-off, done: all of it could be read }.
+ * `found`, and of shorts of a spin-off, bridges: see bridges, done: all of it could be read }.
  */
 async function relatives(ids, open, imdb, get, ctx) {
   const found = new Map();
@@ -103,12 +134,16 @@ async function relatives(ids, open, imdb, get, ctx) {
   const far = new Set(), loose = new Set(), recaps = new Set();
   const touch = (a, b) => { if (!near.has(a)) near.set(a, new Set()); near.get(a).add(b); };
   let level = ids, done = true, own = [];
+  const across = [];
   for (let round = 0; round < 3 && level.length; round++) {
     if (Date.now() > ctx.until - 1500) { done = false; break; }
     const { records, missing } = await relationsOf([...new Set([...level.slice(0, 50), ...(round ? [] : [open])])], ctx);
     if (missing.length) done = false;
     if (!round && !known.has(open)) { own = records.get(open)?.e ?? []; records.delete(open); }
     const fresh = new Map();
+    const others = [...records.values()].flatMap((r) => r.e).filter(([type, , format]) => type === 'ALTERNATIVE' && SHORT.has(format)).map((e) => String(e[1]));
+    const crossed = (await bridges([...new Set(others)], ctx)).filter((b) => records.has(b.from) && !known.has(b.to));
+    for (const b of crossed) { across.push(b); fresh.set(b.to, true); }
     for (const [id, { e }] of records) {
       for (const [type, other, format] of e) {
         if (BESIDE.has(type)) { if (format === 'TV') far.add(other); else if (SHORT.has(format)) loose.add(other); }
@@ -121,7 +156,7 @@ async function relatives(ids, open, imdb, get, ctx) {
     }
     if (!fresh.size) break;
     const links = await get(`mal_imdb?mal_id=in.(${[...fresh.keys()].join(',')})&select=mal_id,imdb,season`);
-    for (const l of links) if (l.imdb !== imdb && l.season !== 0) fresh.delete(String(l.mal_id)); // a season of another series
+    for (const l of links) if (l.imdb !== imdb && l.season !== 0 && !crossed.some((b) => b.to === String(l.mal_id))) fresh.delete(String(l.mal_id)); // a season of another series
     for (const [id, chain] of fresh) { known.add(id); found.set(id, chain); }
     level = [...fresh].filter(([, chain]) => chain).map(([id]) => id);
   }
@@ -133,7 +168,7 @@ async function relatives(ids, open, imdb, get, ctx) {
     found.set(open, found.get(open) || (CHAIN.has(type) && (ids.includes(other) || !!found.get(other))));
   }
   const others = (list) => [...list].filter((id) => !known.has(id) && !found.has(id)).slice(0, 50);
-  return { found, near, far: others(far), loose: others(loose), recaps, done };
+  return { found, near, far: others(far), loose: others(loose), recaps, bridges: across, done };
 }
 
 /**
@@ -217,9 +252,9 @@ async function gather(id, { imdb, as }, { get, save, readRows, fetchImpl }, ctx)
   // With the sequels and specials that the link list misses: they are related to the ones it has.
   const [known, kin] = await Promise.all([
     readShows([...new Set([...hints.keys(), id])], ctx),
-    relatives(main.length ? main : [...hints.keys()], id, imdb, get, ctx).catch(() => ({ found: new Map(), near: new Map(), far: [], loose: [], recaps: new Set(), done: false })),
+    relatives(main.length ? main : [...hints.keys()], id, imdb, get, ctx).catch(() => ({ found: new Map(), near: new Map(), far: [], loose: [], recaps: new Set(), bridges: [], done: false })),
   ]);
-  const more = await readShows([...kin.found.keys(), ...kin.loose].filter((x) => !known.shows.has(x)), ctx);
+  const more = await readShows([...kin.found.keys(), ...kin.loose, ...kin.bridges.map((b) => b.special)].filter((x) => !known.shows.has(x)), ctx);
   const all = {
     id, imdb, series, rows, hints, listed, main, kin, shows: new Map([...known.shows, ...more.shows]), sole: !links.some((l) => l.season !== 0),
     rough: known.rough || more.rough || !kin.done, names: new Map(), totals: new Map(), partial: false,
@@ -303,6 +338,15 @@ async function complete(all, tools) {
     if (it || (real(show, like.only) && !listed.has(String(show.id)) && same)) seasons.splice(at, 0, entry);
   }
 
+  // The special that leads into a sequel is listed with it, rated or not.
+  for (const b of kin.bridges) {
+    const show = shows.get(b.special);
+    if (!show || !aired(show) || !seasons.some((s) => String(s.show?.id) === b.to)) continue;
+    const had = extras.find((e) => String(e.show?.id) === b.special);
+    if (had) had.leads = b.to;
+    else extras.push({ show: { ...show, id: Number(b.special) }, rows: Array(show.n || 1).fill(null), leads: b.to });
+  }
+
   for (const s of seasons) if (!ratedIn(s.rows)) s.rows = null;
   seasons = seasons.filter((s) => s.rows || real(s.show, like.only));
   const mine = (s) => String(s.show?.id) === id;
@@ -323,7 +367,7 @@ function answerOf({ imdb, series, names, partial, rough }, { seasons, extras }) 
   const bases = seasons.flatMap((s) => (s.show ? titlesOf(s.show) : []));
   const last = (list) => { const r = list.findLast(Boolean); return r.season * 10000 + r.episode; };
   /** The season a special is listed with: IMDb's order, or when it aired. */
-  const after = (e) => (e.from ? airedAfter(seasons.filter((s) => !s.aside), e.show) - 1
+  const after = (e) => (e.leads ? seasons.findIndex((s) => String(s.show?.id) === e.leads) - 1 : e.from ? airedAfter(seasons.filter((s) => !s.aside), e.show) - 1
     : seasons.findLastIndex((s) => !s.from && s.rows?.some(Boolean) && last(s.rows) < e.rows[0].season * 10000 + (e.rows[0].episode || 0)));
   return {
     found: true, imdb, title: series?.title ?? null, updatedAt: series?.updated_at ?? null,
@@ -339,6 +383,7 @@ function answerOf({ imdb, series, names, partial, rough }, { seasons, extras }) 
     extras: extras.map((e) => ({
       id: e.show ? String(e.show.id) : null, title: e.show?.title ?? null, name: e.show?.title ? beside(e.show.title, bases) : null, after: after(e),
       ...(e.from && { from: { imdb: e.from, title: e.fromTitle } }),
+      ...(e.leads && { of: e.leads }),
       episodes: e.rows.map((r) => [r?.rating ?? null, r?.votes ?? 0, r?.title && !NUMBERED.test(r.title) ? cut(r.title) : null, r?.imdb ?? null]),
     })).sort((x, y) => x.after - y.after),
     ...(partial && { partial: true }), // more names are still being read: ask again soon

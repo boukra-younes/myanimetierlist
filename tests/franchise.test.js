@@ -54,10 +54,10 @@ describe('stories that continue through an alternative version', () => {
     4: [rel('PREQUEL', '3', 'OVA')],
   };
   const everything = (table) => async (ids) => Object.keys(table).map((id) => ({ id, relations: table[id] }));
-  it('finds the show that follows the alternative version, whose OVAs stay choices', async () => {
+  it('counts the version that leads on as part of the story, and leaves the other OVA a choice', async () => {
     const found = await franchise('1', everything(gate));
-    expect(found.main.map((s) => s.id)).toEqual(['4']);
-    expect(found.extras.map((c) => c.show.id).sort()).toEqual(['2', '3']); // both OVAs stay choices
+    expect(found.main.map((s) => s.id)).toEqual(['3', '4']);
+    expect(found.extras.map((c) => c.show.id)).toEqual(['2']);
   });
   it('does not join a separate adaptation that has no story links of its own', async () => {
     const table = {
@@ -84,7 +84,7 @@ describe('alternative versions whose own links are not known yet', () => {
     const asked = [];
     // Like the database: answers only for the shows asked about, never for their neighbours.
     const found = await franchise('1', async (ids) => { asked.push(ids); return ids.map((id) => ({ id, relations: table[id] ?? [] })); });
-    expect(found.main.map((s) => s.id)).toEqual(['4']);
+    expect(found.main.map((s) => s.id)).toEqual(['3', '4']);
     expect(asked.flat()).toContain('3');
   });
 });
