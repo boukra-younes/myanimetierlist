@@ -40,10 +40,10 @@ const Cell = memo(function Cell({ e, masked, here, on, name }) {
   const state = masked ? 'hidden' : about(e);
   return (
     <span role="img" data-ep={keyOf(e)} data-here={here || undefined} aria-label={`${name}, ${state}`}
-      className={`h-9 rounded-md grid content-center justify-items-center leading-none tabular-nums cursor-default select-none ${masked ? MASK : e.rating ? '' : 'bg-raised text-muted'} ${on ? 'outline-2 outline-fg' : here ? 'outline-2 outline-accent outline-offset-1' : ''}`}
+      className={`h-10 rounded-md grid content-center justify-items-center leading-none tabular-nums cursor-default select-none ${masked ? MASK : e.rating ? '' : 'bg-raised text-muted'} ${on ? 'outline-2 outline-fg' : here ? 'outline-2 outline-accent outline-offset-1' : ''}`}
       style={!masked && e.rating ? paint(e.rating) : undefined}>
-      <span aria-hidden="true" className={`text-[.6rem] font-medium ${masked ? 'text-muted' : 'opacity-75 mb-[3px]'}`}>{e.n}</span>
-      {!masked && <span aria-hidden="true" className="text-[.72rem] font-bold">{e.rating ? score(e.rating) : '–'}</span>}
+      <span aria-hidden="true" className={`text-[.65rem] font-medium ${masked ? 'text-muted' : 'opacity-70 mb-[3px]'}`}>{e.n}</span>
+      {!masked && <span aria-hidden="true" className="text-[.82rem] font-bold">{e.rating ? score(e.rating) : '–'}</span>}
     </span>
   );
 });
@@ -56,7 +56,7 @@ const Cells = memo(function Cells({ series, episodes, seen, hide, here, on, mine
   const [turned, setTurned] = useState({}); // block -> open or closed by hand
   const blocks = useMemo(() => blocksOf(episodes), [episodes]);
   const cells = (block) => (
-    <div className={`grid gap-[3px] ${episodes.length > MANY ? 'grid-cols-20 max-tab:grid-cols-10 max-[359px]:grid-cols-5' : 'grid-cols-13 max-tab:grid-cols-[repeat(auto-fill,minmax(36px,1fr))]'}`}>
+    <div className={`grid gap-1 ${episodes.length > MANY ? 'grid-cols-5 @min-[330px]:grid-cols-10 @min-[680px]:grid-cols-20' : 'grid-cols-[repeat(auto-fill,minmax(38px,1fr))] @min-[600px]:grid-cols-13'}`}>
       {block.map((e) => <Cell key={e.n} e={e} masked={hide && !seen(e)} here={e === here} on={e === on} name={whichEpisode(series, e)} />)}
     </div>
   );
@@ -201,7 +201,7 @@ function Line({ series, seen, hide, here }) {
 }
 
 const Frame = ({ title, children }) => (
-  <section className="ep-ratings relative my-[18px] mx-0 grid grid-cols-[minmax(0,1fr)] gap-3" aria-label="Episode ratings">{title ?? <h3 className="m-0">Episode ratings</h3>}{children}</section>
+  <section className="ep-ratings @container relative my-[18px] mx-0 grid grid-cols-[minmax(0,1fr)] gap-3" aria-label="Episode ratings">{title ?? <h3 className="m-0">Episode ratings</h3>}{children}</section>
 );
 
 /** IMDb ratings of every episode of the series a show belongs to: one season after the other, as MyAnimeList has them. */
