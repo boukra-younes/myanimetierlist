@@ -73,6 +73,9 @@ describe('IMDb sync', () => {
     expect([...series.get('tt2').names]).toEqual(['Bleach', 'BLEACH 千年血戦篇']);
     expect([series.get('tt2').asian, series.get('tt3').asian]).toEqual([true, false]);
     expect(keysOf(series.get('tt2').names)).toEqual(['bleach', 'bleach千年血戦篇']);
+    // Cut in the middle of a character, it would be no text any more.
+    const [long] = keysOf([`${'吉'.repeat(119)}𠮷野家`]);
+    expect([long.length, long.isWellFormed()]).toEqual([120, true]);
   });
   it('keeps every linked series, and of the others the best known ones there is room for', () => {
     const series = new Map([['a', { linked: true }], ['b', { asian: true }], ['c', { asian: true }], ['d', { asian: true }], ['e', { asian: false }], ['f', { asian: true }]]);

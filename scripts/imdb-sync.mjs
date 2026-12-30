@@ -30,6 +30,8 @@ export function mappingRows(entries) {
 }
 
 const cell = (v) => (v === '\\N' || v === undefined ? null : v);
+/** Not longer than the database needs it, and never cut through the middle of a character: it would refuse that. */
+const cut = (text, length = 300) => text.slice(0, length).toWellFormed();
 const year = (v) => (/^\d{4}$/.test(v ?? '') ? Number(v) : null);
 const idOf = (line) => line.slice(0, line.indexOf('\t'));
 
@@ -42,7 +44,7 @@ export function seriesLine(line, linked) {
   if (!known && !/^tt\d+\ttv(?:Mini)?Series\t/.test(line)) return null;
   const [imdb, , title, original, adult, from, to, , genres] = line.split('\t');
   if (!known && (adult === '1' || !(genres ?? '').split(',').includes('Animation'))) return null;
-  return { imdb, title: cell(title)?.slice(0, 300) ?? null, year: year(from), until: year(to), names: new Set([title, original].filter(cell)), linked: known, asian: false };
+  return { imdb, title: cell(title) && cut(title), year: year(from), until: year(to), names: new Set([title, original].filter(cell)), linked: known, asian: false };
 }
 
 /** title.episode.tsv: tconst parentTconst seasonNumber episodeNumber */
@@ -77,8 +79,8 @@ export function englishName(line, episodes) {
   if (!episodes.has(idOf(line))) return null;
   const [imdb, , title, region, language, , , original] = line.split('\t');
   if (!title) return null;
-  if (language === 'en') return { imdb, title: title.slice(0, 300), rank: original === '1' ? 1 : 0 };
-  if (language === '\\N' && ENGLISH_REGIONS.has(region)) return { imdb, title: title.slice(0, 300), rank: 2 };
+  if (language === 'en') return { imdb, title: cut(title), rank: original === '1' ? 1 : 0 };
+  if (language === '\\N' && ENGLISH_REGIONS.has(region)) return { imdb, title: cut(title), rank: 2 };
   return null;
 }
 
@@ -93,7 +95,7 @@ export function addName(line, series) {
 }
 
 /** Its names the way they are compared, at most forty of them. */
-export const keysOf = (names) => [...new Set([...names].map((n) => nameKey(n).slice(0, 120)).filter(Boolean))].slice(0, 40);
+export const keysOf = (names) => [...new Set([...names].map((n) => cut(nameKey(n), 120)).filter(Boolean))].slice(0, 40);
 
 /**
  * The series to keep, out of `series` (Map) with these `episodes`: every linked one with episodes, and those from Asia that somebody
@@ -182,7 +184,7 @@ export async function sync({ env = process.env, fetchImpl = fetch, log = console
     const ep = episodes.get(idOf(line));
     if (!ep) continue;
     const [, , title, , , from] = line.split('\t');
-    ep.title = cell(title)?.slice(0, 300) ?? null;
+    ep.title = cell(title) && cut(title);
     ep.year = year(from);
   }
 
