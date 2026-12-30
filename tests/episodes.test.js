@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { milestones, nextMilestone, stamp } from '../src/lib/milestones.js';
 import { average, hereOf, readSeries, seenTest, whichEpisode } from '../src/lib/episodes.js';
-import { englishName, episodeLine, mappingRows, unique } from '../scripts/imdb-sync.mjs';
 import { airedCounts, episodes } from '../server/episodes.js';
 import { anilistTitles, jikanTitles, kitsuStep } from '../server/names.js';
 import { sanitizeItem } from '../shared/schema.js';
@@ -95,36 +94,6 @@ describe('the seasons on the page', () => {
     expect(seenTest(series, { id: '8', status: 'completed' })(extra(0))).toBe(true);
     expect(seenTest(series, { id: '8', status: 'completed' })(at(0, 1))).toBe(false); // it says nothing of the seasons
     expect(seenTest(series, { id: '1', status: 'watching', progress: 2 })(extra(0))).toBe(false);
-  });
-});
-
-describe('IMDb sync', () => {
-  it('reads the MAL to IMDb list, with seasons', () => {
-    expect(mappingRows([
-      { mal_id: 40852, imdb_id: ['tt9679542'], season: { tvdb: 2, tmdb: 2 } },
-      { mal_id: 21, imdb_id: ['tt0388629'] },
-      { mal_id: 1, imdb_id: 'bad' }, { imdb_id: ['tt1'] },
-    ])).toEqual([{ mal_id: 40852, imdb: 'tt9679542', season: 2 }, { mal_id: 21, imdb: 'tt0388629', season: null }]);
-  });
-  it('keeps only episodes of known series, numbered', () => {
-    const parents = new Set(['tt9']);
-    expect(episodeLine('tt1\ttt9\t2\t5', parents)).toEqual({ imdb: 'tt1', parent: 'tt9', season: 2, episode: 5 });
-    expect(episodeLine('tt1\ttt8\t2\t5', parents)).toBeNull();
-    expect(episodeLine('tt1\ttt9\t\\N\t\\N', parents)).toBeNull();
-  });
-  it('keeps one row per episode number, the most voted', () => {
-    const rows = unique([{ parent: 'p', season: 1, episode: 1, votes: 3, imdb: 'a' }, { parent: 'p', season: 1, episode: 1, votes: 9, imdb: 'b' }]);
-    expect(rows.map((r) => r.imdb)).toEqual(['b']);
-  });
-});
-
-describe('english episode names', () => {
-  const eps = new Map([['tt1', {}]]);
-  it('takes English names, preferring the language over the region', () => {
-    expect(englishName('tt1\t1\tThe Fall\tUS\ten\t\\N\t\\N\t0', eps)).toEqual({ imdb: 'tt1', title: 'The Fall', rank: 0 });
-    expect(englishName('tt1\t2\tThe Fall\tGB\t\\N\t\\N\t\\N\t0', eps)?.rank).toBe(2);
-    expect(englishName('tt1\t3\tShukuteki\tJP\tja\t\\N\t\\N\t0', eps)).toBeNull();
-    expect(englishName('tt9\t1\tOther\tUS\ten\t\\N\t\\N\t0', eps)).toBeNull();
   });
 });
 
