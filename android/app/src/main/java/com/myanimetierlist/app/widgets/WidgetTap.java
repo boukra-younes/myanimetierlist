@@ -5,6 +5,7 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.widget.Toast;
@@ -42,8 +43,10 @@ public class WidgetTap extends Activity {
     static boolean act(Context context, String what, String id, String kind) {
         if (what == null) return false;
         if (what.equals("refresh")) {
+            if (!online(context)) { say(context, context.getString(R.string.widget_offline)); return false; }
+            WidgetStore.change(context, (state) -> { state.refreshing(true, System.currentTimeMillis()); return true; });
+            Widgets.drawAll(context); // the button turns until the lists are here
             WidgetSync.soon(context, true);
-            say(context, context.getString(R.string.widget_refreshing));
             return true;
         }
         if (what.equals("turn")) {
@@ -68,6 +71,11 @@ public class WidgetTap extends Activity {
         if (what.equals("start")) say(context, context.getString(R.string.widget_started));
         if (what.equals("later")) say(context, context.getString(R.string.widget_saved));
         return true;
+    }
+
+    private static boolean online(Context context) {
+        ConnectivityManager network = context.getSystemService(ConnectivityManager.class);
+        return network == null || network.getActiveNetwork() != null;
     }
 
     static void say(Context context, String text) {

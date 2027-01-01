@@ -65,6 +65,11 @@ export function createSync({ api, getWorkspace, applyWorkspace, onStatus, delay 
       schedule(delay);
     },
     online: () => schedule(0),
+    /** Saves what is waiting now instead of in a moment. */
+    flush() { if (loaded && timer && JSON.stringify(getWorkspace()) !== synced) { clearTimeout(timer); run(); } },
+    /** Reads the account again and brings in what other devices saved meanwhile. */
+    reload() { if (loaded && !busy) { loaded = false; schedule(0); } },
+    rev: () => rev,
     stop() { stopped = true; clearTimeout(timer); },
   };
 }

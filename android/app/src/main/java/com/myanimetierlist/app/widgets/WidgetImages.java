@@ -5,6 +5,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
@@ -94,6 +97,33 @@ final class WidgetImages {
             small.compress(Bitmap.CompressFormat.JPEG, 88, out);
         }
         if (!part.renameTo(file)) part.delete();
+    }
+
+    /**
+     * The colours of a cover as a soft, dark background of `w` x `h` pixels with round corners; white text is readable
+     * on any of it. Null when the cover is not here.
+     */
+    static Bitmap backdrop(Context context, String url, int w, int h, float radius) {
+        Bitmap small = cover(context, url, 28, Math.max(6, 28 * h / Math.max(1, w)), 0);
+        if (small == null) return null;
+        // Made larger in steps, which blurs it.
+        for (int size = 56; size <= 224; size *= 2) small = Bitmap.createScaledBitmap(small, size, Math.max(1, size * h / Math.max(1, w)), true);
+        Bitmap to = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(to);
+        BitmapShader shader = new BitmapShader(small, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        Matrix fit = new Matrix();
+        fit.setScale((float) w / small.getWidth(), (float) h / small.getHeight());
+        shader.setLocalMatrix(fit);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        ColorMatrix vivid = new ColorMatrix();
+        vivid.setSaturation(1.45f);
+        paint.setColorFilter(new ColorMatrixColorFilter(vivid));
+        paint.setShader(shader);
+        canvas.drawRoundRect(0, 0, w, h, radius, radius, paint);
+        paint.setColorFilter(null);
+        paint.setShader(new LinearGradient(0, 0, w, h * .4f, 0x8c0d0b14, 0xb30d0b14, Shader.TileMode.CLAMP));
+        canvas.drawRoundRect(0, 0, w, h, radius, radius, paint);
+        return to;
     }
 
     /** The cover cut to `w` x `h` pixels with round corners, or null when it is not here. */

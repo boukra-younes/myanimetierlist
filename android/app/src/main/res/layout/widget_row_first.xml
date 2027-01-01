@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="2dp" android:paddingBottom="4dp">
+    <FrameLayout android:id="@+id/row" android:layout_width="match_parent" android:layout_height="128dp" android:background="@drawable/widget_hero">
+        <ImageView android:id="@+id/back" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="12dp">
+            <ImageView android:id="@+id/cover" android:layout_width="76dp" android:layout_height="108dp" android:layout_marginEnd="13dp" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView android:id="@+id/why" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="#cdbcff" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+                <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="16sp" android:textColor="#ffffff" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+                <TextView android:id="@+id/line" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#d9d6e4" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="1dp" />
+                <TextView android:id="@+id/button" android:layout_width="wrap_content" android:layout_height="34dp" android:layout_marginTop="7dp" android:gravity="center" android:paddingStart="16dp" android:paddingEnd="16dp" android:background="@drawable/widget_button_light" android:textSize="13sp" android:textColor="#17171a" android:textStyle="bold" android:maxLines="1" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

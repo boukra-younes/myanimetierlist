@@ -1,2 +1,6 @@
 import { mal } from '../server/mal.js';
-export const GET = (request) => mal(request, process.env);
+import { storesFromEnv } from '../server/storage.js';
+import { widgets } from '../server/widgets.js';
+// The phone widgets ask here too: the hosting plan has room for no more functions.
+export const GET = (request) => (new URL(request.url).searchParams.has('widgets')
+  ? widgets(request, process.env, storesFromEnv(process.env)) : mal(request, process.env));

@@ -47,16 +47,18 @@ import org.robolectric.annotation.GraphicsMode;
 public class WidgetLooksTest {
 
     private static final String[] TITLES = { "Starfall Academy", "The Lighthouse at the End of the Winter Sea", "Clockwork Garden", "Paper Dragons", "Midnight Bakery", "Ninth Orbit", "Riverside Detectives", "Song of Embers" };
+    private static final String[] ABOUT = { "TV · 2024 · 12 episodes · 4h 48m", "Movie · 2023 · 1h 52m", "TV · 2021 · 24 episodes · 9h 36m" };
     private static final int[][] COLORS = { { 0xff3b5bdb, 0xff1d1640 }, { 0xffe8590c, 0xff5f1d3a }, { 0xff2b8a3e, 0xff12302a }, { 0xffc2255c, 0xff3b1553 }, { 0xfff59f00, 0xff7a2e0e }, { 0xff1098ad, 0xff14213d }, { 0xff7048e8, 0xff241047 }, { 0xffe03131, 0xff2b0f16 } };
 
     private Context context;
+    private String picture = "";
 
     private static String url(int i) {
         return "https://cdn.myanimelist.net/images/" + i + ".jpg";
     }
 
     private static JSONObject show(int i) throws Exception {
-        return new JSONObject().put("id", String.valueOf(i + 1)).put("title", TITLES[i]).put("img", url(i));
+        return new JSONObject().put("id", String.valueOf(i + 1)).put("title", TITLES[i]).put("img", url(i)).put("about", ABOUT[i % ABOUT.length]);
     }
 
     private static JSONArray shows(int from, int count) throws Exception {
@@ -80,7 +82,7 @@ public class WidgetLooksTest {
         int[] count = { 4, 9, 6, 0 };
         for (int i = 0; i < tiers.length; i++) rows.put(new JSONObject().put("name", tiers[i][0]).put("color", tiers[i][1]).put("count", count[i]).put("items", shows(i * 3, Math.min(12, count[i]))));
         JSONArray stats = new JSONArray();
-        String[][] numbers = { { "Completed", "214" }, { "Episodes", "4,318" }, { "Watch time", "71d 20h" }, { "Average score", "7.8" } };
+        String[][] numbers = { { "Completed", "214" }, { "Episodes", "4,318" }, { "Watch time", "71d 20h" }, { "Avg. score", "7.8" } };
         for (String[] n : numbers) stats.put(new JSONObject().put("label", n[0]).put("value", n[1]));
         return new JSONObject().put("account", new JSONObject("{id:'a',mal:true,ani:false}")).put("watching", watching).put("queued", true).put("upnext", shows(4, 4))
             .put("tiers", new JSONObject().put("title", "My tier list").put("rows", rows)).put("stats", stats)
@@ -93,7 +95,7 @@ public class WidgetLooksTest {
         // The home screen's part of a tap only: nothing is sent in these tests.
         if (!WorkManager.isInitialized()) WorkManager.initialize(context, new Configuration.Builder().setExecutor((run) -> {}).build());
         JSONObject lists = lists();
-        WidgetStore.change(context, (s) -> { s.set(lists); return true; });
+        WidgetStore.change(context, (s) -> { s.set(lists, System.currentTimeMillis()); return true; });
         for (int i = 0; i < COLORS.length; i++) {
             Bitmap cover = Bitmap.createBitmap(300, 426, Bitmap.Config.ARGB_8888);
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -118,7 +120,7 @@ public class WidgetLooksTest {
         home.addView(view);
         if (kind.list) {
             WidgetRows.Rows rows = new WidgetRows.Rows(context, kind, 7);
-            rows.onDataSetChanged();
+            rows.load(options);
             ListView list = view.findViewById(R.id.list);
             list.setAdapter(new BaseAdapter() {
                 @Override public int getCount() { return rows.getCount(); }
@@ -130,7 +132,7 @@ public class WidgetLooksTest {
         float d = context.getResources().getDisplayMetrics().density;
         home.measure(View.MeasureSpec.makeMeasureSpec(Math.round(w * d), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(h * d), View.MeasureSpec.EXACTLY));
         home.layout(0, 0, home.getMeasuredWidth(), home.getMeasuredHeight());
-        save(home, kind.name().toLowerCase());
+        save(home, picture + kind.name().toLowerCase());
         return home;
     }
 
@@ -149,17 +151,29 @@ public class WidgetLooksTest {
         View watching = draw(Widgets.Kind.WATCHING, 340, 250);
         ListView list = watching.findViewById(R.id.list);
         assertEquals(4, list.getCount());
-        assertEquals("Episode 8 of 12 · 2 to watch", this.<TextView>in(list, 0, R.id.line).getText().toString());
+        assertEquals("2 new", this.<TextView>in(list, 0, R.id.chip).getText().toString());
+        assertEquals("Episode 8 of 12", this.<TextView>in(list, 0, R.id.line).getText().toString());
         assertEquals("+1", this.<TextView>in(list, 0, R.id.button).getText().toString());
         assertEquals("Finish", this.<TextView>in(list, 1, R.id.button).getText().toString());
         assertTrue(this.<TextView>in(list, 2, R.id.line).getText().toString().startsWith("Episode 5 of 13 · episode 6 "));
         assertEquals("the next one is not out", View.GONE, in(list, 2, R.id.button).getVisibility());
         draw(Widgets.Kind.ONE, 165, 180);
-        draw(Widgets.Kind.NEXT, 340, 250);
+        ListView next = child(draw(Widgets.Kind.NEXT, 340, 290), R.id.list);
+        assertEquals("Start watching", this.<TextView>in(next, 0, R.id.button).getText().toString());
+        assertEquals("2", this.<TextView>in(next, 1, R.id.place).getText().toString());
+        assertEquals(ABOUT[2], this.<TextView>in(next, 1, R.id.line).getText().toString());
         assertEquals(4 + 1 + 4, this.<ListView>child(draw(Widgets.Kind.BOTH, 340, 440), R.id.list).getCount());
         assertEquals(2, this.<ListView>child(draw(Widgets.Kind.EPISODES, 340, 180), R.id.list).getCount());
         assertEquals(4, this.<ListView>child(draw(Widgets.Kind.TIERS, 340, 300), R.id.list).getCount());
         draw(Widgets.Kind.DISCOVER, 340, 150);
+        picture = "small-";
+        for (Widgets.Kind kind : Widgets.Kind.values()) draw(kind, 190, kind == Widgets.Kind.STATS ? 60 : 200);
+        assertEquals("no room for covers", View.GONE, in(child(draw(Widgets.Kind.WATCHING, 190, 200), R.id.list), 0, R.id.picture).getVisibility());
+        picture = "low-";
+        draw(Widgets.Kind.STATS, 300, 52);
+        picture = "tall-";
+        draw(Widgets.Kind.STATS, 180, 150);
+        picture = "";
         draw(Widgets.Kind.STATS, 340, 76);
         WidgetStatus status = Robolectric.buildActivity(WidgetStatus.class, WidgetStatus.of(context, "1")).setup().get();
         View window = status.getWindow().getDecorView();
@@ -195,6 +209,21 @@ public class WidgetLooksTest {
             assertEquals(View.VISIBLE, empty.getVisibility());
             assertEquals("Open the app once to fill this widget", empty.getText().toString());
         }
+    }
+
+    @Test
+    public void everyListCanBeRefreshedAndSaysSo() throws Exception {
+        for (Widgets.Kind kind : Widgets.Kind.values()) {
+            if (!kind.list) continue;
+            assertEquals(View.VISIBLE, draw(kind, 340, 200).findViewById(R.id.refresh).getVisibility());
+            assertTrue(this.<TextView>child(draw(kind, 340, 200), R.id.read).getText().toString().startsWith("Updated "));
+        }
+        new WidgetTap.Receiver().onReceive(context, new Intent().putExtra("do", "refresh").putExtra("id", "").putExtra("kind", ""));
+        View next = draw(Widgets.Kind.NEXT, 340, 200);
+        assertEquals(View.GONE, next.findViewById(R.id.refresh).getVisibility());
+        assertEquals(View.VISIBLE, next.findViewById(R.id.turning).getVisibility());
+        WidgetStore.change(context, (s) -> { s.read(0, false); return true; });
+        assertEquals("Could not refresh", this.<TextView>child(draw(Widgets.Kind.NEXT, 340, 200), R.id.read).getText().toString());
     }
 
     @Test

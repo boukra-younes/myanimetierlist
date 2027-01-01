@@ -13,7 +13,7 @@ import { familyRows, getFamily } from './lib/family.js';
 import Icon from './components/Icon.jsx';
 import { Toaster, toast } from 'sonner';
 import { planAlerts } from './lib/alerts.js';
-import { scheduleEpisodeAlerts } from './lib/native.js';
+import { isNativeApp, scheduleEpisodeAlerts } from './lib/native.js';
 import { readCollections } from './lib/collections.js';
 import Importer from './components/Importer.jsx';
 import InstallApp from './components/Install.jsx';
@@ -203,7 +203,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   const [skippedSequels, setSkippedSequels] = useState(readSkipped);
   // The watch queue (Up next) is an account preference; only shows still in Plan to Watch count.
   const [queued, setQueued] = useState(() => readQueue(pref.get('queue')));
-  const upNext = useMemo(() => tidyQueue(queued, ws.watchlist), [queued, ws.watchlist]);
+  const upNext = useMemo(() => tidyQueue(queued, ws.watchlist, list.items), [queued, ws.watchlist, list.items]);
   // The person's own lists are an account preference too.
   const [collections, setCollections] = useState(() => readCollections(pref.get('collections')));
   const saveCollections = useCallback((next) => { setCollections(next); pref.set('collections', JSON.stringify(next)); }, []);
@@ -301,7 +301,12 @@ function Editor({ auth, onLogout, onSignIn }) {
       for (const [key, value] of pref.unsynced(live.current.ws.prefs)) rawDispatch({ type: 'pref', key, value });
     });
     window.addEventListener('online', e.online);
-    return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); };
+    let left = 0;
+    const leave = () => { // timers may stop once a phone shows something else
+      if (document.visibilityState === 'hidden') { left = Date.now(); e.flush(); } else if (left && Date.now() - left > 60_000 && isNativeApp()) e.reload(); // the app can stay open for days
+    };
+    document.addEventListener('visibilitychange', leave);
+    return () => { e.stop(); engine.current = null; window.removeEventListener('online', e.online); document.removeEventListener('visibilitychange', leave); };
   }, [user]);
 
   const act = useCallback((action) => dispatch({ type: 'board', listId: live.current.list.id, action }), [dispatch]);
@@ -581,6 +586,7 @@ function Editor({ auth, onLogout, onSignIn }) {
   // The Android app's home-screen widgets: they get a copy of the lists, and what is changed on them comes in here.
   useWidgets({
     ready: accountReady, loading: !!mal.busy, ws, list, queue: upNext, user, malIds,
+    saved: { rev: engine.current?.rev() ?? 0, all: !user || sync.status === 'saved' || sync.status === 'loaded' },
     edit: {
       items: () => wsRef.current.lists[list.id]?.items ?? {},
       watchlist: () => wsRef.current.watchlist,

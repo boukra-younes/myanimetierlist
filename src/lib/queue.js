@@ -9,8 +9,8 @@ export function readQueue(raw) {
   } catch { return []; }
 }
 
-/** Only shows still in Plan to Watch stay queued. */
-export const tidyQueue = (queue, watchlist) => queue.filter((id) => watchlist[id]);
+/** Only shows still in Plan to Watch stay queued: not one that is on the list by now, started on MyAnimeList or AniList. */
+export const tidyQueue = (queue, watchlist, items = {}) => queue.filter((id) => watchlist[id] && (items[id]?.status ?? 'plan_to_watch') === 'plan_to_watch');
 
 /** Adds to the end; shows already queued keep their place. */
 export const enqueue = (queue, ids) => [...new Set([...queue, ...ids.map(String)])].slice(0, MAX_QUEUE);

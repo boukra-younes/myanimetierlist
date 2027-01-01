@@ -7,6 +7,20 @@ import { currentUser } from './session.js';
 const PAGE = 500;
 const USERNAME = /^[A-Za-z0-9_-]{2,16}$/;
 
+export const FIELDS = 'list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date,num_times_rewatched},alternative_titles,num_episodes';
+/** One entry of a list as MyAnimeList sends it -> as the app keeps it. */
+export const toEntry = ({ node, list_status }) => ({
+  // English where MAL has one; the original stays searchable.
+  ...(node.alternative_titles?.en ? { title: node.alternative_titles.en, altTitles: [node.title], en: true } : { title: node.title }),
+  id: String(node.id), status: list_status.status, score: list_status.score ?? 0,
+  img: node.main_picture?.large ?? node.main_picture?.medium,
+  progress: list_status.num_episodes_watched ?? 0,
+  ...(node.num_episodes > 0 && { episodes: node.num_episodes }),
+  ...(list_status.start_date && { started: list_status.start_date }), ...(list_status.finish_date && { finished: list_status.finish_date }),
+  ...(list_status.num_times_rewatched > 0 && { rewatched: list_status.num_times_rewatched }),
+  ...(list_status.updated_at && { updated: Date.parse(list_status.updated_at) || undefined }),
+});
+
 export async function mal(request, env, fetchImpl = fetch) {
   const params = new URL(request.url).searchParams;
   const mine = params.get('me') === '1'; // the logged-in person's own list, private or not
@@ -23,7 +37,7 @@ export async function mal(request, env, fetchImpl = fetch) {
   }
   const reply = session?.reply ?? json;
   const url = `https://api.myanimelist.net/v2/users/${username}/animelist?${new URLSearchParams({
-    fields: 'list_status{status,score,num_episodes_watched,is_rewatching,updated_at,start_date,finish_date,num_times_rewatched},alternative_titles,num_episodes', limit: PAGE, offset, nsfw: 'true', ...(status && { status }),
+    fields: FIELDS, limit: PAGE, offset, nsfw: 'true', ...(status && { status }),
   })}`;
   try {
     if (session?.stale() && !(await session.renew())) return reply({ error: EXPIRED }, 401);
@@ -37,17 +51,7 @@ export async function mal(request, env, fetchImpl = fetch) {
     if (!res.ok) return reply({ error: `MyAnimeList error ${res.status}` }, 502);
     const body = await res.json();
     return reply({
-      items: body.data.map(({ node, list_status }) => ({
-        // English where MAL has one; the original stays searchable.
-        ...(node.alternative_titles?.en ? { title: node.alternative_titles.en, altTitles: [node.title], en: true } : { title: node.title }),
-        id: String(node.id), status: list_status.status, score: list_status.score ?? 0,
-        img: node.main_picture?.large ?? node.main_picture?.medium,
-        progress: list_status.num_episodes_watched ?? 0,
-        ...(node.num_episodes > 0 && { episodes: node.num_episodes }),
-        ...(list_status.start_date && { started: list_status.start_date }), ...(list_status.finish_date && { finished: list_status.finish_date }),
-        ...(list_status.num_times_rewatched > 0 && { rewatched: list_status.num_times_rewatched }),
-        ...(list_status.updated_at && { updated: Date.parse(list_status.updated_at) || undefined }),
-      })),
+      items: body.data.map(toEntry),
       next: body.paging?.next ? offset + PAGE : null,
     });
   } catch {

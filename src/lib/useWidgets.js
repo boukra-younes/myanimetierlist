@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAiring } from './anilist.js';
+import { loadCards } from './cards.js';
 import { onAppLink } from './native.js';
 import { pref } from './storage.js';
+import { upNextOf } from './widgetData.js';
 import { applyEdits, snapshotOf, suggest, widgetLink, widgetPlugin } from './widgets.js';
 
 /**
  * Keeps the Android widgets and the page the same. `ready`: the account's own copy has arrived. `loading`: the lists
  * are being read. `edit`: how a change made on a widget is applied here (see applyEdits). `open({ show } | { view })`.
+ * `saved`: { rev, all }, the saved account the lists are based on and whether everything here is in it.
  */
-export function useWidgets({ ready, loading, ws, list, queue, user, malIds, edit, open }) {
+export function useWidgets({ ready, loading, ws, list, queue, user, malIds, saved, edit, open }) {
   const [widgets, setWidgets] = useState(null);
   const [taken, setTaken] = useState(false); // changes made on widgets while the app was closed are in
   const [suggestions, setSuggestions] = useState([]);
@@ -54,15 +57,24 @@ export function useWidgets({ ready, loading, ws, list, queue, user, malIds, edit
     getAiring(watching.split(',')).then(setAiring, () => {});
   }, [widgets, taken, loading, watching]);
 
+  // The length and the kind of the shows that are up next.
+  const [facts, setFacts] = useState({});
+  const nextIds = widgets ? upNextOf({ list, watchlist: ws.watchlist, queue }).ids.join() : '';
+  useEffect(() => {
+    if (!widgets || !taken || loading || !nextIds) return;
+    loadCards(nextIds.split(',')).then(({ cards }) => setFacts(Object.fromEntries(cards)), () => {});
+  }, [widgets, taken, loading, nextIds]);
+
   const push = useRef(() => {});
-  push.current = () => widgets.set(snapshotOf({ list, watchlist: ws.watchlist, queue, user, airing, suggestions }));
+  push.current = () => widgets.set(snapshotOf({ list, watchlist: ws.watchlist, queue, user, airing, facts, suggestions, rev: saved.rev, unsaved: !saved.all }));
   const due = useRef(null);
   const queued = queue.join(); // a new list each time it is worked out
   useEffect(() => {
     if (!widgets || !taken || loading) return undefined;
+    if (document.visibilityState === 'hidden') { push.current().catch(() => {}); return undefined; } // no timers there
     due.current = setTimeout(() => { due.current = null; push.current().catch(() => {}); }, 1200);
     return () => clearTimeout(due.current);
-  }, [widgets, taken, loading, list, ws.watchlist, queued, user, airing, suggestions]);
+  }, [widgets, taken, loading, list, ws.watchlist, queued, user, airing, facts, suggestions, saved.rev, saved.all]);
   useEffect(() => { // leaving the app: what is waiting goes now, as timers stop in the background
     if (!widgets) return undefined;
     const leave = () => { if (document.visibilityState === 'hidden' && due.current) { clearTimeout(due.current); due.current = null; push.current().catch(() => {}); } };

@@ -1,12 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#1b1b1e</color>
-    <color name="widget_raised">#26262a</color>
-    <color name="widget_line">#333338</color>
-    <color name="widget_text">#ededef</color>
-    <color name="widget_muted">#a9a9b2</color>
-    <color name="widget_brand">#f4f4f5</color>
-    <color name="widget_on_brand">#111113</color>
-    <color name="widget_accent">#a98bff</color>
-    <color name="widget_danger">#ff6b7d</color>
+    <color name="widget_surface_top">#2a2140</color>
+    <color name="widget_surface">#141318</color>
+    <color name="widget_card">#12ffffff</color>
+    <color name="widget_raised">#322f3b</color>
+    <color name="widget_line">#33ffffff</color>
+    <color name="widget_text">#f2f0f6</color>
+    <color name="widget_muted">#b0adba</color>
+    <color name="widget_main_from">#6f4be0</color>
+    <color name="widget_main_to">#9650e6</color>
+    <color name="widget_on_main">#ffffff</color>
+    <color name="widget_accent">#bda6ff</color>
+    <color name="widget_tint">#33a98bff</color>
+    <color name="widget_danger">#ff7a8a</color>
+    <color name="widget_violet">#c4b0ff</color>
+    <color name="widget_teal">#6fe3cb</color>
+    <color name="widget_amber">#ffc866</color>
+    <color name="widget_pink">#ff9cc4</color>
+    <color name="widget_violet_tint">#2ea98bff</color>
+    <color name="widget_teal_tint">#242fd3b2</color>
+    <color name="widget_amber_tint">#24ffb52e</color>
+    <color name="widget_pink_tint">#26ff5c9d</color>
 </resources>

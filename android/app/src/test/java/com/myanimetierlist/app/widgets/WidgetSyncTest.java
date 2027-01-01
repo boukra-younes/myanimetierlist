@@ -56,7 +56,7 @@ public class WidgetSyncTest {
     @Before
     public void lists() {
         context = RuntimeEnvironment.getApplication();
-        WidgetStore.change(context, (s) -> { try { s.set(WidgetStateTest.lists("a")); } catch (Exception e) { throw new IllegalStateException(e); } return true; });
+        WidgetStore.change(context, (s) -> { try { s.set(WidgetStateTest.lists("a"), WidgetStateTest.NOW); } catch (Exception e) { throw new IllegalStateException(e); } return true; });
     }
 
     @Test
@@ -113,11 +113,15 @@ public class WidgetSyncTest {
     }
 
     @Test
-    public void readsWhatIsWatchedNow() {
-        answer = "{items:[{id:'1',title:'One',progress:5,episodes:12}],next:null}";
+    public void readsTheAccountAndWhatIsWatchedNow() {
+        answer = "{data:{account:{id:'a'},rev:2,watching:[{id:'1',title:'One',progress:5,episodes:12}],upnext:[{id:'8',title:'Eight'}]},watching:true,airing:true}";
         assertTrue(WidgetSync.run(context, new Fake(), true));
-        assertEquals("/api/mal?me=1&status=watching", asked.get(0));
+        assertEquals("/api/mal?widgets=1", asked.get(0));
         assertEquals(5, WidgetStore.read(context).watching("1").optInt("progress"));
         assertNull(WidgetStore.read(context).watching("2"));
+        assertEquals("Eight", WidgetStore.read(context).list("upnext").optJSONObject(0).optString("title"));
+        answer = "{}";
+        assertFalse("nothing useful came back", WidgetSync.run(context, new Fake(), true));
+        assertEquals(1, WidgetStore.read(context).list("upnext").length());
     }
 }

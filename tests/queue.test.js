@@ -11,6 +11,7 @@ describe('watch queue', () => {
   });
   it('drops shows that left Plan to Watch', () => {
     expect(tidyQueue(['1', '2', '3'], { 1: {}, 3: {} })).toEqual(['1', '3']);
+    expect(tidyQueue(['1', '2', '3'], { 1: {}, 2: {}, 3: {} }, { 1: { status: 'completed' }, 3: { status: 'plan_to_watch' } })).toEqual(['2', '3']);
   });
   it('adds to the end without duplicates and stops at the limit', () => {
     expect(enqueue(['1', '2'], ['2', '3'])).toEqual(['1', '2', '3']);

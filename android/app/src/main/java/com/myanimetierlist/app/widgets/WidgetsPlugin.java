@@ -32,7 +32,7 @@ public class WidgetsPlugin extends Plugin {
         JSObject given = call.getObject("data");
         if (given == null) { call.reject("no data"); return; }
         Context context = getContext();
-        Boolean done = WidgetStore.change(context, (state) -> { state.set(new JSONObject(given.toString())); return true; });
+        Boolean done = WidgetStore.change(context, (state) -> { state.set(new JSONObject(given.toString()), System.currentTimeMillis()); return true; });
         if (done == null) { call.reject("not saved"); return; }
         Widgets.drawAll(context);
         if (Widgets.placed(context)) WidgetSync.soon(context, false); // for the covers

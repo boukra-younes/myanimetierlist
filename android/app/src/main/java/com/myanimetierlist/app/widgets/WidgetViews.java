@@ -8,6 +8,7 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.format.DateUtils;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import com.myanimetierlist.app.R;
@@ -22,8 +23,8 @@ final class WidgetViews {
     static RemoteViews of(Context context, Widgets.Kind kind, int widget, Bundle options, WidgetState state) {
         switch (kind) {
             case ONE: return one(context, options, state);
-            case DISCOVER: return discover(context, state);
-            case STATS: return stats(context, state);
+            case DISCOVER: return discover(context, options, state);
+            case STATS: return stats(context, options, state);
             default: return list(context, kind, widget, state);
         }
     }
@@ -33,8 +34,14 @@ final class WidgetViews {
         String title = kind == Widgets.Kind.TIERS && state.data().optJSONObject("tiers") != null ? state.data().optJSONObject("tiers").optString("title") : "";
         views.setTextViewText(R.id.title, title.isEmpty() ? context.getString(kind.title) : title);
         views.setOnClickPendingIntent(R.id.title, WidgetTap.app(context, "view", kind.view));
-        boolean refresh = state.onMal() && kind != Widgets.Kind.TIERS && kind != Widgets.Kind.NEXT;
-        views.setViewVisibility(R.id.refresh, refresh ? View.VISIBLE : View.GONE);
+        views.setOnClickPendingIntent(R.id.tile, WidgetTap.app(context, "view", kind.view));
+        views.setImageViewResource(R.id.tile, kind.icon);
+        long now = System.currentTimeMillis();
+        boolean turning = state.refreshing(now);
+        views.setViewVisibility(R.id.turning, turning ? View.VISIBLE : View.GONE);
+        views.setViewVisibility(R.id.refresh, state.canEdit() && !turning ? View.VISIBLE : View.GONE);
+        text(views, R.id.read, turning ? context.getString(R.string.widget_refreshing) : state.failed() ? context.getString(R.string.widget_failed)
+            : state.canEdit() && state.readAt() > 0 ? context.getString(R.string.widget_read, clock(context, state.readAt(), now)) : "");
         views.setOnClickPendingIntent(R.id.refresh, WidgetTap.quiet(context, "refresh", "", ""));
         views.setTextViewText(R.id.problem, state.problem());
         views.setViewVisibility(R.id.problem, state.problem().isEmpty() ? View.GONE : View.VISIBLE);
@@ -73,16 +80,21 @@ final class WidgetViews {
         int h = Math.max(110, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180));
         float scale = Math.min(density(context), 700f / Math.max(w, h)); // a widget may only carry so many pixels
         Bitmap cover = WidgetImages.cover(context, show.optString("img"), Math.round(w * scale), Math.round(h * scale), context.getResources().getDimension(R.dimen.widget_radius) / density(context) * scale);
-        if (cover == null) views.setImageViewResource(R.id.cover, R.drawable.widget_button); else views.setImageViewBitmap(R.id.cover, cover);
+        if (cover == null) views.setImageViewResource(R.id.cover, R.drawable.widget_hero); else views.setImageViewBitmap(R.id.cover, cover);
         views.setOnClickPendingIntent(R.id.cover, state.canEdit() ? WidgetTap.status(context, id) : WidgetTap.app(context, "show", id));
         button(context, views, show, state.canEdit(), now);
+        int left = fresh(show, now);
+        text(views, R.id.chip, left > 0 ? context.getString(R.string.widget_new, left) : "");
+        int all = show.optInt("episodes");
+        views.setViewVisibility(R.id.bar, all > 0 ? View.VISIBLE : View.GONE);
+        views.setProgressBar(R.id.bar, Math.max(1, all), Math.min(all, show.optInt("progress")), false);
         views.setOnClickPendingIntent(R.id.button, WidgetState.finished(show) ? WidgetTap.status(context, id) : WidgetTap.quiet(context, "count", id, ""));
         views.setViewVisibility(R.id.next, shows.length() > 1 ? View.VISIBLE : View.GONE);
         views.setOnClickPendingIntent(R.id.next, WidgetTap.quiet(context, "turn", "", "one"));
         return views;
     }
 
-    private static RemoteViews discover(Context context, WidgetState state) {
+    private static RemoteViews discover(Context context, Bundle options, WidgetState state) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_discover);
         JSONArray shows = state.list("discover");
         JSONObject show = shows.optJSONObject(state.turn("discover", shows.length()));
@@ -92,7 +104,10 @@ final class WidgetViews {
         text(views, R.id.why, show.optString("why"));
         text(views, R.id.title, show.optString("title"));
         text(views, R.id.line, show.optString("about"));
-        cover(context, views, show.optString("img"), 80, 114, 8);
+        cover(context, views, show.optString("img"), 82, 117, 11);
+        views.setViewVisibility(R.id.cover, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 340) < 260 ? View.GONE : View.VISIBLE);
+        backdrop(context, views, R.id.content, show.optString("img"), Math.max(180, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 340)),
+            Math.max(110, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)), context.getResources().getDimension(R.dimen.widget_radius) / density(context));
         views.setOnClickPendingIntent(R.id.content, WidgetTap.app(context, "show", id));
         views.setOnClickPendingIntent(R.id.button, WidgetTap.quiet(context, "later", id, ""));
         views.setContentDescription(R.id.button, context.getString(R.string.widget_save_about, show.optString("title")));
@@ -103,13 +118,21 @@ final class WidgetViews {
     private static final int[] VALUES = { R.id.value0, R.id.value1, R.id.value2, R.id.value3 };
     private static final int[] LABELS = { R.id.label0, R.id.label1, R.id.label2, R.id.label3 };
 
-    private static RemoteViews stats(Context context, WidgetState state) {
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_stats);
+    private static RemoteViews stats(Context context, Bundle options, WidgetState state) {
         JSONArray stats = state.list("stats");
+        int width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 340);
+        int height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 76);
+        boolean low = height < 66;
+        boolean two = width < 240 && height >= 110; // two and two when there is no room for four next to each other
+        boolean narrow = width < 330 && !two;
+        RemoteViews views = new RemoteViews(context.getPackageName(), two ? R.layout.widget_stats_two : R.layout.widget_stats);
+        views.setViewVisibility(R.id.rest, width < 240 && !two ? View.GONE : View.VISIBLE);
         empty(context, views, state, stats.length() < VALUES.length, R.string.widget_open_once, "stats");
         for (int i = 0; i < VALUES.length && i < stats.length(); i++) {
             views.setTextViewText(VALUES[i], stats.optJSONObject(i).optString("value"));
             views.setTextViewText(LABELS[i], stats.optJSONObject(i).optString("label"));
+            views.setTextViewTextSize(VALUES[i], TypedValue.COMPLEX_UNIT_SP, narrow ? 14 : low ? 16 : 18);
+            views.setTextViewTextSize(LABELS[i], TypedValue.COMPLEX_UNIT_SP, narrow || low ? 10 : 11);
         }
         views.setOnClickPendingIntent(R.id.content, WidgetTap.app(context, "view", "stats"));
         return views;
@@ -133,6 +156,24 @@ final class WidgetViews {
         if (cover == null) views.setImageViewResource(R.id.cover, android.R.color.transparent); else views.setImageViewBitmap(R.id.cover, cover);
     }
 
+    /** The colours of a cover behind a card of `w` x `h` dp. Without its picture the card keeps its own. */
+    static void backdrop(Context context, RemoteViews views, int card, String url, int w, int h, float radius) {
+        float scale = Math.min(Math.min(density(context), 2), 700f / Math.max(w, h)); // soft anyway, and a widget may only carry so many pixels
+        Bitmap back = WidgetImages.backdrop(context, url, Math.round(w * scale), Math.round(h * scale), radius * scale);
+        if (back == null) views.setImageViewResource(R.id.back, android.R.color.transparent); else views.setImageViewBitmap(R.id.back, back);
+        views.setInt(card, "setBackgroundResource", back == null ? R.drawable.widget_hero : 0);
+    }
+
+    /** How many episodes of a show still airing are out and not watched. */
+    static int fresh(JSONObject show, long now) {
+        return show.optJSONObject("next") == null || WidgetState.finished(show) ? 0 : Math.max(0, WidgetState.released(show, now) - show.optInt("progress"));
+    }
+
+    /** The time, or the day when it is longer ago. */
+    private static String clock(Context context, long at, long now) {
+        return DateUtils.formatDateTime(context, at, now - at < DateUtils.DAY_IN_MILLIS / 2 ? DateUtils.FORMAT_SHOW_TIME : DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_NO_YEAR | DateUtils.FORMAT_ABBREV_ALL);
+    }
+
     static String episodes(Context context, JSONObject show) {
         int progress = show.optInt("progress");
         int episodes = show.optInt("episodes");
@@ -145,8 +186,7 @@ final class WidgetViews {
         if (WidgetState.finished(show)) return context.getString(R.string.widget_finished);
         long[] airs = WidgetState.airs(show, now);
         if (airs == null) return text;
-        int left = WidgetState.released(show, now) - show.optInt("progress");
-        return text + " · " + (left > 0 ? context.getString(R.string.widget_to_see, left) : context.getString(R.string.widget_airs, (int) airs[0], when(context, airs[1], now)));
+        return fresh(show, now) > 0 ? text : text + " · " + context.getString(R.string.widget_airs, (int) airs[0], when(context, airs[1], now));
     }
 
     static String when(Context context, long at, long now) {

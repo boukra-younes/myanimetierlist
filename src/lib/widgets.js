@@ -5,7 +5,9 @@ import { getDiscover, getSeedLinks, toItem } from './anilist.js';
 import { isNativeApp } from './native.js';
 import { pickSeeds, recommend } from './recommend.js';
 import { laterSeason } from './swipeDeck.js';
-import { duration, watchedEpisodes, watchedMinutes } from './watchStats.js';
+import { LIMIT } from './widgetData.js';
+
+export { snapshotOf } from './widgetData.js';
 
 export const WIDGETS = [
   ['watching', 'Watching', 'Your shows with a +1 button and their status'],
@@ -17,43 +19,6 @@ export const WIDGETS = [
   ['discover', 'Discover', 'Suggestions you can save to Plan to Watch'],
   ['stats', 'Statistics', 'Shows, episodes, hours and average score'],
 ];
-
-const LIMIT = { watching: 40, upnext: 25, tier: 12, discover: 20 };
-const card = (s) => ({ id: s.id, title: s.title, ...(s.img && { img: s.img }) });
-
-/** The shows being watched, nearest to their end first, as on the Currently watching shelf. */
-const watchingOf = (list) => Object.values(list.items).filter((i) => i.status === 'watching')
-  .sort((a, b) => (b.progress ?? 0) / (b.episodes || 1e4) - (a.progress ?? 0) / (a.episodes || 1e4) || a.title.localeCompare(b.title));
-
-/** Everything the widgets show. `airing`: { id: { episodes, next } }; `suggestions`: shows with a `why`. */
-export function snapshotOf({ list, watchlist, queue, user, airing = {}, suggestions = [], now = Date.now() }) {
-  const items = Object.values(list.items);
-  const seen = items.filter((i) => i.status !== 'plan_to_watch');
-  const scored = items.filter((i) => i.score > 0);
-  const queued = queue.filter((id) => watchlist[id]);
-  // Without a queue, what was saved last.
-  const saved = Object.values(watchlist).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map((s) => s.id);
-  const upnext = (queued.length ? queued : saved).slice(0, LIMIT.upnext);
-  const known = (id) => list.items[id] || watchlist[id];
-  return {
-    v: 1, at: now,
-    account: user ? { id: String(user.id), mal: !!user.mal, ani: !!user.ani } : { id: '', mal: false, ani: false },
-    watching: watchingOf(list).slice(0, LIMIT.watching).map((i) => {
-      const next = airing[i.id]?.next;
-      return { ...card(i), progress: i.progress ?? 0, episodes: i.episodes || airing[i.id]?.episodes || 0, ...(next && { next: { episode: next.episode, at: next.at } }) };
-    }),
-    queued: queued.length > 0,
-    upnext: upnext.map((id) => card(watchlist[id])),
-    tiers: { title: list.title, rows: list.tiers.map((t) => ({ name: t.name, color: t.color, count: t.items.length, items: t.items.slice(0, LIMIT.tier).map((id) => card(list.items[id])) })) },
-    discover: suggestions.filter((s) => !known(s.id)).slice(0, LIMIT.discover).map((s) => ({ ...card(s), why: s.why ?? '', about: [s.year, ...(s.genres ?? []).slice(0, 2)].filter(Boolean).join(' · ') })),
-    stats: [
-      ['Completed', String(items.filter((i) => i.status === 'completed').length)],
-      ['Episodes', seen.reduce((n, i) => n + watchedEpisodes(i), 0).toLocaleString('en')],
-      ['Watch time', duration(seen.reduce((n, i) => n + watchedMinutes(i), 0))],
-      ['Average score', scored.length ? (scored.reduce((n, i) => n + i.score, 0) / scored.length).toFixed(1) : '–'],
-    ].map(([label, value]) => ({ label, value })),
-  };
-}
 
 /** Suggestions for the Discover widget: like the "For you" swipe deck, or what is popular while nothing is ranked. */
 export async function suggest({ list, watchlist, dismissed, malIds, skipped }) {

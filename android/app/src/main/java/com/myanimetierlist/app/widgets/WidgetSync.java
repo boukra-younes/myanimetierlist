@@ -1,6 +1,7 @@
 package com.myanimetierlist.app.widgets;
 
 import android.content.Context;
+import android.os.Build;
 import androidx.annotation.NonNull;
 import androidx.work.BackoffPolicy;
 import androidx.work.Constraints;
@@ -9,6 +10,7 @@ import androidx.work.ExistingPeriodicWorkPolicy;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
+import androidx.work.OutOfQuotaPolicy;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
@@ -23,7 +25,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Sends what was changed on a widget to the person's lists, then reads what they are watching, then gets the covers.
+ * Sends what was changed on a widget to the person's lists, then reads the account and the lists, then gets the covers.
  * Android runs it when there is a connection, also with the app closed, and again later when it did not work.
  */
 public class WidgetSync extends Worker {
@@ -42,16 +44,19 @@ public class WidgetSync extends Worker {
 
     /** Soon: a moment is left for a second tap, so counting three episodes is one change. */
     static void soon(Context context, boolean refresh) {
-        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, new OneTimeWorkRequest.Builder(WidgetSync.class)
-            .setConstraints(online()).setInitialDelay(refresh ? 0 : 1200, TimeUnit.MILLISECONDS)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .setInputData(new Data.Builder().putBoolean(REFRESH, refresh).build()).build());
+        OneTimeWorkRequest.Builder work = new OneTimeWorkRequest.Builder(WidgetSync.class)
+            .setConstraints(online()).setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setInputData(new Data.Builder().putBoolean(REFRESH, refresh).build());
+        // Somebody waits for a refresh: Android does it at once, also while it saves power (older ones would show a notification).
+        if (!refresh) work.setInitialDelay(1200, TimeUnit.MILLISECONDS);
+        else if (Build.VERSION.SDK_INT >= 31) work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST);
+        WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, work.build());
     }
 
     static void regularly(Context context, boolean on) {
         WorkManager works = WorkManager.getInstance(context);
         if (!on) { works.cancelUniqueWork(REGULARLY); return; }
-        works.enqueueUniquePeriodicWork(REGULARLY, ExistingPeriodicWorkPolicy.KEEP, new PeriodicWorkRequest.Builder(WidgetSync.class, 2, TimeUnit.HOURS)
+        works.enqueueUniquePeriodicWork(REGULARLY, ExistingPeriodicWorkPolicy.UPDATE, new PeriodicWorkRequest.Builder(WidgetSync.class, 1, TimeUnit.HOURS)
             .setConstraints(online()).setInputData(new Data.Builder().putBoolean(REFRESH, true).build()).build());
     }
 
@@ -59,7 +64,10 @@ public class WidgetSync extends Worker {
     @Override
     public Result doWork() {
         Context context = getApplicationContext();
-        boolean ok = run(context, new WidgetApi(context), getInputData().getBoolean(REFRESH, false));
+        // A change made right after asking for a refresh takes the place of that work, so the wish is kept with the lists.
+        boolean refresh = getInputData().getBoolean(REFRESH, false) || WidgetStore.read(context).refreshing(System.currentTimeMillis());
+        boolean ok = run(context, new WidgetApi(context), refresh);
+        if (!ok && refresh) WidgetStore.change(context, (s) -> { s.read(0, false); return true; });
         Widgets.drawAll(context);
         if (WidgetImages.load(context, covers(WidgetStore.read(context)))) Widgets.drawAll(context);
         return ok || getRunAttemptCount() > 6 ? Result.success() : Result.retry();
@@ -75,14 +83,12 @@ public class WidgetSync extends Worker {
                 if (!send(context, api, state, edit)) return false;
             }
             WidgetState state = WidgetStore.read(context);
-            if (refresh && state.onMal() && state.problem().isEmpty()) {
-                String account = state.account();
-                WidgetApi.Answer answer = api.get("/api/mal?me=1&status=watching");
+            if (refresh && state.canEdit() && state.problem().isEmpty()) {
+                WidgetApi.Answer answer = api.get("/api/mal?widgets=1");
                 if (answer.code == 401) { loggedOut(context); return true; }
-                JSONArray items = answer.body.optJSONArray("items");
-                if (answer.code != 200 || items == null) return false;
-                WidgetStore.change(context, (s) -> { if (s.account().equals(account)) s.refresh(items); return true; });
-            }
+                if (answer.code != 200 || !answer.body.has("data")) return false;
+                WidgetStore.change(context, (s) -> { s.server(answer.body, System.currentTimeMillis()); return true; });
+            } else if (refresh) WidgetStore.change(context, (s) -> { s.refreshing(false, 0); return true; });
             return true;
         } catch (IOException e) {
             return false; // no connection after all
@@ -113,6 +119,7 @@ public class WidgetSync extends Worker {
     private static void loggedOut(Context context) {
         WidgetStore.change(context, (s) -> {
             s.problem(context.getString(R.string.widget_log_in));
+            s.refreshing(false, 0);
             for (JSONObject edit; (edit = s.unsent()) != null;) s.mark(edit.getLong("n"), "app");
             return true;
         });

@@ -77,6 +77,33 @@ describe('sync engine', () => {
     expect(await run({ load: async () => ({ status: 503, body: { error: 'x' } }), save })).toEqual(['error']);
     expect(save).not.toHaveBeenCalled();
   });
+  it('saves at once when the app is left', async () => {
+    let ws = emptyWorkspace();
+    const save = vi.fn(async (rev) => ({ status: 200, body: { rev: rev + 1 } }));
+    const engine = createSync({ api: { load: async () => ({ status: 404 }), save }, getWorkspace: () => ws, applyWorkspace: () => {}, onStatus: () => {}, delay: 1e6 });
+    await engine.start();
+    engine.flush(); // nothing is waiting
+    ws = { ...ws, prefs: { queue: { v: '["1"]', t: 1 } } };
+    engine.changed();
+    expect(save).toHaveBeenCalledTimes(1);
+    engine.flush();
+    await vi.waitFor(() => expect(engine.rev()).toBe(2));
+    engine.stop();
+  });
+  it('brings in what was saved elsewhere when the app is opened again', async () => {
+    let ws = emptyWorkspace();
+    const queued = (v, t) => ({ ...emptyWorkspace(), prefs: { queue: { v, t } } });
+    const load = vi.fn().mockResolvedValueOnce({ status: 200, body: { rev: 1, workspace: queued('["1"]', 1) } }).mockResolvedValue({ status: 200, body: { rev: 5, workspace: queued('["2"]', 2) } });
+    const engine = createSync({ api: { load, save: async (rev) => ({ status: 200, body: { rev: rev + 1 } }) }, getWorkspace: () => ws, applyWorkspace: (n) => { ws = n; }, onStatus: () => {} });
+    engine.reload(); // not loaded yet: nothing to read again
+    expect(load).not.toHaveBeenCalled();
+    await engine.start();
+    expect(ws.prefs.queue.v).toBe('["1"]');
+    engine.reload();
+    await vi.waitFor(() => expect(ws.prefs.queue.v).toBe('["2"]'));
+    expect(engine.rev()).toBeGreaterThanOrEqual(5);
+    engine.stop();
+  });
   it('merges after a 409 and retries', async () => {
     const holding = (id) => {
       const ws = emptyWorkspace();

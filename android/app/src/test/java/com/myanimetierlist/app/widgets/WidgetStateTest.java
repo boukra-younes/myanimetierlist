@@ -27,7 +27,7 @@ public class WidgetStateTest {
 
     static WidgetState state() throws Exception {
         WidgetState state = new WidgetState(new JSONObject());
-        state.set(lists("a"));
+        state.set(lists("a"), NOW);
         return state;
     }
 
@@ -90,14 +90,25 @@ public class WidgetStateTest {
         WidgetState s = state();
         s.count("1", 1, NOW);
         s.mark(1, "sent");
-        s.set(lists("a")); // a copy from before the change
+        s.set(lists("a"), NOW); // a copy from before the change
         assertEquals(5, s.watching("1").getInt("progress"));
         s.done(1);
         assertEquals(0, s.edits().length());
         s.count("1", 1, NOW + 2 * DAY);
-        s.set(lists("b")); // someone else logged in
+        s.set(lists("b"), NOW); // someone else logged in
         assertEquals(0, s.edits().length());
         assertEquals(4, s.watching("1").getInt("progress"));
+    }
+
+    /** The server's answer: `data` over the account of state(). */
+    private static JSONObject answer(String data, boolean watching, boolean airing) throws Exception {
+        return new JSONObject("{data:{account:{id:'a'}," + data + "}}").put("watching", watching).put("airing", airing);
+    }
+
+    private static String ids(WidgetState s, String list) {
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < s.list(list).length(); i++) ids.append(s.list(list).optJSONObject(i).optString("id")).append(' ');
+        return ids.toString().trim();
     }
 
     @Test
@@ -105,17 +116,67 @@ public class WidgetStateTest {
         WidgetState s = state();
         s.count("1", 1, NOW);
         s.mark(1, "sent");
-        s.refresh(new JSONArray("[{id:'7',title:'Seven',progress:1},{id:'1',progress:7,episodes:12}]"));
+        s.server(answer("rev:3,queued:true,watching:[{id:'7',title:'Seven',progress:1},{id:'1',progress:7,episodes:12}],upnext:[{id:'5',title:'Five'},{id:'3',title:'Three'}],tiers:{title:'T'}", true, false), NOW);
         assertEquals("sent before, and counted on somewhere else since", 7, s.watching("1").getInt("progress"));
         assertNull(s.watching("2"));
         assertEquals("Seven", s.list("watching").getJSONObject(1).getString("title"));
         assertEquals("what airs next is kept", 6, s.watching("1").getJSONObject("next").getInt("episode"));
+        assertEquals("the queue in its new order", "5 3", ids(s, "upnext"));
+        assertEquals("saved meanwhile, so not suggested", "4", ids(s, "discover"));
+        assertEquals("T", s.data().getJSONObject("tiers").getString("title"));
+        assertEquals(NOW, s.readAt());
+        s.server(answer("rev:3,watching:[{id:'1',progress:7,episodes:12}],upnext:[]", true, true), NOW);
+        assertNull("it has ended", s.watching("1").optJSONObject("next"));
+        assertEquals("", ids(s, "upnext"));
+    }
+
+    @Test
+    public void whatWasStartedHereIsNotUpNextAgain() throws Exception {
+        WidgetState s = state();
+        s.start("3", NOW);
+        s.mark(1, "sent");
+        s.server(answer("rev:1,watching:[{id:'3',title:'Three',progress:0}],upnext:[{id:'3',title:'Three'},{id:'8',title:'Eight'}]", true, true), NOW);
+        assertEquals("3", ids(s, "watching"));
+        assertEquals("8", ids(s, "upnext"));
+        s.status("3", "completed", NOW);
+        s.mark(2, "sent");
+        s.server(answer("rev:1,watching:[],upnext:[{id:'3',title:'Three'},{id:'8',title:'Eight'}]", true, true), NOW);
+        assertEquals("", ids(s, "watching"));
+        assertEquals("8", ids(s, "upnext"));
+    }
+
+    @Test
+    public void theNewerCopyOfTheAccountWins() throws Exception {
+        WidgetState s = new WidgetState(new JSONObject());
+        s.set(lists("a").put("rev", 5).put("unsaved", true), NOW);
+        s.server(answer("rev:5,watching:[],upnext:[{id:'8',title:'Eight'}]", true, true), NOW);
+        assertEquals("the app could not save its queue yet", "3", ids(s, "upnext"));
+        assertEquals("", ids(s, "watching"));
+        s.server(answer("rev:6,watching:[],upnext:[{id:'8',title:'Eight'}]", true, true), NOW);
+        assertEquals("8", ids(s, "upnext"));
+        s.set(lists("a").put("rev", 5), NOW); // a page that was left open
+        assertEquals("8", ids(s, "upnext"));
+        s.set(lists("a").put("rev", 7), NOW);
+        assertEquals("3", ids(s, "upnext"));
+        s.server(new JSONObject("{data:{account:{id:'b'},rev:9,upnext:[]},watching:true}"), NOW);
+        assertEquals("someone else's", "3", ids(s, "upnext"));
+    }
+
+    @Test
+    public void keepsWhatItHasWhileMyAnimeListDoesNotAnswer() throws Exception {
+        WidgetState s = state();
+        s.refreshing(true, NOW);
+        assertTrue(s.refreshing(NOW + 5000));
+        s.server(answer("rev:1,watching:[],upnext:[{id:'8',title:'Eight'}]", false, false), NOW);
+        assertEquals("1 2", ids(s, "watching"));
+        assertEquals("8", ids(s, "upnext"));
+        assertFalse(s.refreshing(NOW + 5000));
     }
 
     @Test
     public void aGuestCanSaveButNotCount() throws Exception {
         WidgetState s = new WidgetState(new JSONObject());
-        s.set(lists("").put("account", new JSONObject("{id:'',mal:false,ani:false}")));
+        s.set(lists("").put("account", new JSONObject("{id:'',mal:false,ani:false}")), NOW);
         assertFalse(s.count("1", 1, NOW));
         assertFalse(s.status("1", "dropped", NOW));
         assertTrue(s.later("4", NOW));

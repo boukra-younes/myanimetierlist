@@ -28,25 +28,27 @@ public abstract class Widgets extends AppWidgetProvider {
 
     /** `view`: the page of the app its title opens. */
     enum Kind {
-        WATCHING(Watching.class, R.string.widget_watching, true, "library"),
-        ONE(One.class, R.string.widget_one, false, "library"),
-        NEXT(Next.class, R.string.widget_next, true, "library"),
-        BOTH(Both.class, R.string.widget_both, true, "library"),
-        EPISODES(Episodes.class, R.string.widget_episodes, true, "seasonal"),
-        TIERS(Tiers.class, R.string.widget_tiers, true, "editor"),
-        DISCOVER(Discover.class, R.string.widget_discover, false, "discover"),
-        STATS(Stats.class, R.string.widget_stats, false, "stats");
+        WATCHING(Watching.class, R.string.widget_watching, true, "library", R.drawable.widget_ic_watching),
+        ONE(One.class, R.string.widget_one, false, "library", 0),
+        NEXT(Next.class, R.string.widget_next, true, "library", R.drawable.widget_ic_queue),
+        BOTH(Both.class, R.string.widget_both, true, "library", R.drawable.widget_ic_watching),
+        EPISODES(Episodes.class, R.string.widget_episodes, true, "seasonal", R.drawable.widget_ic_episodes),
+        TIERS(Tiers.class, R.string.widget_tiers, true, "editor", R.drawable.widget_ic_tiers),
+        DISCOVER(Discover.class, R.string.widget_discover, false, "discover", 0),
+        STATS(Stats.class, R.string.widget_stats, false, "stats", 0);
 
         final Class<? extends Widgets> provider;
         final int title;
         final boolean list;
         final String view;
+        final int icon;
 
-        Kind(Class<? extends Widgets> provider, int title, boolean list, String view) {
+        Kind(Class<? extends Widgets> provider, int title, boolean list, String view, int icon) {
             this.provider = provider;
             this.title = title;
             this.list = list;
             this.view = view;
+            this.icon = icon;
         }
 
         static Kind of(String name) {

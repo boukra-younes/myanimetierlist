@@ -45,6 +45,8 @@ test('anime wrapped: this year is a running tally', async ({ page }) => {
   await page.goto('/');
   await nav(page, 'Play');
   await page.getByRole('button', { name: 'Anime Wrapped' }).click();
+  // In January it opens with the year before, so the year is chosen here.
+  await page.getByLabel('Year', { exact: true }).selectOption(String(new Date().getFullYear()));
   await expect(page.getByText(/A running tally of \d{4}/)).toBeVisible();
   await page.getByLabel('Year', { exact: true }).selectOption(String(new Date().getFullYear() - 1));
   await expect(page.getByText(/A running tally of/)).toHaveCount(0);

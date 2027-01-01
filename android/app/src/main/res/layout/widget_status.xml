@@ -12,6 +12,6 @@
     <TextView android:id="@+id/st_on_hold" style="@style/WidgetStatusRow" android:text="@string/widget_st_on_hold" android:layout_marginTop="4dp" />
     <TextView android:id="@+id/st_dropped" style="@style/WidgetStatusRow" android:text="@string/widget_st_dropped" android:layout_marginTop="4dp" />
     <TextView android:id="@+id/st_plan_to_watch" style="@style/WidgetStatusRow" android:text="@string/widget_st_plan_to_watch" android:layout_marginTop="4dp" />
-    <TextView android:id="@+id/open" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="12dp" android:gravity="center" android:background="@drawable/widget_button_main" android:text="@string/widget_open" android:textSize="15sp" android:textColor="@color/widget_on_brand" android:textStyle="bold" />
+    <TextView android:id="@+id/open" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="12dp" android:gravity="center" android:background="@drawable/widget_button_main" android:text="@string/widget_open" android:textSize="15sp" android:textColor="@color/widget_on_main" android:textStyle="bold" />
 </LinearLayout>
 </ScrollView>

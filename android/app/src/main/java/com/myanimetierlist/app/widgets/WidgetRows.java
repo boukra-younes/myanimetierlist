@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
 import android.widget.RemoteViewsService;
@@ -25,20 +26,25 @@ public class WidgetRows extends RemoteViewsService {
 
     static final class Row {
 
-        final String type; // "head", "watching", "next", "airs" or "tier"
+        final String type; // "head", "watching", "next", "first", "airs" or "tier"
         final JSONObject data;
+        final int place; // in the queue, from 1; 0 for the others
 
-        Row(String type, JSONObject data) {
+        Row(String type, JSONObject data, int place) {
             this.type = type;
             this.data = data;
+            this.place = place;
         }
     }
 
-    static List<Row> rows(Context context, Widgets.Kind kind, WidgetState state, long now) {
+    static List<Row> rows(Context context, Widgets.Kind kind, WidgetState state, boolean big, long now) {
         List<Row> rows = new ArrayList<>();
         switch (kind) {
             case WATCHING: all(rows, "watching", state.list("watching")); break;
-            case NEXT: all(rows, "next", state.list("upnext")); break;
+            case NEXT:
+                all(rows, "next", state.list("upnext"));
+                if (big && !rows.isEmpty()) rows.set(0, new Row("first", rows.get(0).data, 1));
+                break;
             case BOTH:
                 all(rows, "watching", state.list("watching"));
                 if (state.list("upnext").length() > 0) rows.add(head(context.getString(state.data().optBoolean("queued") ? R.string.widget_section_next : R.string.widget_section_saved)));
@@ -58,12 +64,12 @@ public class WidgetRows extends RemoteViewsService {
     }
 
     private static void all(List<Row> rows, String type, JSONArray shows) {
-        for (int i = 0; i < shows.length(); i++) rows.add(new Row(type, shows.optJSONObject(i)));
+        for (int i = 0; i < shows.length(); i++) rows.add(new Row(type, shows.optJSONObject(i), type.equals("next") ? i + 1 : 0));
     }
 
     private static Row head(String title) {
         try {
-            return new Row("head", new JSONObject().put("title", title));
+            return new Row("head", new JSONObject().put("title", title), 0);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -79,8 +85,8 @@ public class WidgetRows extends RemoteViewsService {
             if (WidgetState.canCount(show, now)) out.add(show); else if (WidgetState.airs(show, now) != null) coming.add(show);
         }
         coming.sort(Comparator.comparingLong((show) -> WidgetState.airs(show, now)[1]));
-        for (JSONObject show : out) rows.add(new Row("airs", show));
-        for (JSONObject show : coming) rows.add(new Row("airs", show));
+        for (JSONObject show : out) rows.add(new Row("airs", show, 0));
+        for (JSONObject show : coming) rows.add(new Row("airs", show, 0));
     }
 
     static final class Rows implements RemoteViewsFactory {
@@ -90,7 +96,9 @@ public class WidgetRows extends RemoteViewsService {
         private final int widget;
         private volatile List<Row> rows = new ArrayList<>();
         private volatile boolean canEdit;
+        private volatile boolean queued;
         private volatile int covers = 5;
+        private volatile int width = 300;
 
         Rows(Context context, Widgets.Kind kind, int widget) {
             this.context = context;
@@ -103,11 +111,17 @@ public class WidgetRows extends RemoteViewsService {
 
         @Override
         public void onDataSetChanged() {
+            load(AppWidgetManager.getInstance(context).getAppWidgetOptions(widget));
+        }
+
+        void load(Bundle options) {
             WidgetState state = WidgetStore.read(context);
             canEdit = state.canEdit();
-            int width = AppWidgetManager.getInstance(context).getAppWidgetOptions(widget).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300);
-            covers = Math.max(1, (width - 24 - 44 - 32) / 43); // the edges, the tier's name, the number of others
-            rows = kind == null ? new ArrayList<>() : rows(context, kind, state, System.currentTimeMillis());
+            queued = state.data().optBoolean("queued");
+            width = Math.max(110, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300));
+            boolean big = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 300) >= 190;
+            covers = Math.max(1, (width - 20 - 13 - 44 - 26) / 43); // the edges, the tier's name, the number of others
+            rows = kind == null ? new ArrayList<>() : rows(context, kind, state, big, System.currentTimeMillis());
         }
 
         @Override
@@ -126,6 +140,7 @@ public class WidgetRows extends RemoteViewsService {
             switch (row.type) {
                 case "head": return heading(row.data);
                 case "tier": return tier(row.data);
+                case "first": return first(row.data);
                 default: return show(row);
             }
         }
@@ -141,11 +156,16 @@ public class WidgetRows extends RemoteViewsService {
             String id = show.optString("id");
             long now = System.currentTimeMillis();
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_row_show);
-            WidgetViews.cover(context, views, show.optString("img"), 38, 54, 6);
+            WidgetViews.cover(context, views, show.optString("img"), 40, 56, 9);
+            views.setViewVisibility(R.id.picture, width < 230 ? View.GONE : View.VISIBLE); // the title needs the room
             views.setTextViewText(R.id.title, show.optString("title"));
+            WidgetViews.text(views, R.id.place, row.place > 0 && queued ? String.valueOf(row.place) : "");
             if (row.type.equals("next")) {
-                views.setViewVisibility(R.id.line, View.GONE);
+                WidgetViews.text(views, R.id.chip, "");
+                WidgetViews.text(views, R.id.line, show.optString("about"));
                 views.setViewVisibility(R.id.bar, View.GONE);
+                views.setInt(R.id.button, "setBackgroundResource", R.drawable.widget_button_tint);
+                views.setTextColor(R.id.button, context.getColor(R.color.widget_accent));
                 views.setViewVisibility(R.id.button, View.VISIBLE);
                 views.setTextViewText(R.id.button, context.getString(R.string.widget_start));
                 views.setContentDescription(R.id.button, context.getString(R.string.widget_start_about, show.optString("title")));
@@ -154,11 +174,15 @@ public class WidgetRows extends RemoteViewsService {
                 return views;
             }
             int episodes = show.optInt("episodes");
-            views.setViewVisibility(R.id.line, View.VISIBLE);
-            views.setTextViewText(R.id.line, row.type.equals("airs") ? airing(show, now) : WidgetViews.standing(context, show, now));
+            int left = WidgetViews.fresh(show, now);
+            WidgetViews.text(views, R.id.chip, left > 0 && width >= 250 ? context.getString(R.string.widget_new, left) : "");
+            WidgetViews.text(views, R.id.line, row.type.equals("airs") ? airing(show, now) : WidgetViews.standing(context, show, now));
             views.setViewVisibility(R.id.bar, episodes > 0 && !row.type.equals("airs") ? View.VISIBLE : View.GONE);
             views.setProgressBar(R.id.bar, Math.max(1, episodes), Math.min(episodes, show.optInt("progress")), false);
             WidgetViews.button(context, views, show, canEdit, now);
+            boolean finished = WidgetState.finished(show);
+            views.setInt(R.id.button, "setBackgroundResource", finished ? R.drawable.widget_button_tint : R.drawable.widget_button_main);
+            views.setTextColor(R.id.button, context.getColor(finished ? R.color.widget_accent : R.color.widget_on_main));
             views.setOnClickFillInIntent(R.id.button, WidgetTap.fill(WidgetState.finished(show) ? "status" : "count", id));
             views.setOnClickFillInIntent(R.id.row, WidgetTap.fill(canEdit ? "status" : "show", id));
             return views;
@@ -166,10 +190,26 @@ public class WidgetRows extends RemoteViewsService {
 
         private String airing(JSONObject show, long now) {
             int left = WidgetState.released(show, now) - show.optInt("progress");
-            if (left == 1) return context.getString(R.string.widget_out_now, show.optInt("progress") + 1);
-            if (left > 1) return context.getString(R.string.widget_out_many, left);
+            if (left > 0) return context.getString(R.string.widget_out_now, show.optInt("progress") + 1);
             long[] airs = WidgetState.airs(show, now);
             return airs == null ? "" : context.getString(R.string.widget_coming, (int) airs[0], WidgetViews.when(context, airs[1], now));
+        }
+
+        /** What to start now, large and in the colours of its cover. */
+        private RemoteViews first(JSONObject show) {
+            String id = show.optString("id");
+            RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_row_first);
+            WidgetViews.backdrop(context, views, R.id.row, show.optString("img"), width - 20, 128, 18);
+            WidgetViews.cover(context, views, show.optString("img"), 76, 108, 11);
+            views.setViewVisibility(R.id.cover, width < 260 ? View.GONE : View.VISIBLE);
+            views.setTextViewText(R.id.why, context.getString(queued ? R.string.widget_first_next : R.string.widget_first_saved));
+            views.setTextViewText(R.id.title, show.optString("title"));
+            WidgetViews.text(views, R.id.line, show.optString("about"));
+            views.setTextViewText(R.id.button, context.getString(width < 180 ? R.string.widget_start : R.string.widget_start_long));
+            views.setContentDescription(R.id.button, context.getString(R.string.widget_start_about, show.optString("title")));
+            views.setOnClickFillInIntent(R.id.button, WidgetTap.fill("start", id));
+            views.setOnClickFillInIntent(R.id.row, WidgetTap.fill("show", id));
+            return views;
         }
 
         private RemoteViews tier(JSONObject tier) {
@@ -178,13 +218,15 @@ public class WidgetRows extends RemoteViewsService {
             int color;
             try { color = Color.parseColor(tier.optString("color")); } catch (IllegalArgumentException e) { color = Color.LTGRAY; }
             views.setInt(R.id.color, "setColorFilter", color);
+            views.setInt(R.id.tint, "setColorFilter", color);
+            views.setInt(R.id.tint, "setImageAlpha", 56);
             JSONArray items = tier.optJSONArray("items");
             int shown = items == null ? 0 : Math.min(covers, items.length());
             views.removeAllViews(R.id.covers);
             for (int i = 0; i < shown; i++) {
                 JSONObject show = items.optJSONObject(i);
                 RemoteViews cover = new RemoteViews(context.getPackageName(), R.layout.widget_cover);
-                WidgetViews.cover(context, cover, show.optString("img"), 38, 54, 6);
+                WidgetViews.cover(context, cover, show.optString("img"), 38, 54, 9);
                 cover.setContentDescription(R.id.cover, show.optString("title"));
                 cover.setOnClickFillInIntent(R.id.cover, WidgetTap.fill("show", show.optString("id")));
                 views.addView(R.id.covers, cover);
@@ -204,7 +246,7 @@ public class WidgetRows extends RemoteViewsService {
 
         @Override
         public int getViewTypeCount() {
-            return 3;
+            return 4;
         }
 
         @Override

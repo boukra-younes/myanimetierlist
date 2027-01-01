@@ -190,14 +190,95 @@ public final class WidgetState {
 
     // ---- with the page and the lists ----
 
+    /** What is read from the saved account, as opposed to what a list or the page alone knows. */
+    private static final String[] SAVED = { "queued", "planned", "upnext", "tiers", "stats", "rev" };
+
     /** New lists from the page. Changes it has not taken yet stay visible; those of another account are dropped. */
-    void set(JSONObject data) throws JSONException {
+    void set(JSONObject data, long now) throws JSONException {
         String was = account();
         boolean first = !ready();
+        JSONObject had = data();
         root.put("data", data);
-        if (!first && !was.equals(account())) root.put("edits", new JSONArray());
+        boolean same = was.equals(account());
+        if (!first && !same) root.put("edits", new JSONArray());
+        // A page left open for long may hold an older copy of the account than a refresh has brought since.
+        if (same && data.optLong("rev") > 0 && data.optLong("rev") < had.optLong("rev")) for (String key : SAVED) if (had.has(key)) data.put(key, had.get(key));
         root.put("problem", "");
+        read(now, true);
         reapply(true);
+        unqueue();
+    }
+
+    /** Everything as the server has it now (server/widgets.js): the saved account, and what was changed on the lists since. */
+    void server(JSONObject answer, long now) throws JSONException {
+        JSONObject data = answer.getJSONObject("data");
+        JSONObject had = data();
+        if (!child(data, "account").optString("id").equals(account())) return;
+        boolean asked = answer.optBoolean("watching");
+        // The page could not save its last changes yet: its copy is the newer one.
+        boolean own = had.optBoolean("unsaved") && data.optLong("rev") <= had.optLong("rev");
+        if (!own) {
+            if (!answer.optBoolean("airing")) keep(items(had, "upnext"), items(data, "upnext"), "about");
+            for (String key : SAVED) if (data.has(key)) had.put(key, data.get(key));
+            had.remove("unsaved");
+        }
+        if (asked || (!own && !onMal())) watching(items(data, "watching"), answer.optBoolean("airing"));
+        for (String name : new String[] { "watching", "upnext" }) for (int i = 0; i < list(name).length(); i++) {
+            String id = list(name).getJSONObject(i).optString("id");
+            drop("discover", id);
+            if (name.equals("watching")) drop("upnext", id);
+        }
+        read(now, true);
+        reapply(!asked); // what was sent is in what MyAnimeList answered
+        unqueue();
+    }
+
+    private static void keep(JSONArray from, JSONArray to, String key) throws JSONException {
+        for (int i = 0; i < to.length(); i++) {
+            JSONObject had = from.optJSONObject(find(from, to.getJSONObject(i).optString("id")));
+            if (had != null && had.has(key) && !to.getJSONObject(i).has(key)) to.getJSONObject(i).put(key, had.get(key));
+        }
+    }
+
+    private void drop(String name, String id) {
+        int at = find(list(name), id);
+        if (at >= 0) list(name).remove(at);
+    }
+
+    /** What was started or finished on a widget is not up next, also while the saved account does not know. */
+    private void unqueue() throws JSONException {
+        for (int i = 0; i < edits().length(); i++) {
+            JSONObject edit = edits().getJSONObject(i);
+            if (edit.has("status") && !"plan_to_watch".equals(edit.optString("status"))) drop("upnext", edit.optString("id"));
+        }
+    }
+
+    // ---- refreshing ----
+
+    /** Somebody asked for the newest lists and they are on their way. */
+    public boolean refreshing(long now) {
+        long since = now - root.optLong("refreshing");
+        return since >= 0 && since < 60_000;
+    }
+
+    void refreshing(boolean on, long now) throws JSONException {
+        if (on) root.put("refreshing", now); else root.remove("refreshing");
+    }
+
+    /** A try to read the lists ended. */
+    void read(long now, boolean ok) throws JSONException {
+        root.remove("refreshing");
+        root.put("failed", !ok);
+        if (ok) root.put("read", now);
+    }
+
+    /** When the lists were last read, or 0. */
+    public long readAt() {
+        return root.optLong("read");
+    }
+
+    public boolean failed() {
+        return root.optBoolean("failed");
     }
 
     private void reapply(boolean sent) throws JSONException {
@@ -225,8 +306,8 @@ public final class WidgetState {
         for (int i = 0; i < edits().length(); i++) if (edits().getJSONObject(i).optLong("n") == n) edits().getJSONObject(i).put(as, true);
     }
 
-    /** The shows being watched as MyAnimeList has them now, for changes made somewhere else. */
-    void refresh(JSONArray shows) throws JSONException {
+    /** The shows being watched now. `airing`: it is also known when their next episodes air. */
+    private void watching(JSONArray shows, boolean airing) throws JSONException {
         JSONArray old = list("watching");
         JSONArray next = new JSONArray();
         for (int i = 0; i < old.length(); i++) { // the order stays
@@ -235,16 +316,11 @@ public final class WidgetState {
             if (now == null) continue;
             had.put("progress", now.optInt("progress"));
             if (now.optInt("episodes") > 0) had.put("episodes", now.optInt("episodes"));
+            if (airing) had.put("next", now.opt("next")); // without one it is removed
             next.put(had);
         }
-        for (int i = 0; i < shows.length(); i++) {
-            JSONObject show = shows.getJSONObject(i);
-            if (find(old, show.optString("id")) >= 0) continue;
-            next.put(new JSONObject().put("id", show.optString("id")).put("title", show.optString("title")).put("img", show.optString("img"))
-                .put("progress", show.optInt("progress")).put("episodes", show.optInt("episodes")));
-        }
+        for (int i = 0; i < shows.length(); i++) if (find(old, shows.getJSONObject(i).optString("id")) < 0) next.put(shows.getJSONObject(i));
         data().put("watching", next);
-        reapply(false); // what was sent is in what came back
     }
 
     // ---- which one is shown on the widgets that show one at a time ----
